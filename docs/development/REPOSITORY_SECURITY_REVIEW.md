@@ -1,0 +1,50 @@
+# Repository organization and security review
+
+Observed 29 December 2026 for the public `Kratos00711/c2c-learning-studio` repository. This is repository configuration and development verification, not an independent application-security review or production launch approval.
+
+## Applied and read back from GitHub
+
+| Control | Verified setting |
+| --- | --- |
+| main changes | PR required, enforced for admins |
+| Required status checks | repository-safety, application, database; current base required |
+| Review conversations | Resolution required |
+| Force-push / main deletion | Disabled |
+| Independent approvals | 0; sole maintainer, no false peer-review claim |
+| Checkpoint tags | Active update/deletion ruleset, no bypass actors, checkpoint-v* pattern |
+| Secret scanning / push protection | Enabled |
+| Open secret / Dependabot alerts | 0 observed; alerts can change as scanning evolves |
+| Dependency alerts / security update PRs | Enabled |
+| Private vulnerability reports | Enabled |
+| Actions | Official GitHub actions only, full-SHA pinning required |
+| Default workflow token | Read-only; bot PR approval disabled |
+| Automatic product merging / deployment | Disabled / absent |
+
+## Source and history checks
+
+Gitleaks v8.30.1 scanned the published branch/tag history: 29 commits, approximately 3.17 MB, zero findings. A separate in-memory comparison checked 580 public blobs against nine configured private-value variants: zero matches. Neither check prints or commits the private values. Unpublished legacy history was not uploaded or substituted for the public-history scope. No exposed credential was found that required rotation.
+
+Ignored private environment files remain local. Only the blank `.env.example` is tracked. New repository checks reject credential/dump/capture paths, unsafe CI triggers, unpinned actions, hosted CI secrets, persistent artifact/cache usage and nonstandard runners. API route source stays public application code; runtime credentials stay on the server.
+
+## Organization and contribution controls
+
+Architecture, design, development, planning and historical WIP files moved under `docs/`, with relative links repaired. Versioned checkpoints remain together in `docs/checkpoints/`. Source/runtime directories and original design assets are preserved. Root contributor/security guides, CODEOWNERS, PR and issue templates and weekly grouped dependency-update configuration were added.
+
+PR CI runs Node tests/build/typecheck, source/history safety checks and disposable Docker SQL/concurrency/restore. Standard public Ubuntu runners have no compute charge; no caches/artifacts, paid runners, hosted secrets, production database or deployment are configured. Reassess before changing visibility or runner/storage policy. Pinned Gitleaks downloads are checksum-verified.
+
+## Executed local verification
+
+- 41 Node tests passed, including two negative/positive repository-policy tests.
+- Optimized application build passed with the revision flag enabled; its TypeScript check passed.
+- Repository safety and current staged private-value scan passed.
+- Owned Markdown local links were checked with no missing targets.
+- Actual GitHub workflow runs/check results are authoritative on the hardening PR; required checks must pass before merge. This document does not pre-claim a CI result.
+
+The source reorganization changes no application or database behavior. Existing product draft PRs/checkpoints remain separately versioned; repository hardening does not make the broader product goal complete.
+
+## References
+
+- [Protected branches and availability](https://docs.github.com/en/rest/branches/branch-protection)
+- [Public standard runner billing and storage boundaries](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
+- [Secret scanning scope and remediation](https://docs.github.com/en/code-security/concepts/secret-security/secret-scanning)
+- [Rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)

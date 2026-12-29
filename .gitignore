@@ -22,3 +22,18 @@ supabase/.temp/
 /evidence/*
 !/evidence/v632-private-completion-*.log
 !/evidence/v632-private-completion-*.exit
+
+# Local secrets, captures, database backups and generated test output
+*.log
+*.dump
+*.backup
+*.har
+.npmrc
+/backups/
+/coverage/
+/test-results/
+/playwright-report/
+.DS_Store
+Thumbs.db
+# Re-allow only already reviewed checkpoint evidence
+!/evidence/v632-private-completion-*.log

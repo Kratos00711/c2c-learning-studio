@@ -1,6 +1,6 @@
 # Venture v4.2 development checkpoint
 
-The v4.1 archive is preserved at Git tag `v4.1`. [Architecture.md](../../Architecture.md) and its historical baseline still govern the venture. This checkpoint is for synthetic development. G0–G6 remain closed.
+The v4.1 archive is preserved at Git tag `v4.1`. [Architecture.md](../architecture/ARCHITECTURE.md) and its historical baseline still govern the venture. This checkpoint is for synthetic development. G0–G6 remain closed.
 
 ## Executed checks
 
