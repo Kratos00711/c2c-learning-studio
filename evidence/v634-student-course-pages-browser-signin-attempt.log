@@ -1,0 +1,4 @@
+npm notice run venture@4.3.0 preview:course-pages-browser
+npm notice run node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-course-pages-browser.ts
+Synthetic course catalog browser failed during student sign-in; credentials omitted.
+ok - exact disposable course catalog, lesson/progress and enrollment fixtures removed

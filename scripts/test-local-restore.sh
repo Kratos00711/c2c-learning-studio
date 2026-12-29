@@ -73,6 +73,8 @@ echo 'PASS: nonempty quiz release and audit survive restore with restricted lear
 echo 'PASS: private completion issue evidence and audit survive restore with live learner re-evaluation'
 [[ "$("${psql[@]}" -c "SET ROLE venture_gateway; SELECT (venture_cmd.staff_completion_record('00000000-0000-4000-8000-000000000021','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000031','00000000-0000-4000-8000-000000000012',1)->'evaluation'->>'eligible')::boolean")" == t ]]
 echo 'PASS: restored scoped staff completion inspection retains function permissions and live evaluation'
+[[ "$("${psql[@]}" -c "SET ROLE venture_gateway; SELECT jsonb_array_length(venture_cmd.student_course_progress_page('00000000-0000-4000-8000-000000000022','00000000-0000-4000-8000-000000000001',NULL,'Restore tenant')->'courses')=1")" == t ]]
+echo 'PASS: restored searchable student course page retains enrollment scope and permissions'
 for role in venture_gateway anon authenticated; do
   if "${psql[@]}" -c "SET ROLE $role; SELECT * FROM venture_data.people" > "$work/denied" 2>&1; then
     echo "FAIL: $role accessed private people table"; exit 1

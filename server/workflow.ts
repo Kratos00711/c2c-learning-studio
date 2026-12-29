@@ -8,6 +8,7 @@ import { normalizeLabRevision } from '../app/lab-revision-content';
 import { normalizeCompletionRules } from '../app/completion-rules';
 
 const commands = {
+  courseProgressPageV2: 'SELECT venture_cmd.student_course_progress_page($1::uuid,$2::uuid,$3::uuid,$4::text) AS result',
   staffCompletionLearners: 'SELECT venture_cmd.staff_completion_learners($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::text,$6::text) AS result',
   staffCompletionStatus: 'SELECT venture_cmd.staff_completion_status($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::int) AS result',
   staffCompletionRecord: 'SELECT venture_cmd.staff_completion_record($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::int) AS result',
@@ -98,7 +99,7 @@ const authorRevisionCommands = new Set<keyof typeof commands>(['lessonRevisionSt
 const completionAuthorCommands = new Set<keyof typeof commands>(['completionPolicy', 'publishCompletionPolicy', 'completionPolicyHistory', 'staffCompletionLearners', 'staffCompletionStatus', 'staffCompletionRecord', 'staffCompletionHistory']);
 const authorQuizRevisionCommands = new Set<keyof typeof commands>(['quizRevisionState', 'quizRevisionEdition', 'saveQuizRevisionDraft', 'publishQuizRevision', 'quizRevisionHistory', 'studioQuizzesV2']);
 const authorLabRevisionCommands = new Set<keyof typeof commands>(['labRevisionState', 'labRevisionEdition', 'saveLabRevisionDraft', 'publishLabRevision', 'labRevisionHistory', 'studioLabsV2', 'reviewSearchPageV2']);
-const revisionCommands = new Set<keyof typeof commands>([...authorRevisionCommands, 'studentCourseLessonsV2', 'studentLessonsV2', 'courseProgressV2', 'completeLessonRevision']);
+const revisionCommands = new Set<keyof typeof commands>([...authorRevisionCommands, 'studentCourseLessonsV2', 'studentLessonsV2', 'courseProgressV2', 'courseProgressPageV2', 'completeLessonRevision']);
 
 const id = (value: unknown): value is string => typeof value === 'string' && uuid.test(value);
 const label = (value: unknown, max: number): value is string =>
@@ -113,6 +114,8 @@ function fields(command: keyof typeof commands, value: unknown): unknown[] | nul
   if (command === 'adminOrganisations') return count === 0 ? [] : null;
   if (!id(body.orgId)) return null;
   switch (command) {
+    case 'courseProgressPageV2':
+      return count===3 && (body.after===null||id(body.after)) && typeof body.query==='string' && body.query.length<=120 && !body.query.includes('\u0000') ? [body.orgId,body.after,body.query.trim()] : null;
     case 'staffCompletionLearners':
       return count === 5 && id(body.courseId) && (body.after === null || id(body.after)) && typeof body.prefix === 'string' && /^[0-9a-f]{0,32}$/.test(body.prefix) && typeof body.status === 'string' && ['all','current','older','none'].includes(body.status)
         ? [body.orgId,body.courseId,body.after,body.prefix,body.status] : null;

@@ -12,13 +12,16 @@ const testEmail = 'v42-student@example.test';
 const appOrigin = 'http://127.0.0.1:54810';
 const [person, ownOrg, otherOrg, course, quiz, question, option, attempt] =
   Array.from({ length: 8 }, () => randomUUID());
+let activeStep = 'initial synthetic setup';
 const workflow = process.argv.includes('--workflow');
+if(workflow)assert.equal(process.env.NEXT_PUBLIC_LESSON_REVISIONS,'true','Full workflow regression requires NEXT_PUBLIC_LESSON_REVISIONS=true for both build and test');
 const learner = { subject: randomUUID(), person: randomUUID(), email: 'workflow-' + randomUUID() + '@example.test',
   password: randomBytes(32).toString('base64url') };
 const approver = { subject: randomUUID(), person: randomUUID(), email: 'workflow-' + randomUUID() + '@example.test',
   password: randomBytes(32).toString('base64url') };
 
 const regressionReads = new Set([
+  'workflow/courseProgressPageV2',
   'workflow/staffCompletionLearners','workflow/staffCompletionStatus','workflow/staffCompletionRecord','workflow/staffCompletionHistory',
   'workflow/completionStatus','workflow/completionRecord','workflow/completionRecordHistory',
   'workflow/quizGradeReviewPage','workflow/studentQuizGradePage',
@@ -221,6 +224,7 @@ async function unenrollSmokeFactor(auth: SupabaseClient['auth'], subject: string
 }
 
 async function post(label: string, path: string, status: number, cookie?: string, body?: object) {
+  activeStep = label;
   const headers = new Headers({ origin: appOrigin, 'content-type': 'application/json', 'x-venture-request': '1' });
   if (cookie) headers.set('cookie', cookie);
   const send = () => fetch(appOrigin + '/api/' + path, {
@@ -256,6 +260,7 @@ async function post(label: string, path: string, status: number, cookie?: string
 
 async function raceRevocation(owner: Client, mutate: () => Promise<unknown>, restore: () => Promise<unknown>,
   sql: string, params: unknown[], label: string) {
+  activeStep = label;
   const url = new URL(process.env.VENTURE_DATABASE_URL!);
   const gateway = new Client({ host: url.hostname, port: Number(url.port), database: 'postgres', user: url.username,
     password: decodeURIComponent(url.password), ssl: { ca: process.env.VENTURE_DATABASE_CA, rejectUnauthorized: true },
@@ -903,6 +908,13 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   await owner.query('UPDATE venture_data.course_staff SET can_grade=false WHERE org_id=$1 AND course_id=$2 AND person_id=$3',[ownOrg,courseId,person]);
   try{await post('revoked grading permission hides completion record','workflow/staffCompletionRecord',403,staffCookie,{...staffScope,policyVersion:2});}
   finally{await owner.query('UPDATE venture_data.course_staff SET can_grade=true WHERE org_id=$1 AND course_id=$2 AND person_id=$3',[ownOrg,courseId,person]);}
+  const {payload:legacyCourseProgress}=await post('legacy progress remains available alongside course pages','workflow/courseProgressV2',200,cookie,{orgId:ownOrg});
+  const {payload:coursePage}=await post('learner searches enrolled courses on the server','workflow/courseProgressPageV2',200,cookie,{orgId:ownOrg,after:null,query:courseId});
+  assert.deepEqual(coursePage.result.courses,[legacyCourseProgress.result.find((item:{courseId:string})=>item.courseId===courseId)]);assert.equal(coursePage.result.nextAfter,null);
+  const {payload:emptyCourseSearch}=await post('student course search can return an empty page','workflow/courseProgressPageV2',200,cookie,{orgId:ownOrg,after:null,query:'No matching synthetic course title'});assert.deepEqual(emptyCourseSearch.result.courses,[]);
+  await post('student course page rejects another tenant','workflow/courseProgressPageV2',403,cookie,{orgId:otherOrg,after:null,query:''});
+  await post('student course page rejects a forged subject','workflow/courseProgressPageV2',400,cookie,{orgId:ownOrg,after:null,query:'',subject:learner.subject});
+  await post('student course page validates cursor shape','workflow/courseProgressPageV2',400,cookie,{orgId:ownOrg,after:'invalid',query:''});
   await post('independent reviewer signs out', 'auth/sign-out', 200, login.cookie);
   await authClient.signOut({ scope: 'local' });
   await post('workflow student session is revoked', 'auth/sign-out', 200, cookie);
@@ -1138,7 +1150,12 @@ async function smoke() {
 
 function reportSmokeFailure(error: unknown) {
   if (error instanceof assert.AssertionError) console.error(error.message.split('\n')[0]);
-  else console.error('Synthetic smoke run failed', (error as NodeJS.ErrnoException | undefined)?.code ?? '');
+  else {
+    const detail=error as {name?:unknown;code?:unknown;message?:unknown;cause?:{code?:unknown}}|undefined;
+    const safe=(value:unknown)=>typeof value==='string'&&/^[A-Za-z0-9_]{1,40}$/.test(value)?value:'unknown';
+    const timeout=typeof detail?.message==='string'&&/timeout|timed out/i.test(detail.message);
+    console.error('Synthetic smoke run failed',JSON.stringify({step:activeStep,name:safe(detail?.name),code:safe(detail?.code),cause:safe(detail?.cause?.code),timeout}));
+  }
   process.exitCode = 1;
 }
 

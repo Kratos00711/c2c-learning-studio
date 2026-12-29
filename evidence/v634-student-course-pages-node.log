@@ -1,0 +1,49 @@
+npm notice run venture@4.3.0 test
+npm notice run node --experimental-strip-types --test gateway/core.test.ts app/lab-syntax.test.ts app/quiz-clock.test.ts app/workflow-http.test.ts app/lab-revision-content.test.ts app/completion-rules.test.ts server/auth-retry.test.ts scripts/safe-test-server-diagnostics.test.ts
+✔ completion rules normalize immutable IDs and ordering without mutating input (22.6355ms)
+✔ completion rules require positive integral percentages, known keys and at least one assessment (0.6216ms)
+✔ duplicate edition IDs are rejected case-insensitively and total size is bounded (0.8469ms)
+✔ lab revision limits count UTF-8 bytes including multibyte starter and case text (6.2507ms)
+✔ lab revision aggregate case limit is enforced across private and sample cases (1.8527ms)
+✔ normalizing a lab draft preserves source/output whitespace without mutating pending payloads (0.4413ms)
+✔ malformed lab draft shapes, invalid unicode and unsupported case fields are rejected (0.4972ms)
+✔ highlighting preserves the exact source, including markup and non-ASCII text (4.8412ms)
+✔ highlighter distinguishes comments, strings and language keywords (0.6954ms)
+✔ unterminated comments remain bounded and preserve long input (1.9379ms)
+✔ quiz deadline uses server-relative time despite initial device clock skew (2.0975ms)
+✔ invalid clock data fails closed and never invents an attempt (0.5063ms)
+✔ Today counts actionable quizzes and labs separately from closed or unknown quiz states (1.6413ms)
+✔ uncertain write outcomes tell the user to check before retrying (53.3782ms)
+✔ valid submission uses server identity, preauth and user budgets before command (3.5577ms)
+✔ forged actor (0.2667ms)
+✔ forged role (0.2097ms)
+✔ invalid uuid (0.1459ms)
+✔ missing token (0.2123ms)
+✔ cross origin (0.1404ms)
+✔ no origin (0.2381ms)
+✔ method (0.152ms)
+✔ array (0.2127ms)
+✔ unknown route (0.2648ms)
+✔ invalid identity never reaches command (0.4678ms)
+✔ global limit denies before auth (0.1989ms)
+✔ user limit denies before command (0.1465ms)
+✔ limiter failure fails closed (0.1704ms)
+✔ private answer fields removed even if adapter returns extra fields (0.2469ms)
+✔ SQL 42501 mapped without leaking details (0.2236ms)
+✔ SQL 22023 mapped without leaking details (0.0572ms)
+✔ SQL 55000 mapped without leaking details (0.0625ms)
+✔ SQL XX000 mapped without leaking details (0.0508ms)
+✔ db adapter uses fixed parameterized SQL and separate queries (0.2256ms)
+✔ test-server diagnostics expose only bounded classifications, never raw output (4.3269ms)
+✔ a transient auth read is retried once and returns the provider result (1.4867ms)
+✔ authentication denial and rate limiting are not retried (0.3049ms)
+✔ a repeated provider failure remains a failure after one retry (0.2453ms)
+✔ a denial after a transient error is returned rather than treated as verified (0.2543ms)
+ℹ tests 39
+ℹ suites 0
+ℹ pass 39
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 682.1479

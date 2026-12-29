@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { sendWorkflow } from '../workflow-http';
+import { sendWorkflow, WorkflowHttpError } from '../workflow-http';
 import { lessonRevisionsEnabled } from '../lesson-revisions';
 import { StudentCompletionPolicy } from '../completion-policy';
 import { StudentQuizGrades } from '../quiz-grade-results';
 
 type Course = { courseId: string; courseTitle: string | null; lessonCount: number; completedCount: number };
+type CoursePage = { courses: Course[]; nextAfter: string | null };
 type Lesson = { lessonId: string; title: string; content: string; completed: boolean; version?: number };
 
 export function StudentLearn({ orgId, initialLesson, onUnsavedChange }: { orgId: string; initialLesson?: { courseId: string; lessonId: string | null; courseTitle: string | null } | null; onUnsavedChange?: (pending: boolean) => void }) {
@@ -20,6 +21,9 @@ export function StudentLearn({ orgId, initialLesson, onUnsavedChange }: { orgId:
   const [saving, setSaving] = useState(false);
   const [reload, setReload] = useState(0);
   const [courseQuery, setCourseQuery] = useState('');
+  const [appliedQuery,setAppliedQuery]=useState(''),[nextAfter,setNextAfter]=useState<string|null>(null);
+  const [pageBusy,setPageBusy]=useState(false),[pageError,setPageError]=useState('');
+  const generation=useRef(0),catalogFlight=useRef(false);
   const [lessonQuery, setLessonQuery] = useState('');
   const [progressFilter, setProgressFilter] = useState('all');
   const inFlight = useRef(false);
@@ -28,7 +32,9 @@ export function StudentLearn({ orgId, initialLesson, onUnsavedChange }: { orgId:
   useEffect(() => () => onUnsavedChange?.(false), [onUnsavedChange]);
 
   useEffect(() => {
+    generation.current++;catalogFlight.current=false;
     let current = true;
+    setPageBusy(false);setPageError('');
     setLoading(true);
     setError('');
     setStatus('');
@@ -41,21 +47,39 @@ export function StudentLearn({ orgId, initialLesson, onUnsavedChange }: { orgId:
       }).finally(() => { if (current) setLoading(false); });
     } else {
       setCourses(null);
-      sendWorkflow<{ result: Course[] }>(`workflow/${lessonRevisionsEnabled ? 'courseProgressV2' : 'courseProgress'}`, { orgId }).then(value => {
-        if (current) setCourses(value.result);
+      setNextAfter(null);
+      const request=lessonRevisionsEnabled
+        ? sendWorkflow<{result:CoursePage}>('workflow/courseProgressPageV2',{orgId,after:null,query:appliedQuery}).then(value=>value.result)
+        : sendWorkflow<{result:Course[]}>('workflow/courseProgress',{orgId}).then(value=>({courses:value.result,nextAfter:null}));
+      request.then(value => {
+        if (current) {setCourses(value.courses);setNextAfter(value.nextAfter);}
       }).catch((reason: unknown) => {
         if (current) setError(reason instanceof Error ? reason.message : 'Courses are temporarily unavailable.');
       }).finally(() => { if (current) setLoading(false); });
     }
-    return () => { current = false; };
-  }, [orgId, courseId, reload]);
+    return () => { current = false; generation.current++; };
+  }, [orgId, courseId, reload, appliedQuery]);
+
+  async function moreCourses(){
+    if(catalogFlight.current||!nextAfter)return;
+    const current=generation.current;catalogFlight.current=true;setPageBusy(true);setPageError('');
+    try{
+      const {result}=await sendWorkflow<{result:CoursePage}>('workflow/courseProgressPageV2',{orgId,after:nextAfter,query:appliedQuery});
+      if(current===generation.current){setCourses(previous=>[...(previous??[]),...result.courses.filter(item=>!previous?.some(old=>old.courseId===item.courseId))]);setNextAfter(result.nextAfter);}
+    }catch(reason){
+      if(current===generation.current){
+        if(reason instanceof WorkflowHttpError&&[401,403].includes(reason.status)){setCourses(null);setNextAfter(null);setError(reason.message);}
+        else setPageError(reason instanceof Error?reason.message:'Courses are temporarily unavailable.');
+      }
+    }finally{if(current===generation.current){catalogFlight.current=false;setPageBusy(false);}}
+  }
 
   const course = courses?.find(item => item.courseId === courseId);
   const courseTitle = course?.courseTitle ?? (initialLesson?.courseId === courseId ? initialLesson.courseTitle : null) ?? 'Untitled course';
   const duplicateTitle = !!course && (courses?.filter(item => (item.courseTitle ?? 'Untitled course') === courseTitle).length ?? 0) > 1;
   const lesson = lessons?.find(item => item.lessonId === lessonId);
   const lessonIndex = lessons?.findIndex(item => item.lessonId === lessonId) ?? -1;
-  const filteredCourses = courses?.filter(item => `${item.courseTitle ?? 'Untitled course'} ${item.courseId}`.toLowerCase().includes(courseQuery.trim().toLowerCase())) ?? [];
+  const filteredCourses = lessonRevisionsEnabled ? courses??[] : courses?.filter(item => `${item.courseTitle ?? 'Untitled course'} ${item.courseId}`.toLowerCase().includes(courseQuery.trim().toLowerCase())) ?? [];
   const filteredLessons = lessons?.filter(item => item.title.toLowerCase().includes(lessonQuery.trim().toLowerCase()) &&
     (progressFilter === 'all' || (progressFilter === 'complete' ? item.completed : !item.completed))) ?? [];
   async function complete() {
@@ -81,18 +105,24 @@ export function StudentLearn({ orgId, initialLesson, onUnsavedChange }: { orgId:
     {loading && <p role="status">{courseId ? 'Loading lessons…' : 'Loading courses…'}</p>}
     {error && <div role="alert" className="rounded-[10px] border border-line bg-bg p-4"><p>{error}</p><button type="button" className="secondary mt-3" onClick={() => setReload(value => value + 1)}>Try again</button></div>}
     {!loading && !error && !courseId && courses && <>
-      {courses.length > 0 && <label>Search loaded courses<input type="search" maxLength={120} value={courseQuery} onChange={event => setCourseQuery(event.target.value)} /></label>}
-      {courses.length > 0 && !filteredCourses.length && <p role="status">No loaded courses match your search.</p>}
+      {lessonRevisionsEnabled ? <form className="grid gap-2 sm:grid-cols-[1fr_auto]" onSubmit={event=>{event.preventDefault();if(catalogFlight.current)return;setAppliedQuery(courseQuery.trim());setReload(value=>value+1);}}>
+        <label>Search enrolled courses<input type="search" maxLength={120} value={courseQuery} onChange={event=>setCourseQuery(event.target.value)}/></label>
+        <button type="submit" className="secondary self-end" disabled={pageBusy}>Search courses</button>
+        <p className="text-xs text-muted sm:col-span-2">Applied search: {appliedQuery||'all enrolled courses'}. Search matches course titles and IDs.</p>
+      </form> : courses.length>0&&<label>Search loaded courses<input type="search" maxLength={120} value={courseQuery} onChange={event=>setCourseQuery(event.target.value)}/></label>}
+      {!lessonRevisionsEnabled&&courses.length>0&&!filteredCourses.length&&<p role="status">No loaded courses match your search.</p>}
       {courses.length ? <ul className="grid gap-3">{filteredCourses.map(item => {
         const title = item.courseTitle ?? 'Untitled course';
         const duplicate = courses.filter(other => (other.courseTitle ?? 'Untitled course') === title).length > 1;
         const display = duplicate ? `${title} · ${item.courseId}` : title;
         return <li key={item.courseId} className="rounded-[10px] border border-line bg-bg p-4">
           <h4 className="break-words font-semibold">{display}</h4><p className="mt-1 text-sm text-muted">{item.completedCount} of {item.lessonCount} lessons self-marked complete</p>
-          <button type="button" className="secondary mt-3" onClick={() => { setLoading(true); setLessons(null); setLessonId(null); setLessonQuery(''); setProgressFilter('all'); setCourseId(item.courseId); }}>Open {display}</button>
+          <button type="button" className="secondary mt-3" disabled={pageBusy} onClick={() => { setLoading(true); setLessons(null); setLessonId(null); setLessonQuery(''); setProgressFilter('all'); setCourseId(item.courseId); }}>Open {display}</button>
         </li>;
-      })}</ul> : <p className="rounded-[10px] border border-line bg-bg p-4 text-muted">No enrolled courses are available in this organisation.</p>}
-      <p className="text-xs text-muted">Showing up to 100 courses. Progress is self-marked and is not a formal completion record.</p>
+      })}</ul> : <p className="rounded-[10px] border border-line bg-bg p-4 text-muted">{lessonRevisionsEnabled&&appliedQuery?'No enrolled courses match your search.':'No enrolled courses are available in this organisation.'}</p>}
+      {pageError&&<p role="alert">{pageError}</p>}
+      {lessonRevisionsEnabled&&nextAfter&&<button type="button" className="secondary justify-self-start" disabled={pageBusy} onClick={()=>void moreCourses()}>{pageBusy?'Loading more courses…':'Load more courses'}</button>}
+      <p className="text-xs text-muted">{lessonRevisionsEnabled?`${courses.length} courses loaded · 25 per page. Load more keeps the applied search.`:'Showing up to 100 courses.'} Progress is self-marked and is not a formal completion record.</p>
     </>}
     {!loading && !error && courseId && !lessonId && lessons && <>
       <StudentCompletionPolicy key={courseId} orgId={orgId} courseId={courseId} onUnsavedChange={setCompletionPending} />
