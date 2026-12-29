@@ -24,3 +24,6 @@ supabase/.temp/
 !/evidence/v632-private-completion-*.exit
 !/evidence/v633-staff-completion-*.log
 !/evidence/v633-staff-completion-*.exit
+
+!/evidence/v634-student-course-pages-*.log
+!/evidence/v634-student-course-pages-*.exit

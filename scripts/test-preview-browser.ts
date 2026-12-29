@@ -254,10 +254,16 @@ try {
   console.log('ok - dashboard error/retry and empty states (responses simulated)');
   const duplicateCourseA = '11111111-1111-4111-8111-000000000001';
   const duplicateCourseB = '22222222-2222-4222-8222-000000000001';
-  await page.route('**/api/workflow/courseProgress*', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ result: [
+  await page.route('**/api/workflow/courseProgress*', route => {
+    const courses=[
     { courseId: duplicateCourseA, courseTitle: 'Same title', lessonCount: 1, completedCount: 0 },
     { courseId: duplicateCourseB, courseTitle: 'Same title', lessonCount: 1, completedCount: 0 },
-  ] }) }));
+    ];
+    const paged=route.request().url().endsWith('/courseProgressPageV2');
+    const query=paged?String(route.request().postDataJSON()?.query??'').toLowerCase():'';
+    const result=paged?{courses:courses.filter(item=>(item.courseTitle+' '+item.courseId).toLowerCase().includes(query)),nextAfter:null}:courses;
+    return route.fulfill({status:200,json:{result}});
+  });
   await page.route('**/api/workflow/studentCourseLessons*', route => {
     const requested = route.request().postDataJSON()?.courseId;
     const title = requested === duplicateCourseA ? 'First course lesson' : requested === duplicateCourseB ? 'Second course lesson' : 'Unexpected course';
@@ -272,9 +278,10 @@ try {
   await page.getByRole('button', { name: `Open course Same title ${duplicateCourseA}` }).click({ timeout: 20000 });
   await expect(page.getByRole('button', { name: 'Open First course lesson' })).toBeVisible();
   await page.getByRole('button', { name: 'Back to courses' }).click();
-  await page.getByRole('searchbox', { name: 'Search loaded courses' }).fill(duplicateCourseA);
+  await page.getByRole('searchbox', { name: /Search (loaded|enrolled) courses/ }).fill(duplicateCourseA);
+  if(await page.getByRole('button',{name:'Search courses',exact:true}).count())await page.getByRole('button',{name:'Search courses',exact:true}).click();
   await expect(page.getByRole('button', { name: `Open Same title · ${duplicateCourseB}`, exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: `Open Same title · ${duplicateCourseA}`, exact: true }).click({ timeout: 20000 });
+  await page.getByRole('button', { name: new RegExp(`^Open Same title(?: · ${duplicateCourseA})?$`) }).click({ timeout: 20000 });
   await expect(page.getByRole('button', { name: 'Open First course lesson' })).toBeVisible();
   await page.getByRole('searchbox', { name: 'Search loaded lessons' }).fill('Next lesson');
   await expect(page.getByRole('button', { name: 'Open First course lesson' })).toHaveCount(0);
@@ -293,7 +300,8 @@ try {
   await expect(page.getByRole('heading', { name: 'First course lesson' })).toBeVisible();
   await page.getByRole('button', { name: 'Back to lessons' }).click();
   await page.getByRole('button', { name: 'Back to courses' }).click();
-  await page.getByRole('searchbox', { name: 'Search loaded courses' }).fill('');
+  await page.getByRole('searchbox', { name: /Search (loaded|enrolled) courses/ }).fill('');
+  if(await page.getByRole('button',{name:'Search courses',exact:true}).count())await page.getByRole('button',{name:'Search courses',exact:true}).click();
   await page.getByRole('button', { name: `Open Same title · ${duplicateCourseB}`, exact: true }).click({ timeout: 20000 });
   await expect(page.getByRole('button', { name: 'Open Second course lesson' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open First course lesson' })).toHaveCount(0);

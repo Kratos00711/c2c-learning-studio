@@ -1,4 +1,5 @@
 // Read-only inventory; syntheticAdminConfig refuses any other project.
+import assert from 'node:assert/strict';
 import { Client } from 'pg';
 import { syntheticAdminConfig } from './synthetic-config.ts';
 
@@ -296,6 +297,22 @@ try {
   console.log(JSON.stringify({staff_completion_permissions:staffCompletion}));
   const {rows:staffCompletionFixtures}=await client.query("SELECT org_id,course_id FROM venture_data.courses WHERE title ~ '^Staff completion browser [0-9a-f-]{36}$'");
   console.log(JSON.stringify({staff_completion_browser_fixtures:staffCompletionFixtures}));
+  const {rows:coursePages}=await client.query(`
+    SELECT r.rolname AS owner,p.prosecdef AS security_definer,p.proconfig,
+      has_function_privilege('anon',p.oid,'EXECUTE') AS anon_execute,
+      has_function_privilege('authenticated',p.oid,'EXECUTE') AS authenticated_execute,
+      has_function_privilege('venture_gateway',p.oid,'EXECUTE') AS gateway_execute
+    FROM pg_proc p JOIN pg_roles r ON r.oid=p.proowner
+    WHERE p.oid=to_regprocedure('venture_cmd.student_course_progress_page(uuid,uuid,uuid,text)')
+  `);
+  assert.equal(coursePages.length,1);const pagePermission=coursePages[0];
+  assert.equal(pagePermission.owner,'venture_lab_student');assert.equal(pagePermission.security_definer,true);
+  assert.deepEqual(pagePermission.proconfig,['search_path=pg_catalog, pg_temp']);
+  assert.equal(pagePermission.anon_execute,false);assert.equal(pagePermission.authenticated_execute,false);assert.equal(pagePermission.gateway_execute,true);
+  console.log(JSON.stringify({student_course_page_permissions:coursePages}));
+  const {rows:catalogFixtures}=await client.query("SELECT org_id,course_id FROM venture_data.courses WHERE title='Beyond 100 target' OR title ~ '^Navigation course [0-9]+$'");
+  assert.deepEqual(catalogFixtures,[],'Disposable catalog fixtures remain');
+  console.log(JSON.stringify({student_course_catalog_fixtures:catalogFixtures}));
   await client.query('ROLLBACK');
 } finally {
   await client.end();
