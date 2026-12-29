@@ -1,0 +1,9 @@
+# v6.11 — paginated lesson revision history
+
+Builds on [v6.10](CHECKPOINT_v6_10.md). Assigned authors can browse every published lesson version in batches of 20 using **Load older versions**. Each page starts strictly below the last shown version. Loading the latest history again starts from the newest version and includes publications that arrived while browsing. Drafts remain in the revision editor.
+
+The new read endpoint requires MFA and checks the current tenant and author assignment on every page. The older endpoint retains its original contract. The additive migration was applied only to the [pinned synthetic project](../../evidence/v611-history-migration.log).
+
+- [Docker PostgreSQL](../../evidence/v611-history-docker.tap) passed 380 assertions, including the original version past the old 100-version boundary, page order, cursor validation and permission revocation. [Concurrency](../../evidence/v611-history-concurrency.tap) passed all 24 tests. The [build](../../evidence/v611-history-build.log), [typecheck](../../evidence/v611-history-types.log) and [32 Node tests](../../evidence/v611-history-node.tap) passed.
+- The [hosted smoke run](../../evidence/v611-history-hosted-mfa.log) passed 51 checks, including denial of access to the new endpoint without MFA. The [browser rerun](../../evidence/v611-history-browser-rerun.log) verified navigation through all 103 versions of one disposable lesson, in descending order with no gaps or repeats. An earlier run timed out at the publish-retry status. Its fixture was cleaned and the rerun waited for the completed operation.
+- The [hosted audit](../../evidence/v611-history-final-audit.log) found zero disposable revision lessons. It also verified that `anon` and `authenticated` cannot execute the new function directly, and the gateway can call the function without direct table read permission. Supabase Security Advisor was unavailable because the connector was disconnected.

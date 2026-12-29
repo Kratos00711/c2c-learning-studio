@@ -1,8 +1,0 @@
-# v6.13 — organisation status audit history
-
-Builds on [v6.12](CHECKPOINT_v6_12.md). In the platform admin workspace, open **Status history** on an organisation row to see its suspension, reactivation and recorded no-change decisions. The screen shows the prior and requested status, reason, administrator ID and timestamp. **Load older events** reads the next 20 entries, newest first, using a cursor restricted to the selected organisation. The history is read-only.
-
-The app requires MFA and the database verifies the platform admin's current eligibility on each read. The gateway can execute the scoped command but cannot read the audit table directly. The reader role cannot insert audit records. This view covers organisation status changes. Other audit streams still need their own presentation and access rules.
-
-- The [Next.js build](evidence/v613-status-build.log), [typecheck](evidence/v613-status-types.log) and [32 Node tests](evidence/v613-status-node.tap) passed. [Docker PostgreSQL](evidence/v613-status-docker.tap) passed 408 assertions, including denial for ineligible accounts, organisation-scoped cursors, no-change events and timestamp ties. [Concurrency](evidence/v613-status-concurrency.tap) passed 25 tests.
-- The [migration](evidence/v613-status-migration.log) was applied only to the designated synthetic project. The [admin browser test](evidence/v613-status-browser.log) verified an empty history, real suspension and reactivation, and both pages of the resulting history. The [fixture and permission audit](evidence/v613-status-audit.log) found zero disposable browser organisations and verified the scoped function grants. [Hosted smoke](evidence/v613-status-hosted-mfa.log) passed 53 checks, including denial without sign-in or MFA.

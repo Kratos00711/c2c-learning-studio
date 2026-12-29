@@ -1,6 +1,6 @@
 # Student quiz attempt status — work in progress
 
-Historical notes. Verification later passed and is recorded in [CHECKPOINT_v6_7.md](CHECKPOINT_v6_7.md).
+Historical notes. Verification later passed and is recorded in [docs/checkpoints/CHECKPOINT_v6_7.md](docs/checkpoints/CHECKPOINT_v6_7.md).
 
 This is not a completed checkpoint. The current workflow allows one attempt per learner and quiz, with a 30-minute deadline after first start. A student-facing status view must reflect that existing rule rather than imply retakes or multiple attempts.
 
