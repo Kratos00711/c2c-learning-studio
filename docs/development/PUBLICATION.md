@@ -12,7 +12,7 @@ Edit and test in the local project folder. Use a feature branch for each subsequ
 
 All `.env` files except the placeholder `.env.example` remain ignored. Do not commit passwords, MFA secrets, database URLs containing credentials, private keys, production data, database dumps or authentication traces. Stored synthetic credentials are not contributor credentials. Contributors must configure their own isolated development environment and must not point tests or migrations at production. Hosted scripts intentionally refuse projects other than the original pinned synthetic project; do not remove that guard as a setup shortcut.
 
-Run `npm ci`, `npm test`, `npm run typecheck` and `npm run build` for application checks. Follow README for disposable Docker SQL/concurrency/restore checks. Hosted verification requires privately configured synthetic access and is not included in public CI. The initial GitHub workflow is manual-only; publishing does not deploy an application or start hosted database tests.
+Run `npm ci`, `npm test`, `npm run typecheck` and `npm run build` for application checks. Follow README for disposable Docker SQL/concurrency/restore checks. Hosted verification requires privately configured synthetic access and is not included in public CI. The repository-hardening workflow now runs on PRs and main pushes using standard public runners, with read-only permissions, pinned actions and no persistent cache/artifact storage. Required checks cover source safety, Node/build/typecheck and disposable SQL/concurrency/restore. No hosted database credentials or deployment are included. See [contributing](../../CONTRIBUTING.md) and [security policy](../../SECURITY.md).
 
 ## License scope
 
