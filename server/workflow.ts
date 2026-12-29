@@ -8,6 +8,10 @@ import { normalizeLabRevision } from '../app/lab-revision-content';
 import { normalizeCompletionRules } from '../app/completion-rules';
 
 const commands = {
+  staffCompletionLearners: 'SELECT venture_cmd.staff_completion_learners($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::text,$6::text) AS result',
+  staffCompletionStatus: 'SELECT venture_cmd.staff_completion_status($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::int) AS result',
+  staffCompletionRecord: 'SELECT venture_cmd.staff_completion_record($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::int) AS result',
+  staffCompletionHistory: 'SELECT venture_cmd.staff_completion_history($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::int) AS result',
   completionStatus: 'SELECT venture_cmd.completion_status($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
   issueCompletion: 'SELECT venture_cmd.issue_completion_record($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
   completionRecord: 'SELECT venture_cmd.completion_record($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
@@ -91,7 +95,7 @@ const commands = {
   rejectCorrection: 'SELECT venture_cmd.reject_lab_correction($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::text) AS result',
 } as const;
 const authorRevisionCommands = new Set<keyof typeof commands>(['lessonRevisionState', 'lessonRevisionHistory', 'lessonRevisionHistoryPage', 'saveLessonRevisionDraft', 'publishLessonRevision']);
-const completionAuthorCommands = new Set<keyof typeof commands>(['completionPolicy', 'publishCompletionPolicy', 'completionPolicyHistory']);
+const completionAuthorCommands = new Set<keyof typeof commands>(['completionPolicy', 'publishCompletionPolicy', 'completionPolicyHistory', 'staffCompletionLearners', 'staffCompletionStatus', 'staffCompletionRecord', 'staffCompletionHistory']);
 const authorQuizRevisionCommands = new Set<keyof typeof commands>(['quizRevisionState', 'quizRevisionEdition', 'saveQuizRevisionDraft', 'publishQuizRevision', 'quizRevisionHistory', 'studioQuizzesV2']);
 const authorLabRevisionCommands = new Set<keyof typeof commands>(['labRevisionState', 'labRevisionEdition', 'saveLabRevisionDraft', 'publishLabRevision', 'labRevisionHistory', 'studioLabsV2', 'reviewSearchPageV2']);
 const revisionCommands = new Set<keyof typeof commands>([...authorRevisionCommands, 'studentCourseLessonsV2', 'studentLessonsV2', 'courseProgressV2', 'completeLessonRevision']);
@@ -109,6 +113,16 @@ function fields(command: keyof typeof commands, value: unknown): unknown[] | nul
   if (command === 'adminOrganisations') return count === 0 ? [] : null;
   if (!id(body.orgId)) return null;
   switch (command) {
+    case 'staffCompletionLearners':
+      return count === 5 && id(body.courseId) && (body.after === null || id(body.after)) && typeof body.prefix === 'string' && /^[0-9a-f]{0,32}$/.test(body.prefix) && typeof body.status === 'string' && ['all','current','older','none'].includes(body.status)
+        ? [body.orgId,body.courseId,body.after,body.prefix,body.status] : null;
+    case 'staffCompletionStatus':
+    case 'staffCompletionRecord': {
+      const value = command === 'staffCompletionStatus' ? body.expectedVersion : body.policyVersion;
+      return count === 4 && id(body.courseId) && id(body.learnerId) && version(value,1) ? [body.orgId,body.courseId,body.learnerId,value] : null;
+    }
+    case 'staffCompletionHistory':
+      return count === 4 && id(body.courseId) && id(body.learnerId) && (body.beforeVersion === null || version(body.beforeVersion,1)) ? [body.orgId,body.courseId,body.learnerId,body.beforeVersion] : null;
     case 'completionStatus':
     case 'issueCompletion':
       return count === 3 && id(body.courseId) && version(body.expectedVersion, 1) ? [body.orgId, body.courseId, body.expectedVersion] : null;

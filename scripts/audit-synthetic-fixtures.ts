@@ -282,6 +282,20 @@ try {
   console.log(JSON.stringify({completion_record_role:completionRole}));
   const {rows:completionBrowserFixtures}=await client.query("SELECT org_id,course_id FROM venture_data.courses WHERE title ~ '^Completion browser [0-9a-f-]{36}$'");
   console.log(JSON.stringify({completion_browser_fixtures:completionBrowserFixtures}));
+  const {rows:staffCompletion}=await client.query(`
+    SELECT fn::text AS function_name,r.rolname AS owner,p.prosecdef AS security_definer,
+      has_function_privilege('anon',fn,'EXECUTE') AS anon_execute,
+      has_function_privilege('authenticated',fn,'EXECUTE') AS authenticated_execute,
+      has_function_privilege('venture_gateway',fn,'EXECUTE') AS gateway_execute,p.proconfig
+    FROM (VALUES(to_regprocedure('venture_cmd.staff_completion_learners(uuid,uuid,uuid,uuid,text,text)')),
+      (to_regprocedure('venture_cmd.staff_completion_status(uuid,uuid,uuid,uuid,int)')),
+      (to_regprocedure('venture_cmd.staff_completion_record(uuid,uuid,uuid,uuid,int)')),
+      (to_regprocedure('venture_cmd.staff_completion_history(uuid,uuid,uuid,uuid,int)'))) functions(fn)
+    JOIN pg_proc p ON p.oid=fn JOIN pg_roles r ON r.oid=p.proowner ORDER BY fn::text
+  `);
+  console.log(JSON.stringify({staff_completion_permissions:staffCompletion}));
+  const {rows:staffCompletionFixtures}=await client.query("SELECT org_id,course_id FROM venture_data.courses WHERE title ~ '^Staff completion browser [0-9a-f-]{36}$'");
+  console.log(JSON.stringify({staff_completion_browser_fixtures:staffCompletionFixtures}));
   await client.query('ROLLBACK');
 } finally {
   await client.end();

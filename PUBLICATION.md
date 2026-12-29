@@ -4,7 +4,7 @@ Public repository: https://github.com/Kratos00711/c2c-learning-studio
 
 The initial public source baseline is checkpoint v6.32. This is a synthetic development prototype, not a production service or launch-ready release. Published checkpoints describe the scope and limits of their executed verification. The v6.32 evidence files accompany this baseline; older raw logs, screenshots, local handoffs and exports remain local. Their absence from the public repository does not mean those checks were rerun during publication.
 
-The existing local Git history is preserved separately. The public history starts from the requested GitHub GPL-3.0 license commit and the reviewed v6.32 source snapshot. The unfinished v6.33 staff-completion migration is not part of the verified main baseline. Product development remains paused at the user's request.
+The existing local Git history is preserved separately. The public history starts from the requested GitHub GPL-3.0 license commit and the reviewed v6.32 source snapshot. Product development resumed on `wip/staff-completion` at the user's request. Subsequent checkpoint documents record their implementation and verification; unmerged branch work does not change the tagged v6.32 baseline.
 
 ## Working workflow
 

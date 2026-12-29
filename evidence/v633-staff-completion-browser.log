@@ -1,0 +1,7 @@
+ok - real score release/lost-response retry is idempotent; unconfirmed release guards tab/workspace/sign-out state
+ok - real review pagination reaches final page; mobile width and accessibility passed
+ok - student sees no unreleased or other-learner scores; explicit release appears on refresh; denied read clears grades; mobile accessibility passed
+ok - real private completion issue/retry stores one immutable record and audit; unconfirmed request guards navigation, course, workspace and sign-out
+ok - pending/approved corrections, immutable old evidence, superseded rules, explicit new issuance, private history, denied-read clearing and mobile accessibility passed
+ok - real staff roster, 31-learner pagination, same-cursor retry, applied filters, live correction validity, immutable history, mobile accessibility and denied-read clearing passed
+ok - exact disposable completion browser organisation, people, attempts, releases and audit removed

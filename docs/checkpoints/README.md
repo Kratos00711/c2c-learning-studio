@@ -2,10 +2,11 @@
 
 Versioned development records, newest first. Each document states its own verification scope; historical checkpoints are not claims about current launch readiness.
 
-Latest verified product checkpoint: [v6.32](CHECKPOINT_v6_32.md). The paused v6.33 draft remains on the separate work-in-progress branch.
+Latest verified product checkpoint on the development branch: [v6.33](CHECKPOINT_v6_33.md). The immutable v6.32 tag preserves the initial public baseline.
 
 | Checkpoint | Record |
 | --- | --- |
+| 6.33 | [CHECKPOINT_v6_33.md](CHECKPOINT_v6_33.md) |
 | 6.32 | [CHECKPOINT_v6_32.md](CHECKPOINT_v6_32.md) |
 | 6.31 | [CHECKPOINT_v6_31.md](CHECKPOINT_v6_31.md) |
 | 6.30 | [CHECKPOINT_v6_30.md](CHECKPOINT_v6_30.md) |

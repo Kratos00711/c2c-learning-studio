@@ -6,11 +6,11 @@ import { sendWorkflow, WorkflowHttpError } from './workflow-http';
 type Evidence = { assessmentId: string; title: string; edition: number; minimumScore: number; status: string; score: number | null; evidenceId: string | null; gradedAt: string | null; correctionId: string | null };
 type Evaluation = { policyVersion: number; checkedAt: string; eligible: boolean; quizzes: Evidence[]; labs: Evidence[] };
 type Issued = { recordId: string; courseId: string; courseTitle: string | null; policyVersion: number; issuedAt: string; evidence: Evaluation };
-type Check = { record: Issued | null; evaluation: Evaluation; isCurrentPolicy: boolean };
+export type Check = { record: Issued | null; evaluation: Evaluation; isCurrentPolicy: boolean };
 type History = { records: Pick<Issued, 'recordId' | 'policyVersion' | 'issuedAt'>[]; nextBeforeVersion: number | null };
 const labels: Record<string, string> = { satisfied: 'Satisfied', below_minimum: 'Below minimum', awaiting_release: 'Awaiting staff release', not_submitted: 'Not submitted', unavailable: 'Assessment unavailable' };
 
-function EvidenceDetails({ evaluation }: { evaluation: Evaluation }) {
+export function EvidenceDetails({ evaluation }: { evaluation: Evaluation }) {
   return <div className="grid gap-2">
     <p className="text-xs text-muted">Checked <time dateTime={evaluation.checkedAt}>{new Date(evaluation.checkedAt).toLocaleString()}</time> · rules version {evaluation.policyVersion}</p>
     {(['quizzes', 'labs'] as const).map(kind => evaluation[kind].length > 0 && <ul key={kind} aria-label={kind === 'quizzes' ? 'Quiz completion evidence' : 'Lab completion evidence'} className="grid gap-2">
@@ -25,7 +25,7 @@ function EvidenceDetails({ evaluation }: { evaluation: Evaluation }) {
   </div>;
 }
 
-function RecordDetails({ check }: { check: Check }) {
+export function RecordDetails({ check }: { check: Check }) {
   if (!check.record) return null;
   return <article aria-label={`Private completion record version ${check.record.policyVersion}`} className="grid gap-3 rounded border border-line p-3">
     <h5 className="font-semibold">Private record · rules version {check.record.policyVersion}</h5>
