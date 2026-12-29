@@ -5,7 +5,7 @@ This incremental checkpoint builds on `CHECKPOINT_v6_1.md`; it is not a product-
 ## Changes
 
 - Assigned, MFA-authenticated course authors can load and expand a lesson's published versions, including original content. History excludes unpublished drafts and returns at most the 100 newest versions. Authors must still have current organisation membership and course assignment; the database rechecks those permissions while holding lifecycle locks.
-- The revision-aware gateway and history UI remain behind the same feature setting described in `SYNTHETIC_PREVIEW.md`. The synthetic database migration is additive and server-only. The student Today view can navigate directly to an unfinished lesson.
+- The revision-aware gateway and history UI remain behind the same feature setting described in `docs/development/SYNTHETIC_PREVIEW.md`. The synthetic database migration is additive and server-only. The student Today view can navigate directly to an unfinished lesson.
 - A dedicated multi-session test covers a history read racing with author revocation. The browser test covers draft privacy, version history, foreign-tenant denial, stale progress, same-request retry after a deliberately simulated lost response, the direct lesson link and a scoped axe scan.
 
 ## Executed evidence
