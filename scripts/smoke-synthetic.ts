@@ -19,6 +19,7 @@ const approver = { subject: randomUUID(), person: randomUUID(), email: 'workflow
   password: randomBytes(32).toString('base64url') };
 
 const regressionReads = new Set([
+  'workflow/staffCompletionLearners','workflow/staffCompletionStatus','workflow/staffCompletionRecord','workflow/staffCompletionHistory',
   'workflow/completionStatus','workflow/completionRecord','workflow/completionRecordHistory',
   'workflow/quizGradeReviewPage','workflow/studentQuizGradePage',
   'workflow/completionPolicy','workflow/completionPolicyHistory','workflow/studentCompletionPolicy',
@@ -889,6 +890,19 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   await owner.query('UPDATE venture_data.enrollments SET active=false WHERE org_id=$1 AND course_id=$2 AND person_id=$3',[ownOrg,courseId,learner.person]);
   try{await post('revoked enrollment hides issued completion record','workflow/completionRecord',403,cookie,{...privateScope,policyVersion:2});await post('revoked enrollment hides completion history','workflow/completionRecordHistory',403,cookie,{...privateScope,beforeVersion:null});}
   finally{await owner.query('UPDATE venture_data.enrollments SET active=true WHERE org_id=$1 AND course_id=$2 AND person_id=$3',[ownOrg,courseId,learner.person]);}
+  const staffScope={...privateScope,learnerId:learner.person};
+  const {payload:staffRoster}=await post('grader loads scoped completion roster','workflow/staffCompletionLearners',200,staffCookie,{...privateScope,after:null,prefix:'',status:'all'});
+  assert.ok(staffRoster.result.learners.some((item:{learnerId:string})=>item.learnerId===learner.person));
+  const {payload:staffFiltered}=await post('grader filters current-record roster by learner ID','workflow/staffCompletionLearners',200,staffCookie,{...privateScope,after:null,prefix:learner.person.replaceAll('-',''),status:'current'});assert.equal(staffFiltered.result.learners.length,1);
+  const {payload:staffCurrent}=await post('grader checks released current completion evidence','workflow/staffCompletionStatus',200,staffCookie,{...staffScope,expectedVersion:3});assert.equal(staffCurrent.result.evaluation.eligible,true);
+  const {payload:staffOld}=await post('grader inspects immutable older completion record','workflow/staffCompletionRecord',200,staffCookie,{...staffScope,policyVersion:2});assert.deepEqual(staffOld.result.record,privateIssue.result.record);assert.equal(staffOld.result.evaluation.eligible,false);assert.equal(staffOld.result.isCurrentPolicy,false);
+  const {payload:staffHistory}=await post('grader reads selected learner issue history','workflow/staffCompletionHistory',200,staffCookie,{...staffScope,beforeVersion:null});assert.equal(staffHistory.result.records.length,2);
+  await post('student cannot use staff completion roster','workflow/staffCompletionLearners',403,cookie,{...privateScope,after:null,prefix:'',status:'all'});
+  await post('staff completion record denies other tenant','workflow/staffCompletionRecord',403,staffCookie,{...staffScope,orgId:otherOrg,policyVersion:2});
+  await post('staff completion input rejects unknown fields','workflow/staffCompletionHistory',400,staffCookie,{...staffScope,beforeVersion:null,subject:learner.subject});
+  await owner.query('UPDATE venture_data.course_staff SET can_grade=false WHERE org_id=$1 AND course_id=$2 AND person_id=$3',[ownOrg,courseId,person]);
+  try{await post('revoked grading permission hides completion record','workflow/staffCompletionRecord',403,staffCookie,{...staffScope,policyVersion:2});}
+  finally{await owner.query('UPDATE venture_data.course_staff SET can_grade=true WHERE org_id=$1 AND course_id=$2 AND person_id=$3',[ownOrg,courseId,person]);}
   await post('independent reviewer signs out', 'auth/sign-out', 200, login.cookie);
   await authClient.signOut({ scope: 'local' });
   await post('workflow student session is revoked', 'auth/sign-out', 200, cookie);

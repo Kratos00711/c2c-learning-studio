@@ -1,0 +1,37 @@
+# v6.33 — scoped staff completion insights
+
+Builds on [v6.32](CHECKPOINT_v6_32.md). Studio now has a functional Insights tab for assigned graders to browse active enrolled learners, check released completion evidence and inspect immutable issue history. Record existence is explicitly separate from current satisfaction. Staff cannot issue, edit or delete learner records through these commands.
+
+## Screens and scope
+
+Insights loads assigned courses using the existing course catalog (still bounded to 100 choices). A selected course exposes a 25-learner keyset page, a normalized hexadecimal student-ID prefix search and record-existence filters: all learners, a current-rule issue, only an older-rule issue, or no issue. Filters run on the server before pagination. Load more keeps the last applied filters and cursor even when the form has subsequently changed. Duplicate rows are removed when appending results. Temporary failure retains loaded rows and the same next cursor; explicit retry is safe.
+
+Roster metadata includes the latest issued policy version and whether it matches the current policy. It is not labeled as proof of current satisfaction. Check learner status evaluates every required assessment of the exact current rules version using the existing released-evidence projection. Published-policy conflicts require reloading the roster. History pages 20 issue summaries with an exclusive version cursor, and inspection shows original issue evidence alongside current satisfaction of those original requirements. Approved corrections change current satisfaction without rewriting an issue. Pending/rejected corrections remain excluded from effective grades.
+
+Only current eligible assigned graders with active organisation membership can use Insights. Their own learner records are accessed through the student workspace, rather than these staff commands. Detail/history also require the selected learner's active eligible identity and active enrollment in that exact tenant/course. HTTP commands require staff MFA and use the read budget. HTTP 401/403 clears protected roster, selection, history and detail. No names, email addresses, source code, chosen quiz options, answer keys or unreleased scores are introduced in these projections.
+
+Existing Studio form components remain mounted when switching to Insights, preserving their shared dirty/unconfirmed guards. Insights itself performs reads only and has no unsaved mutation. The Figma colors, typography, navigation styles and motion system are preserved.
+
+## API/database
+
+Migration: `supabase/migrations/20261228230000_synthetic_staff_completion.sql`. The previously paused draft is now registered in the migration runner and local harness and has been applied only to the pinned synthetic project.
+
+- `staffCompletionLearners`: `{orgId,courseId,after:null|UUID,prefix:lowercaseHex,status:all|current|older|none}` → `{currentPolicyVersion,learners,nextAfter}`.
+- `staffCompletionStatus`: `{orgId,courseId,learnerId,expectedVersion}` → `{learnerId,record,evaluation,isCurrentPolicy}`. Current policy mismatch returns HTTP 409.
+- `staffCompletionRecord`: `{orgId,courseId,learnerId,policyVersion}` → the selected scoped learner's issue plus current evaluation, or null.
+- `staffCompletionHistory`: `{orgId,courseId,learnerId,beforeVersion:null|positiveInteger}` → `{records,nextBeforeVersion}`.
+
+The existing non-login/NOBYPASSRLS `venture_completion` owner gains membership/course-assignment reads and lock-only UPDATE permissions with false write checks. It gains no record mutation, answer-key, selected-option or source-code access. Commands use fixed qualified SQL and `pg_catalog,pg_temp`; internal staff lock helpers are not gateway-callable. Browser/gateway table permissions remain unchanged.
+
+Lock order is organisation → sorted staff/learner identities → staff membership/assignment → learner enrollment → the existing course policy lock → existing assessment/release/review locks during evidence evaluation. Authority and eligibility are checked after waiting and again after evaluation. This reuses the v6.32 course-level serialization; load/scaling validation remains a launch gate. Roster rows are a read snapshot, and every subsequent selected-learner request rechecks live access.
+
+## Executed verification
+
+- [Local SQL/concurrency/restore](../../evidence/v633-staff-completion-local.log): 720 PostgreSQL assertions and 59 concurrency tests passed. The 35 new SQL assertions cover role/tenant/self denial, grading revocation, learner enrollment revocation, masked unreleased evidence, current/older/no-record filters, UUID-prefix search, 25-row roster pages, 20-row issue-history pages across version gaps and unchanged issue/audit counts after reads. Six new races cover grading/membership/enrollment/organisation revocation, correction approval during inspection and grader expiry while waiting. Restored data/function grants support a successful restricted staff re-evaluation. Dedicated Compose resources were removed.
+- [Node tests](../../evidence/v633-staff-completion-node.log): 39 passed. [Build](../../evidence/v633-staff-completion-build.log), [typecheck](../../evidence/v633-staff-completion-typecheck.log) and [synthetic migration](../../evidence/v633-staff-completion-migrations.log): passed.
+- [Real synthetic browser](../../evidence/v633-staff-completion-browser.log): passed, including the previous release/completion workflows and the new 31-learner staff roster, server filters, same-cursor retry after a deliberately simulated 503, corrected live validity, original evidence preservation, history inspection, mobile width and scoped accessibility. A deliberately simulated 403 cleared protected staff rows/detail. Normal Auth, MFA, writes, reads and fixture preparation used the real synthetic backend; only documented fault responses were simulated. Disposable people, organisation, course, assessments, records, audit rows and session were removed.
+- [Hosted regression](../../evidence/v633-staff-completion-hosted.log): 281 logged checks passed, including staff roster/status/history/detail, prefix/current-record filtering, original older evidence, learner/tenant/forged-input denial and revoked grading authority, alongside existing workflows. Test sessions/MFA factors and disposable workflow fixtures were cleaned up.
+- [Existing portal browser](../../evidence/v633-staff-completion-portal-browser.log): passed, including real student/staff/admin access and the existing explicitly simulated dashboard, navigation and review cases, mobile and scoped accessibility checks.
+- [Final read-only audit](../../evidence/v633-staff-completion-audit.log): passed after browser/hosted regression cleanup. No disposable workflow/browser fixtures or completion/policy rows remain. All four staff endpoints have the expected venture_completion owner, SECURITY DEFINER setting, fixed search path, denied anon/authenticated SQL execution and allowed gateway execution. Existing non-login/NOBYPASSRLS and no-answer/no-source/no-record-update restrictions remain verified. Intentional preview/smoke accounts remain. Every final verification process exited with code 0.
+
+Production databases, paid resources, deployment and code execution were not used. Cohorts, schedules, enrollment-specific completion assignment, support/account operations, broader analytics, performance validation and independent launch/security/legal gates remain open. This checkpoint does not complete the overall product goal.

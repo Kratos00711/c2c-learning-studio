@@ -37,3 +37,6 @@ supabase/.temp/
 Thumbs.db
 # Re-allow only already reviewed checkpoint evidence
 !/evidence/v632-private-completion-*.log
+
+!/evidence/v633-staff-completion-*.log
+!/evidence/v633-staff-completion-*.exit
