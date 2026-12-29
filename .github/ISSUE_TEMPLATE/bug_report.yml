@@ -1,0 +1,14 @@
+name: Bug report
+description: Steps to reproduce, expected/actual behavior, environment and sanitized evidence.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Use synthetic examples only. Never include passwords, API keys, tokens, private environments or production data.
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Steps to reproduce, expected/actual behavior, environment and sanitized evidence.
+    validations:
+      required: true

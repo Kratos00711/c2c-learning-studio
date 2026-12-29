@@ -1,5 +1,5 @@
 # Venture v4.1 — development checkpoint 1
-This is a binding development-stage override of `Architecture_v4_Historical.md`; remaining v4 design and gates stay in effect. No release gate passed. No live data or deployment.
+This is a binding development-stage override of `docs/archive/Architecture_v4_Historical.md`; remaining v4 design and gates stay in effect. No release gate passed. No live data or deployment.
 
 - One Next.js modular monolith, TypeScript, React, Supabase Auth/Postgres, server-only node-postgres and restricted SQL commands. Vercel only for eligible non-commercial prototypes; no paid subscription, custom domain, Cloudflare or Kubernetes now. Commercial host selection is deferred until funded/terms-compliant pilot, not determined by scale alone.
 - Anonymous voluntary Google Forms research in college communities; disable automatic email collection and avoid identifying fields. Company registration and professional legal expenses deferred in research/development. Before real onboarding review applicable privacy, age, consent, provider terms, contracts, liability and tax requirements; willingness to share data is not a blanket exemption. Entity structure is not preselected. No real data in synthetic fixtures.
