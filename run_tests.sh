@@ -218,3 +218,13 @@ awk '
  /^Bail out!/ {failed++}
  END {if (plans!=1 || plan!=26 || passed!=plan || failed>0) {print "FAIL: student course pages plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " student course page pgTAP assertions"}
 ' "$out"
+
+"${psql[@]}" -f supabase/migrations/20261229030000_synthetic_student_lesson_pages.sql
+"${psql[@]}" -f tests/022_student_lesson_pages.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=33 || passed!=plan || failed>0) {print "FAIL: student lesson pages plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " student lesson page pgTAP assertions"}
+' "$out"

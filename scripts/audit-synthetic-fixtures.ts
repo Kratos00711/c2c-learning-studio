@@ -313,6 +313,14 @@ try {
   const {rows:catalogFixtures}=await client.query("SELECT org_id,course_id FROM venture_data.courses WHERE title='Beyond 100 target' OR title ~ '^Navigation course [0-9]+$'");
   assert.deepEqual(catalogFixtures,[],'Disposable catalog fixtures remain');
   console.log(JSON.stringify({student_course_catalog_fixtures:catalogFixtures}));
+  const {rows:lessonPages}=await client.query(`SELECT r.rolname AS owner,p.prosecdef AS security_definer,p.proconfig,
+    has_function_privilege('anon',p.oid,'EXECUTE') AS anon_execute,has_function_privilege('authenticated',p.oid,'EXECUTE') AS authenticated_execute,
+    has_function_privilege('venture_gateway',p.oid,'EXECUTE') AS gateway_execute FROM pg_proc p JOIN pg_roles r ON r.oid=p.proowner
+    WHERE p.oid=to_regprocedure('venture_cmd.student_course_lesson_page(uuid,uuid,uuid,uuid,uuid)')`);
+  assert.equal(lessonPages.length,1);assert.deepEqual(lessonPages[0],{owner:'venture_lab_student',security_definer:true,proconfig:['search_path=pg_catalog, pg_temp'],anon_execute:false,authenticated_execute:false,gateway_execute:true});
+  console.log(JSON.stringify({student_lesson_page_permissions:lessonPages}));
+  const {rows:lessonFixtures}=await client.query("SELECT org_id,course_id FROM venture_data.courses WHERE title ~ '^Lesson navigation browser [0-9a-f-]{36}$'");
+  assert.deepEqual(lessonFixtures,[],'Disposable lesson navigation fixtures remain');console.log(JSON.stringify({student_lesson_page_fixtures:lessonFixtures}));
   await client.query('ROLLBACK');
 } finally {
   await client.end();

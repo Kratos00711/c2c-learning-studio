@@ -264,13 +264,11 @@ try {
     const result=paged?{courses:courses.filter(item=>(item.courseTitle+' '+item.courseId).toLowerCase().includes(query)),nextAfter:null}:courses;
     return route.fulfill({status:200,json:{result}});
   });
-  await page.route('**/api/workflow/studentCourseLessons*', route => {
+  await page.route('**/api/workflow/studentCourseLesson*', route => {
     const requested = route.request().postDataJSON()?.courseId;
     const title = requested === duplicateCourseA ? 'First course lesson' : requested === duplicateCourseB ? 'Second course lesson' : 'Unexpected course';
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ result: [
-      { lessonId: duplicateCourseA, title, content: 'Synthetic view test.', completed: false },
-      { lessonId: duplicateCourseB, title: 'Next lesson fixture', content: 'Another lesson.', completed: false },
-    ] }) });
+    const lessons=[{lessonId:duplicateCourseA,title,content:'Synthetic view test.',completed:false},{lessonId:duplicateCourseB,title:'Next lesson fixture',content:'Another lesson.',completed:false}];
+    return route.fulfill({status:200,json:{result:route.request().url().endsWith('/studentCourseLessonPageV2')?{lessons,nextAfter:null,focusedLesson:null}:lessons}});
   });
   stage = 'same-title course navigation';
   await studentNav.getByRole('button', { name: 'Learn' }).click();
@@ -306,7 +304,7 @@ try {
   await expect(page.getByRole('button', { name: 'Open Second course lesson' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open First course lesson' })).toHaveCount(0);
   await page.unroute('**/api/workflow/courseProgress*');
-  await page.unroute('**/api/workflow/studentCourseLessons*');
+  await page.unroute('**/api/workflow/studentCourseLesson*');
   await studentNav.getByRole('button', { name: 'Today' }).click();
   await expect(page.getByText('Getting started with c2c').first()).toBeVisible({ timeout: 20000 });
   console.log('ok - same-title course navigation keeps course IDs separate (responses simulated)');
