@@ -1,0 +1,42 @@
+# Checkpoint v6.35 — ordered student lesson pagination
+
+Builds on [v6.34](CHECKPOINT_v6_34.md). The modern Student Learn outline loads 25 lessons at a time and can reach lessons beyond the old first-100 cap. Creation order and the UUID tie-break remain unchanged. Current published revisions, self-marked progress, private completion controls and Figma styling are preserved.
+
+## Product behavior
+
+- Load more appends the next ordered page, deduplicates IDs and retains loaded lessons/cursor after a transient failure. Denied access clears protected lesson/detail rows. Synchronous guards prevent duplicate requests; generation checks discard responses from a previous course/view.
+- At the last loaded lesson, the reader offers **Load next lessons** and opens the first newly returned lesson. Previous/Next then work across the loaded boundary. At the true final lesson, Next stays disabled.
+- Existing dashboard Continue opens the authorized selected lesson even when it is outside the first 25 outline rows. The response includes a separately scoped focused lesson without appending it out of order. Returning to lessons shows the ordered outline. Reader neighbors for a focus outside the loaded outline require returning to/browsing the outline; they are not guessed.
+- Search and progress filters explicitly operate on **loaded lessons**. Load more remains available while filtering, and the loaded count is shown. This checkpoint does not add whole-course server lesson search or arbitrary lesson reordering.
+- The legacy outline APIs retain their 100-row contract. Today/dashboard lists remain limited to 100 per category. The modern course catalog remains the paginated/searchable v6.34 implementation.
+- Self-marked progress remains distinct from private course completion. Completion/quiz-grade child controls and unconfirmed-request navigation guards remain in place.
+
+## Interface and isolation
+
+`studentCourseLessonPageV2` accepts exactly `{orgId, courseId, after: UUID | null, focus: UUID | null}`. A continuation and focus cannot be combined. The server supplies the verified subject and uses a fixed parameterized function call. The response is `{lessons, nextAfter, focusedLesson}`. It uses the existing revision feature flag; keep `NEXT_PUBLIC_LESSON_REVISIONS=true` consistent at build and start/test time.
+
+The additive [migration](../../supabase/migrations/20261229030000_synthetic_student_lesson_pages.sql) creates one read function under the existing non-login `venture_lab_student` role, with `SECURITY DEFINER`, fixed `pg_catalog,pg_temp` search path and gateway-only execution. No browser database access or new table grants are introduced. It locks and rechecks the current identity, organisation and exact course enrollment, including eligibility after waits. An invalid/cross-course cursor is rejected after access checks. Foreign or missing focused lessons return no content.
+
+The server resolves a valid cursor to its immutable creation timestamp and orders by `(created_at, lesson_id)`, preserving timestamp precision without passing timestamps through JavaScript. At most 26 candidate lessons determine a 25-row page. Focus reads reuse the same tenant/course-scoped revision projection. Pages are not a database snapshot across separate requests; concurrent publications/progress changes can be reflected on later reads. Production-scale load/query-plan evaluation remains open.
+
+## Verification
+
+- [Local SQL/concurrency/restore](../../evidence/v635-student-lesson-pages-local.log): 779 PostgreSQL assertions and 67 concurrency tests passed. New coverage includes six pages/126 lessons, equal creation times, deduplication, final/empty pages, late focused content, current revision progress, same-ID tenant isolation, invalid cursors, direct-role denial and enrollment/identity/organisation/eligibility races. The restore drill now seeds a real lesson and verifies the restored restricted page read. Disposable Compose resources were removed.
+- [Node tests](../../evidence/v635-student-lesson-pages-node.log): 39 passed. [Enabled build](../../evidence/v635-student-lesson-pages-build.log) and [synthetic migration](../../evidence/v635-student-lesson-pages-migrations.log): passed.
+- [Typecheck](../../evidence/v635-student-lesson-pages-typecheck.log): passed.
+- [Real lesson browser](../../evidence/v635-student-lesson-pages-browser.log): passed through 126 ordered lessons, an authorized dashboard focus on revision 31 outside the first page, one real revision completion, same-cursor retry after a deliberately simulated 503, the reader boundary at 50→51, loaded search/progress filters, refreshed 31/126 progress, mobile width and scoped accessibility. A deliberately simulated 403 cleared protected lesson rows. Exact lesson/revision/progress/enrollment fixtures and the session were removed.
+- [Real catalog regression](../../evidence/v635-student-lesson-pages-catalog-regression.log), [existing portal browser](../../evidence/v635-student-lesson-pages-portal.log) and [real staff/completion regression](../../evidence/v635-student-lesson-pages-staff-regression.log): passed. These preserve course pages, adapted simulated same-title navigation, password/MFA access, private issuance/guard/retry/correction workflows and the 31-learner staff roster. Each browser log labels its simulated responses; normal synthetic operations and exact fixture cleanup remain real.
+- [Full hosted regression](../../evidence/v635-student-lesson-pages-hosted.log): 298 logged checks passed, including all existing workflows and the new focused page, tenant denial, forged subject, cursor syntax, unknown cursor and combined focus/continuation checks. Sessions and the disposable TOTP factor were removed.
+- [Final read-only audit](../../evidence/v635-student-lesson-pages-audit.log): passed after all fixture-owning processes terminated. The known disposable workflow/browser/catalog/lesson/policy/release/record inventory is empty; intentional preview/smoke Auth accounts remain. The new function has the expected non-login student owner, SECURITY DEFINER setting, fixed search path and gateway-only execution. Both catalog and lesson-page permissions/fixture inventories are asserted. All eleven final verification commands exited 0; earlier failed attempts are separate evidence.
+
+Earlier attempts are retained. The [first local restore run](../../evidence/v635-student-lesson-pages-local-first-attempt.log) passed SQL/races but exposed that the old restore fixture contained no lesson; the fixture was added and the complete harness rerun successfully. The [first](../../evidence/v635-student-lesson-pages-browser-first-attempt.log), [second](../../evidence/v635-student-lesson-pages-browser-second-attempt.log) and [third](../../evidence/v635-student-lesson-pages-browser-third-attempt.log) browser attempts assumed the dashboard selected a latest lesson; its existing contract actually returns the first 100 in course/creation order and selects the first unfinished one. The fixture was corrected to seed 30 completed lessons and select current revision 31 beyond the first outline page. SQL coverage independently verifies focused lesson 126. Browser setup progress is synthetic fixture data, not 30 real UI completions; the selected revision completion itself is exercised through the app.
+
+## Reproducing the browser checks
+
+With private synthetic environment files configured and migrations applied, set `$env:NEXT_PUBLIC_LESSON_REVISIONS='true'` before building and keep it set. Run `npm run preview:lesson-pages-browser`, `npm run preview:course-pages-browser`, `npm run preview:browser` and `npm run preview:staff-completion-browser` sequentially, then `npm run smoke:synthetic -- --password --totp --workflow`. Do not rebuild shared `.next` artifacts while a test server is running. See the runbook for local SQL/restore and audit boundaries.
+
+## Operations and remaining goal
+
+Use the [synthetic verification/recovery runbook](../operations/SYNTHETIC_DEVELOPMENT_RUNBOOK.md). This checkpoint uses disposable local PostgreSQL and the pinned synthetic Supabase project only. No production changes, deployment, paid infrastructure or untrusted code execution. Public CI stays manual-only.
+
+The wider product goal remains active. Cohorts/schedules/deadlines, rubrics, account/support/notification workflows, broader operator controls, remaining large lists and independent security/restore/legal launch gates remain open. Run code remains disabled.

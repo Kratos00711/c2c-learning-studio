@@ -1,0 +1,5 @@
+npm notice run venture@4.3.0 preview:course-pages-browser
+npm notice run node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-course-pages-browser.ts
+ok - real 126-course catalog reaches final page; temporary failure preserves rows and identical applied-search cursor
+ok - real server title/UUID search, empty-state recovery, late-course lesson/progress, mobile accessibility and denied-page clearing passed
+ok - exact disposable course catalog, lesson/progress and enrollment fixtures removed

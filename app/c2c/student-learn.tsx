@@ -9,11 +9,14 @@ import { StudentQuizGrades } from '../quiz-grade-results';
 type Course = { courseId: string; courseTitle: string | null; lessonCount: number; completedCount: number };
 type CoursePage = { courses: Course[]; nextAfter: string | null };
 type Lesson = { lessonId: string; title: string; content: string; completed: boolean; version?: number };
+type LessonPage = { lessons: Lesson[]; nextAfter: string | null; focusedLesson: Lesson | null };
 
 export function StudentLearn({ orgId, initialLesson, onUnsavedChange }: { orgId: string; initialLesson?: { courseId: string; lessonId: string | null; courseTitle: string | null } | null; onUnsavedChange?: (pending: boolean) => void }) {
   const [courses, setCourses] = useState<Course[] | null>(null);
   const [courseId, setCourseId] = useState<string | null>(initialLesson?.courseId ?? null);
   const [lessons, setLessons] = useState<Lesson[] | null>(null);
+  const [lessonNextAfter,setLessonNextAfter]=useState<string|null>(null),[focusedLesson,setFocusedLesson]=useState<Lesson|null>(null);
+  const lessonFlight=useRef(false);
   const [lessonId, setLessonId] = useState<string | null>(initialLesson?.lessonId ?? null);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
@@ -32,16 +35,19 @@ export function StudentLearn({ orgId, initialLesson, onUnsavedChange }: { orgId:
   useEffect(() => () => onUnsavedChange?.(false), [onUnsavedChange]);
 
   useEffect(() => {
-    generation.current++;catalogFlight.current=false;
+    generation.current++;catalogFlight.current=false;lessonFlight.current=false;
     let current = true;
     setPageBusy(false);setPageError('');
     setLoading(true);
     setError('');
     setStatus('');
     if (courseId) {
-      setLessons(null);
-      sendWorkflow<{ result: Lesson[] }>(`workflow/${lessonRevisionsEnabled ? 'studentCourseLessonsV2' : 'studentCourseLessons'}`, { orgId, courseId }).then(value => {
-        if (current) setLessons(value.result);
+      setLessons(null);setLessonNextAfter(null);setFocusedLesson(null);
+      const request=lessonRevisionsEnabled
+        ?sendWorkflow<{result:LessonPage}>('workflow/studentCourseLessonPageV2',{orgId,courseId,after:null,focus:initialLesson?.courseId===courseId?initialLesson.lessonId:null}).then(value=>value.result)
+        :sendWorkflow<{result:Lesson[]}>('workflow/studentCourseLessons',{orgId,courseId}).then(value=>({lessons:value.result,nextAfter:null,focusedLesson:null}));
+      request.then(value => {
+        if (current) {setLessons(value.lessons);setLessonNextAfter(value.nextAfter);setFocusedLesson(value.focusedLesson);}
       }).catch((reason: unknown) => {
         if (current) setError(reason instanceof Error ? reason.message : 'Lessons are temporarily unavailable.');
       }).finally(() => { if (current) setLoading(false); });
@@ -74,10 +80,25 @@ export function StudentLearn({ orgId, initialLesson, onUnsavedChange }: { orgId:
     }finally{if(current===generation.current){catalogFlight.current=false;setPageBusy(false);}}
   }
 
+  async function moreLessons(openNext=false){
+    if(lessonFlight.current||!lessonNextAfter||!courseId)return;
+    const current=generation.current;lessonFlight.current=true;setPageBusy(true);setPageError('');
+    try{
+      const {result}=await sendWorkflow<{result:LessonPage}>('workflow/studentCourseLessonPageV2',{orgId,courseId,after:lessonNextAfter,focus:null});
+      if(current===generation.current){
+        setLessons(previous=>[...(previous??[]),...result.lessons.filter(item=>!previous?.some(old=>old.lessonId===item.lessonId))]);setLessonNextAfter(result.nextAfter);
+        if(openNext&&result.lessons.length){setLessonId(result.lessons[0].lessonId);setStatus('');}
+      }
+    }catch(reason){if(current===generation.current){
+      if(reason instanceof WorkflowHttpError&&[401,403].includes(reason.status)){setLessons(null);setFocusedLesson(null);setLessonNextAfter(null);setError(reason.message);}
+      else setPageError(reason instanceof Error?reason.message:'Lessons are temporarily unavailable.');
+    }}finally{if(current===generation.current){lessonFlight.current=false;setPageBusy(false);}}
+  }
+
   const course = courses?.find(item => item.courseId === courseId);
   const courseTitle = course?.courseTitle ?? (initialLesson?.courseId === courseId ? initialLesson.courseTitle : null) ?? 'Untitled course';
   const duplicateTitle = !!course && (courses?.filter(item => (item.courseTitle ?? 'Untitled course') === courseTitle).length ?? 0) > 1;
-  const lesson = lessons?.find(item => item.lessonId === lessonId);
+  const lesson = lessons?.find(item => item.lessonId === lessonId) ?? (focusedLesson?.lessonId===lessonId?focusedLesson:undefined);
   const lessonIndex = lessons?.findIndex(item => item.lessonId === lessonId) ?? -1;
   const filteredCourses = lessonRevisionsEnabled ? courses??[] : courses?.filter(item => `${item.courseTitle ?? 'Untitled course'} ${item.courseId}`.toLowerCase().includes(courseQuery.trim().toLowerCase())) ?? [];
   const filteredLessons = lessons?.filter(item => item.title.toLowerCase().includes(lessonQuery.trim().toLowerCase()) &&
@@ -91,6 +112,7 @@ export function StudentLearn({ orgId, initialLesson, onUnsavedChange }: { orgId:
       await sendWorkflow<{ result: string }>(`workflow/${lessonRevisionsEnabled ? 'completeLessonRevision' : 'completeLesson'}`,
         lessonRevisionsEnabled ? { orgId, lessonId: lesson.lessonId, version: lesson.version } : { orgId, lessonId: lesson.lessonId });
       setLessons(current => current?.map(item => item.lessonId === lesson.lessonId ? { ...item, completed: true } : item) ?? null);
+      setFocusedLesson(current=>current?.lessonId===lesson.lessonId?{...current,completed:true}:current);
       setStatus('Lesson marked complete by you.');
     } catch (reason) {
       setStatus(reason instanceof Error ? reason.message : 'The action could not be completed.');
@@ -99,7 +121,7 @@ export function StudentLearn({ orgId, initialLesson, onUnsavedChange }: { orgId:
 
   return <section aria-label="Learn" className="mt-5 grid gap-4">
     <div><p className="font-mono text-xs tracking-[.075em] text-accent-text uppercase">Student / learn</p><h3 className="mt-1 break-words font-display text-2xl font-bold">{courseId ? course || initialLesson?.courseId === courseId ? duplicateTitle ? `${courseTitle} · ${courseId}` : courseTitle : 'Course lessons' : 'Your courses'}</h3></div>
-    {courseId && <button type="button" className="secondary justify-self-start" disabled={saving || completionPending} onClick={() => {
+    {courseId && <button type="button" className="secondary justify-self-start" disabled={saving || completionPending || pageBusy} onClick={() => {
       if (lessonId) setLessonId(null); else { setLoading(true); setCourses(null); setCourseId(null); }
     }}>{lessonId ? 'Back to lessons' : 'Back to courses'}</button>}
     {loading && <p role="status">{courseId ? 'Loading lessons…' : 'Loading courses…'}</p>}
@@ -136,23 +158,26 @@ export function StudentLearn({ orgId, initialLesson, onUnsavedChange }: { orgId:
       </div>}
       {lessons.length ? <ol className="grid gap-3">{filteredLessons.map(item => <li key={item.lessonId} className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-line bg-bg p-4">
         <div><span className="mr-2 font-mono text-sm text-accent-text">{String(lessons.findIndex(lesson => lesson.lessonId === item.lessonId) + 1).padStart(2, '0')}</span><span className="font-semibold">{item.title}</span>{item.completed && <span className="ml-2 text-xs text-muted">Self-marked complete</span>}</div>
-        <button type="button" className="secondary" disabled={completionPending} onClick={() => setLessonId(item.lessonId)}>Open {item.title}</button>
+        <button type="button" className="secondary" disabled={completionPending || pageBusy} onClick={() => setLessonId(item.lessonId)}>Open {item.title}</button>
       </li>)}</ol> : <p className="rounded-[10px] border border-line bg-bg p-4 text-muted">No lessons are available for this course.</p>}
-      <p className="text-xs text-muted">Showing up to 100 lessons in course order.</p>
+      {lessonRevisionsEnabled&&lessonNextAfter&&<button type="button" className="secondary justify-self-start" disabled={pageBusy||completionPending} onClick={()=>void moreLessons()}>{pageBusy?'Loading more lessons…':'Load more lessons'}</button>}
+      <p className="text-xs text-muted">{lessonRevisionsEnabled?`${lessons.length} lessons loaded in course order · 25 per page. Search and progress filters apply to loaded lessons.`:'Showing up to 100 lessons in course order.'}</p>
     </>}
     {!loading && !error && courseId && lessonId && lesson && <article className="rounded-[10px] border border-line bg-bg p-4 sm:p-5">
       <h4 className="font-display text-xl font-bold">{lesson.title}</h4>{lessonRevisionsEnabled && <p className="mt-1 text-xs text-muted">Published version {lesson.version}</p>}<p className="mt-4 whitespace-pre-wrap break-words">{lesson.content}</p>
       <button type="button" className="mt-5" disabled={saving || lesson.completed} onClick={() => void complete()}>{saving ? 'Saving…' : lesson.completed ? 'Self-marked complete' : 'Mark complete'}</button>
       <p className="mt-2 text-sm text-muted">This records your own progress; it does not award course completion.</p>
       <nav aria-label="Lesson navigation" className="mt-5 flex flex-wrap gap-2 border-t border-line pt-4">
-        <button type="button" className="secondary" disabled={saving || lessonIndex <= 0} onClick={() => {
+        <button type="button" className="secondary" disabled={saving || pageBusy || lessonIndex <= 0} onClick={() => {
           setStatus(''); setLessonId(lessons![lessonIndex - 1].lessonId);
         }}>Previous lesson</button>
-        <button type="button" className="secondary" disabled={saving || lessonIndex < 0 || lessonIndex >= lessons!.length - 1} onClick={() => {
+        <button type="button" className="secondary" disabled={saving || pageBusy || lessonIndex < 0 || (lessonIndex >= lessons!.length - 1&&!lessonNextAfter)} onClick={() => {
+          if(lessonIndex===lessons!.length-1&&lessonNextAfter){void moreLessons(true);return;}
           setStatus(''); setLessonId(lessons![lessonIndex + 1].lessonId);
-        }}>Next lesson</button>
+        }}>{pageBusy?'Loading more lessons…':lessonIndex===lessons!.length-1&&lessonNextAfter?'Load next lessons':'Next lesson'}</button>
       </nav>
     </article>}
+    {courseId&&pageError&&<p role="alert">{pageError}</p>}
     {!loading && !error && courseId && lessonId && lessons && !lesson && <p className="rounded-[10px] border border-line bg-bg p-4 text-muted">This lesson is no longer available in the current course list. Go back to see the available lessons.</p>}
     <p role="status" className="text-sm text-muted">{status}</p>
   </section>;

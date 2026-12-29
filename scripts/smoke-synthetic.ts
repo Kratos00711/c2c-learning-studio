@@ -21,7 +21,7 @@ const approver = { subject: randomUUID(), person: randomUUID(), email: 'workflow
   password: randomBytes(32).toString('base64url') };
 
 const regressionReads = new Set([
-  'workflow/courseProgressPageV2',
+  'workflow/courseProgressPageV2','workflow/studentCourseLessonPageV2',
   'workflow/staffCompletionLearners','workflow/staffCompletionStatus','workflow/staffCompletionRecord','workflow/staffCompletionHistory',
   'workflow/completionStatus','workflow/completionRecord','workflow/completionRecordHistory',
   'workflow/quizGradeReviewPage','workflow/studentQuizGradePage',
@@ -915,6 +915,13 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   await post('student course page rejects another tenant','workflow/courseProgressPageV2',403,cookie,{orgId:otherOrg,after:null,query:''});
   await post('student course page rejects a forged subject','workflow/courseProgressPageV2',400,cookie,{orgId:ownOrg,after:null,query:'',subject:learner.subject});
   await post('student course page validates cursor shape','workflow/courseProgressPageV2',400,cookie,{orgId:ownOrg,after:'invalid',query:''});
+  const {payload:lessonPage}=await post('learner loads ordered lesson page and focused revision','workflow/studentCourseLessonPageV2',200,cookie,{orgId:ownOrg,courseId,after:null,focus:lessonId});
+  assert.equal(lessonPage.result.lessons.length,1);assert.equal(lessonPage.result.nextAfter,null);assert.deepEqual(lessonPage.result.focusedLesson,lessonPage.result.lessons[0]);
+  await post('lesson page rejects another tenant','workflow/studentCourseLessonPageV2',403,cookie,{orgId:otherOrg,courseId,after:null,focus:null});
+  await post('lesson page rejects a forged subject','workflow/studentCourseLessonPageV2',400,cookie,{orgId:ownOrg,courseId,after:null,focus:null,subject:learner.subject});
+  await post('lesson page validates cursor syntax','workflow/studentCourseLessonPageV2',400,cookie,{orgId:ownOrg,courseId,after:'invalid',focus:null});
+  await post('lesson page rejects unknown valid cursor','workflow/studentCourseLessonPageV2',400,cookie,{orgId:ownOrg,courseId,after:randomUUID(),focus:null});
+  await post('lesson page rejects combined continuation and focus','workflow/studentCourseLessonPageV2',400,cookie,{orgId:ownOrg,courseId,after:lessonId,focus:lessonId});
   await post('independent reviewer signs out', 'auth/sign-out', 200, login.cookie);
   await authClient.signOut({ scope: 'local' });
   await post('workflow student session is revoked', 'auth/sign-out', 200, cookie);

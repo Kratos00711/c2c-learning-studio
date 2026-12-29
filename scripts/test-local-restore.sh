@@ -32,6 +32,7 @@ SELECT venture_cmd.publish_completion_policy('00000000-0000-4000-8000-0000000000
 UPDATE venture_data.course_staff SET can_grade=true WHERE org_id='00000000-0000-4000-8000-000000000001';
 INSERT INTO venture_data.enrollments(org_id,course_id,person_id) VALUES
  ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000031','00000000-0000-4000-8000-000000000012');
+SELECT venture_cmd.create_lesson('00000000-0000-4000-8000-000000000021','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000031','Restore ordered lesson','Restore lesson content') AS restore_lesson \gset
 SELECT venture_cmd.start_studio_quiz('00000000-0000-4000-8000-000000000022','00000000-0000-4000-8000-000000000001',:'restore_quiz')->>'attemptId' AS restore_attempt \gset
 SELECT correct_option_id AS restore_option FROM venture_secret.answer_keys WHERE org_id='00000000-0000-4000-8000-000000000001' AND quiz_id=:'restore_quiz' \gset
 SELECT venture_cmd.submit_answer('00000000-0000-4000-8000-000000000022','00000000-0000-4000-8000-000000000001',:'restore_attempt',:'restore_option') AS restore_receipt \gset
@@ -75,6 +76,8 @@ echo 'PASS: private completion issue evidence and audit survive restore with liv
 echo 'PASS: restored scoped staff completion inspection retains function permissions and live evaluation'
 [[ "$("${psql[@]}" -c "SET ROLE venture_gateway; SELECT jsonb_array_length(venture_cmd.student_course_progress_page('00000000-0000-4000-8000-000000000022','00000000-0000-4000-8000-000000000001',NULL,'Restore tenant')->'courses')=1")" == t ]]
 echo 'PASS: restored searchable student course page retains enrollment scope and permissions'
+[[ "$("${psql[@]}" -c "SET ROLE venture_gateway; SELECT jsonb_array_length(venture_cmd.student_course_lesson_page('00000000-0000-4000-8000-000000000022','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000031',NULL,NULL)->'lessons')=1")" == t ]]
+echo 'PASS: restored ordered lesson page retains restricted enrollment scope and function grants'
 for role in venture_gateway anon authenticated; do
   if "${psql[@]}" -c "SET ROLE $role; SELECT * FROM venture_data.people" > "$work/denied" 2>&1; then
     echo "FAIL: $role accessed private people table"; exit 1

@@ -43,3 +43,6 @@ Thumbs.db
 
 !/evidence/v634-student-course-pages-*.log
 !/evidence/v634-student-course-pages-*.exit
+
+!/evidence/v635-student-lesson-pages-*.log
+!/evidence/v635-student-lesson-pages-*.exit

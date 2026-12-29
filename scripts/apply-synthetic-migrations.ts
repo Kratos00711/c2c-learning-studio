@@ -225,6 +225,12 @@ migrations.push({
   query: "SELECT to_regprocedure('venture_cmd.student_course_progress_page(uuid,uuid,uuid,text)') IS NOT NULL AS present, obj_description(to_regprocedure('venture_cmd.student_course_progress_page(uuid,uuid,uuid,text)'),'pg_proc') AS marker",
 });
 
+migrations.push({
+  file: '20261229030000_synthetic_student_lesson_pages.sql',
+  marker: 'venture synthetic student lesson pages 20261229030000',
+  query: "SELECT to_regprocedure('venture_cmd.student_course_lesson_page(uuid,uuid,uuid,uuid,uuid)') IS NOT NULL AS present, obj_description(to_regprocedure('venture_cmd.student_course_lesson_page(uuid,uuid,uuid,uuid,uuid)'),'pg_proc') AS marker",
+});
+
 const db = new Client(syntheticAdminConfig());
 try {
   await db.connect();
