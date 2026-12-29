@@ -1,0 +1,8 @@
+# v6.12 — course lesson ordering
+
+Builds on [v6.11](CHECKPOINT_v6_11.md). In Studio, assigned authors can load published lessons and move adjacent lessons up or down. The current course lists support up to 100 lessons. New lessons follow the configured order and lesson content, published versions and progress keep their existing identities. The Learn outline and the Today lesson feed use the same order.
+
+The server requires MFA and current author assignment. A course-scoped transaction lock serializes moves and the submitted neighbor pair must still be adjacent in its expected order. A stale request returns a conflict and Studio asks the author to reload. The migration adds ordering metadata and updates the existing read projections without changing their response shapes. It was applied only to the [designated synthetic project](evidence/v612-order-migration.log).
+
+- [Docker PostgreSQL](evidence/v612-order-docker-rerun.tap) passed 394 assertions. [Concurrency](evidence/v612-order-concurrency-rerun.tap) passed 25 tests, including simultaneous moves against the same pair. The [build](evidence/v612-order-final-build.log), typecheck and [32 Node tests](evidence/v612-order-node.tap) passed.
+- The [synthetic browser](evidence/v612-order-browser.log) verified that staff reordered a dedicated course, a stale retry could not undo the move, and the learner saw the new order with existing progress preserved. The [final audit](evidence/v612-order-final-audit.log) found zero disposable outline courses and confirmed that browser roles cannot call the write command directly. The gateway cannot update the order column directly, and the author execution role cannot update lesson content.

@@ -1,0 +1,50 @@
+name: Development checks
+on:
+  workflow_dispatch:
+    inputs:
+      run_database:
+        description: Run disposable local PostgreSQL/concurrency/restore checks
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  application:
+    runs-on: ubuntu-latest
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_LESSON_REVISIONS: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build
+  database:
+    if: inputs.run_database
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: docker compose up -d --build --wait
+      - run: docker compose exec -T db bash /workspace/run_tests.sh
+      - name: Verify database concurrency
+        run: |
+          db_container=$(docker compose ps -q db)
+          test -n "$db_container"
+          docker run --rm --network "container:$db_container" \
+            --mount "type=bind,source=$PWD,target=/workspace,readonly" --workdir /workspace \
+            --env VENTURE_TEST_PG_PASSWORD=local-test-only-not-production \
+            node:22-bookworm-slim node --test --test-concurrency=1 --test-reporter=tap tests/*concurrency.test.mjs
+      - name: Verify logical backup and restore
+        run: docker compose exec -T db bash /workspace/scripts/test-local-restore.sh
+      - if: always()
+        run: docker compose down -v

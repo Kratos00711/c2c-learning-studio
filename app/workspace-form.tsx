@@ -1,0 +1,144 @@
+'use client';
+
+import { useState, type FormEvent } from 'react';
+import { WorkflowPanel } from './workflow-panel';
+import { StudentPortal } from './c2c/student-portal';
+import { OrganisationPortal } from './c2c/organisation-portal';
+import { AdminPortal } from './c2c/admin-portal';
+
+const headers = { 'Content-Type': 'application/json', 'X-Venture-Request': '1' };
+const messages: Record<string, string> = {
+  unauthorized: 'Sign in with an invited account.',
+  mfa_required: 'Sign in with your authenticator code for staff or admin access.',
+  not_permitted: 'Your account does not have access to this workspace.',
+  invalid_input: 'Check the fields and try again.',
+  rate_limited: 'Too many requests. Try again in a minute.',
+  temporarily_unavailable: 'The development service is temporarily unavailable.',
+};
+
+type ActiveWorkspace = { orgId: string; author: boolean } | { admin: true };
+
+export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boolean; onActiveChange?: (active: ActiveWorkspace | null) => void } = {}) {
+  const [workspace, setWorkspace] = useState('student');
+  const [status, setStatus] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [active, setActive] = useState<ActiveWorkspace | null>(null);
+  const [accountOpen, setAccountOpen] = useState(true);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [organisations, setOrganisations] = useState<{ organisationId: string }[]>([]);
+
+  function updateActive(value: ActiveWorkspace | null) {
+    setActive(value);
+    setAccountOpen(!value);
+    onActiveChange?.(value);
+  }
+  function allowLeavingWorkspace() {
+    return !hasUnsavedChanges || window.confirm('You have unsaved changes or an unconfirmed publish request. Leave this workspace?');
+  }
+
+  async function post(path: string, success: string, body?: object) {
+    setStatus('');
+    setBusy(true);
+    try {
+      const response = await fetch(path, { method: 'POST', headers, body: body && JSON.stringify(body) });
+      const payload = await response.json();
+      setStatus(response.ok ? success : (messages[payload.error] ?? messages.temporarily_unavailable));
+      return response.ok;
+    } catch {
+      setStatus(messages.temporarily_unavailable);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitLogin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!allowLeavingWorkspace()) return;
+    updateActive(null);
+    setOrganisations([]);
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const body = { email: fields.get('email'), password: fields.get('password'), code: fields.get('code') || undefined };
+    const password = form.elements.namedItem('password');
+    const code = form.elements.namedItem('code');
+    if (password instanceof HTMLInputElement) password.value = '';
+    if (code instanceof HTMLInputElement) code.value = '';
+    await post('/api/auth/sign-in', 'Signed in.', body);
+  }
+
+  async function checkWorkspace(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!allowLeavingWorkspace()) return;
+    updateActive(null);
+    const org = new FormData(event.currentTarget).get('organisation');
+    const path = '/api/workspaces/' + workspace + (workspace === 'admin' ? '' : '/' + encodeURIComponent(String(org)));
+    if (await post(path, 'Workspace access confirmed.')) {
+      if (workspace !== 'admin') updateActive({ orgId: String(org), author: workspace === 'organisation' });
+      else if (portal) updateActive({ admin: true });
+    }
+  }
+
+  return (
+    <section className={`rounded-2xl border p-6 shadow-sm sm:p-8 ${portal ? 'border-line bg-surface text-ink' : 'border-slate-200 bg-white'}`} aria-label="Workspace access">
+      {portal && active && <button type="button" className="secondary" aria-expanded={accountOpen} aria-controls="workspace-account-controls" onClick={() => setAccountOpen(open => !open)}>Account and workspace</button>}
+      <div id="workspace-account-controls" hidden={portal && !!active && !accountOpen} className={portal && active && !accountOpen ? 'hidden' : ''}>
+      <form method="post" action="/api/auth/sign-in" onSubmit={submitLogin} className="grid gap-3">
+        <h2 className="mb-1 text-xl font-semibold">Sign in</h2>
+        <label>Email<input name="email" type="email" required maxLength={254} autoComplete="username" /></label>
+        <label>Password<input name="password" type="password" required autoComplete="current-password" /></label>
+        <label>Authenticator code for staff and admins<input name="code" inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" /></label>
+        <div className="mt-1 flex flex-wrap gap-3">
+          <button type="submit" disabled={busy}>Sign in</button>
+          <button type="button" className="secondary" disabled={busy} onClick={() => {
+            if (!allowLeavingWorkspace()) return;
+            updateActive(null);
+            setOrganisations([]);
+            void post('/api/auth/sign-out', 'Signed out.');
+          }}>Sign out</button>
+        </div>
+      </form>
+      <form onSubmit={checkWorkspace} className="mt-7 grid gap-3 border-t border-slate-200 pt-6">
+        <h2 className="text-xl font-semibold">Check workspace access</h2>
+        <label>Workspace
+          <select value={workspace} disabled={busy} onChange={event => {
+            if (!allowLeavingWorkspace()) return;
+            updateActive(null);
+            setOrganisations([]);
+            setWorkspace(event.target.value);
+          }}>
+            <option value="student">Student</option>
+            <option value="organisation">Organisation</option>
+            <option value="admin">Platform admin</option>
+          </select>
+        </label>
+        {workspace !== 'admin' && <>
+          <button type="button" className="secondary justify-self-start" disabled={busy} onClick={() => {
+            setBusy(true);
+            setStatus('');
+            setOrganisations([]);
+            void (async () => {
+              try {
+                const response = await fetch('/api/workspaces/list', { method: 'POST', headers, body: JSON.stringify({ workspace }) });
+                const payload = await response.json();
+                if (!response.ok) { setStatus(messages[payload.error] ?? messages.temporarily_unavailable); return; }
+                setOrganisations(payload.workspaces);
+                setStatus(payload.workspaces.length ? 'Choose an available organisation.' : 'No organisations available for this workspace.');
+              } catch { setStatus(messages.temporarily_unavailable); }
+              finally { setBusy(false); }
+            })();
+          }}>Find my organisations</button>
+          {organisations.length > 0 ? <label>Organisation<select name="organisation" required>
+            {organisations.map(org => <option key={org.organisationId} value={org.organisationId}>{org.organisationId}</option>)}
+          </select></label> : <label>Organisation ID<input name="organisation" required maxLength={36} /></label>}
+        </>}
+        <button type="submit" className="justify-self-start" disabled={busy}>Check access</button>
+      </form>
+      <p role="status" data-account-status className="mt-3 text-sm text-slate-700">{busy ? 'Working…' : status}</p>
+      </div>
+      {active && ('admin' in active ? <AdminPortal /> : portal
+        ? active.author ? <OrganisationPortal key={active.orgId} orgId={active.orgId} onUnsavedChange={setHasUnsavedChanges} /> : <StudentPortal key={active.orgId} orgId={active.orgId} onUnsavedChange={setHasUnsavedChanges} />
+        : <WorkflowPanel key={active.orgId + active.author} {...active} onUnsavedChange={setHasUnsavedChanges} />)}
+    </section>
+  );
+}

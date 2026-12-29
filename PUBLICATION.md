@@ -1,0 +1,19 @@
+# Public source and version control
+
+Public repository: https://github.com/Kratos00711/c2c-learning-studio
+
+The initial public source baseline is checkpoint v6.32. This is a synthetic development prototype, not a production service or launch-ready release. Published checkpoints describe the scope and limits of their executed verification. The v6.32 evidence files accompany this baseline; older raw logs, screenshots, local handoffs and exports remain local. Their absence from the public repository does not mean those checks were rerun during publication.
+
+The existing local Git history is preserved separately. The public history starts from the requested GitHub GPL-3.0 license commit and the reviewed v6.32 source snapshot. The unfinished v6.33 staff-completion migration is not part of the verified main baseline. Product development remains paused at the user's request.
+
+## Working workflow
+
+Edit and test in the local project folder. Use a feature branch for each subsequent checkpoint, commit a coherent change with its validation and open a pull request against `main`. GitHub is the remote copy and review surface; local edits are not uploaded automatically. Keep the tested baseline tagged separately from work in progress. Never use a force push to replace public history during normal development.
+
+All `.env` files except the placeholder `.env.example` remain ignored. Do not commit passwords, MFA secrets, database URLs containing credentials, private keys, production data, database dumps or authentication traces. Stored synthetic credentials are not contributor credentials. Contributors must configure their own isolated development environment and must not point tests or migrations at production. Hosted scripts intentionally refuse projects other than the original pinned synthetic project; do not remove that guard as a setup shortcut.
+
+Run `npm ci`, `npm test`, `npm run typecheck` and `npm run build` for application checks. Follow README for disposable Docker SQL/concurrency/restore checks. Hosted verification requires privately configured synthetic access and is not included in public CI. The initial GitHub workflow is manual-only; publishing does not deploy an application or start hosted database tests.
+
+## License scope
+
+Project-owned source is licensed under GNU GPL version 3, using SPDX identifier `GPL-3.0-only`; see LICENSE. Third-party dependencies retain their own licenses, as described in THIRD_PARTY_NOTICES.md and their distributed license files. Public source publication does not grant rights to third-party brands, externally hosted images or other assets beyond the permissions their owners provide. Do not copy private credentials, internal handoffs or exported user data into the public repository.

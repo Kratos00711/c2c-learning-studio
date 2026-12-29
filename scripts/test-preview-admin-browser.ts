@@ -1,0 +1,147 @@
+import assert from 'node:assert/strict';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { chromium, expect, type Browser } from '@playwright/test';
+import { Client } from 'pg';
+import { syntheticAdminConfig, syntheticGatewayPassword } from './synthetic-config.ts';
+import { previewTotp } from './preview-totp.ts';
+
+const config = syntheticAdminConfig();
+syntheticGatewayPassword(process.env.VENTURE_DATABASE_URL ?? '');
+const email = process.env.VENTURE_PREVIEW_EMAIL;
+const password = process.env.VENTURE_PREVIEW_PASSWORD;
+const secret = process.env.VENTURE_PREVIEW_TOTP_SECRET;
+const subject = process.env.VENTURE_PREVIEW_SUBJECT;
+const previewOrg = process.env.VENTURE_PREVIEW_ORG;
+const fixtureOrg = '58000000-0000-4000-8000-000000000058';
+assert.ok(email && email.startsWith('preview-') && email.endsWith('@example.test') && password && secret && subject && previewOrg && previewOrg !== fixtureOrg);
+const origin = 'http://127.0.0.1:54818';
+const suspendReason = 'Disposable synthetic suspension test';
+const restoreReason = 'Disposable synthetic reactivation test';
+const olderReason = 'Disposable synthetic older status history';
+let fixtureCreated = false;
+let server: ChildProcess | undefined;
+let browser: Browser | undefined;
+let stage = 'creating disposable organisation';
+
+async function fixture(create: boolean) {
+  const client = new Client(config);
+  try {
+    await client.connect();
+    await client.query('BEGIN');
+    const { rows } = await client.query('SELECT org_id FROM venture_data.organizations WHERE org_id=$1 FOR UPDATE', [fixtureOrg]);
+    if (create) {
+      assert.equal(rows.length, 0, 'Disposable organisation identifier is already occupied');
+      await client.query('INSERT INTO venture_data.organizations(org_id,active) VALUES($1,true)', [fixtureOrg]);
+    } else if (rows.length) {
+      const { rows: [other] } = await client.query(`SELECT
+        (SELECT count(*) FROM venture_data.org_members WHERE org_id=$1) +
+        (SELECT count(*) FROM venture_data.courses WHERE org_id=$1) +
+        (SELECT count(*) FROM venture_audit.organisation_status_events e JOIN venture_data.people p ON p.person_id=e.actor
+          WHERE e.org_id=$1 AND (p.auth_subject IS DISTINCT FROM $2 OR e.reason NOT IN ($3,$4,$5))) AS n`,
+      [fixtureOrg, subject, suspendReason, restoreReason, olderReason]);
+      assert.equal(Number(other.n), 0, 'Disposable organisation has unexpected activity; cleanup stopped');
+      await client.query('DELETE FROM venture_audit.organisation_status_events WHERE org_id=$1', [fixtureOrg]);
+      const removed = await client.query('DELETE FROM venture_data.organizations WHERE org_id=$1', [fixtureOrg]);
+      assert.equal(removed.rowCount, 1);
+    }
+    await client.query('COMMIT');
+  } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
+  finally { await client.end().catch(() => {}); }
+}
+
+try {
+  try { await fetch(origin, { signal: AbortSignal.timeout(1000) }); throw new Error('Browser test port occupied'); }
+  catch (error) { if ((error as Error).message === 'Browser test port occupied') throw error; }
+  await fixture(true);
+  fixtureCreated = true;
+  const env = { ...process.env, VENTURE_ORIGIN: origin, NEXT_TELEMETRY_DISABLED: '1' };
+  for (const key of Object.keys(env)) if (key.startsWith('VENTURE_PREVIEW_') || key.startsWith('VENTURE_STAGING_')) delete env[key as keyof typeof env];
+  server = spawn(process.execPath, [resolve('node_modules/next/dist/bin/next'), 'start', '-H', '127.0.0.1', '-p', '54818'], { env, stdio: 'ignore' });
+  let ready = false;
+  for (let i = 0; i < 50; i++) {
+    if (server.exitCode !== null) throw new Error('Test server exited');
+    try { if ((await fetch(origin, { signal: AbortSignal.timeout(1000) })).ok) { ready = true; break; } } catch { /* starting */ }
+    await delay(200);
+  }
+  assert.ok(ready);
+  browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const context = await browser.newContext({ reducedMotion: 'reduce' });
+  await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  const page = await context.newPage();
+  page.setDefaultTimeout(15000);
+  page.on('response', response => {
+    if (new URL(response.url()).pathname === '/api/auth/sign-in' && !response.ok()) console.error(`Synthetic browser sign-in returned HTTP ${response.status()}.`);
+  });
+  await page.goto(origin + '/studio');
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await delay(30_000 - Date.now() % 30_000 + 500);
+  await page.getByLabel('Authenticator code for staff and admins').fill(previewTotp(secret));
+  stage = 'admin MFA sign-in';
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.locator('[data-account-status]')).toHaveText('Signed in.', { timeout: 20000 });
+  await page.locator('form').nth(1).locator('select').first().selectOption('admin');
+  await page.getByRole('button', { name: 'Check access' }).click();
+  const portal = page.getByRole('region', { name: 'Platform admin portal' });
+  const row = portal.getByRole('listitem').filter({ hasText: fixtureOrg });
+  await expect(row.getByText('Active', { exact: true })).toBeVisible({ timeout: 20000 });
+  const historyButton = row.getByRole('button', { name: 'Status history' });
+  const history = portal.getByRole('region', { name: 'Organisation status history' });
+  stage = 'empty organisation status history';
+  await historyButton.click();
+  await expect(history.getByText('No status changes have been recorded for this organisation.')).toBeVisible({ timeout: 20000 });
+  await history.getByRole('button', { name: 'Close history' }).click();
+  await expect(historyButton).toBeFocused();
+  stage = 'suspending disposable organisation';
+  await row.getByRole('button', { name: 'Suspend', exact: true }).click();
+  await portal.getByLabel('Reason for status change').fill(suspendReason);
+  await portal.getByRole('button', { name: 'Confirm suspension' }).click();
+  await expect(row.getByText('Inactive', { exact: true })).toBeVisible({ timeout: 20000 });
+  console.log('ok - administrator suspended disposable organisation through browser');
+  stage = 'reactivating disposable organisation';
+  await row.getByRole('button', { name: 'Reactivate', exact: true }).click();
+  await portal.getByLabel('Reason for status change').fill(restoreReason);
+  await portal.getByRole('button', { name: 'Confirm reactivation' }).click();
+  await expect(row.getByText('Active', { exact: true })).toBeVisible({ timeout: 20000 });
+  const inspector = new Client(config);
+  try {
+    await inspector.connect();
+    const { rows: [state] } = await inspector.query(`SELECT o.active,
+      (SELECT count(*)::int FROM venture_audit.organisation_status_events e JOIN venture_data.people p ON p.person_id=e.actor
+       WHERE e.org_id=o.org_id AND p.auth_subject=$2 AND e.reason IN ($3,$4)) AS events
+      FROM venture_data.organizations o WHERE o.org_id=$1`, [fixtureOrg, subject, suspendReason, restoreReason]);
+    assert.equal(state?.active, true);
+    assert.equal(state?.events, 2);
+    const older = await inspector.query(`INSERT INTO venture_audit.organisation_status_events
+      (request_id,org_id,actor,previous_active,target_active,reason,changed,occurred_at)
+      SELECT gen_random_uuid(),$1,p.person_id,true,true,$3,false,now()-interval '1 day'
+      FROM venture_data.people p CROSS JOIN generate_series(1,20) WHERE p.auth_subject=$2`, [fixtureOrg, subject, olderReason]);
+    assert.equal(older.rowCount, 20);
+  } finally { await inspector.end().catch(() => {}); }
+  stage = 'admin browses recorded history';
+  await historyButton.click();
+  const events = history.getByRole('list', { name: 'Recorded status events' }).getByRole('listitem');
+  await expect(events).toHaveCount(20, { timeout: 20000 });
+  await expect(events.nth(0).getByText(restoreReason)).toBeVisible();
+  await expect(events.nth(1).getByText(suspendReason)).toBeVisible();
+  await expect(events.nth(2).getByRole('heading', { name: 'No status change' })).toBeVisible();
+  await expect(events.nth(0).getByText('Admin ID:', { exact: false })).toBeVisible();
+  await history.getByRole('button', { name: 'Load older events' }).click();
+  await expect(events).toHaveCount(22, { timeout: 20000 });
+  await expect(history.getByRole('button', { name: 'Load older events' })).toHaveCount(0);
+  console.log('ok - scoped audit history shows real changes and orders older events across pages');
+  await page.getByRole('button', { name: 'Account and workspace' }).click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.locator('[data-account-status]')).toHaveText('Signed out.');
+  console.log('ok - administrator reactivated organisation and two audit events were recorded');
+} catch {
+  console.error(`Synthetic admin browser test failed during ${stage}; credentials and traces are not recorded.`);
+  process.exitCode = 1;
+} finally {
+  await browser?.close().catch(() => {});
+  server?.kill();
+  if (fixtureCreated) try { await fixture(false); console.log('ok - disposable organisation fixture cleaned up'); }
+  catch { console.error('Disposable organisation cleanup failed; inspect the fixed test fixture before rerunning.'); process.exitCode = 1; }
+}

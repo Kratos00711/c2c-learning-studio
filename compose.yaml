@@ -1,0 +1,17 @@
+services:
+  db:
+    build: .
+    environment:
+      POSTGRES_DB: venture_test_local
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: local-test-only-not-production
+    volumes:
+      - ./db:/workspace/db:ro
+      - ./tests:/workspace/tests:ro
+      - ./supabase/migrations:/workspace/supabase/migrations:ro
+      - ./run_tests.sh:/workspace/run_tests.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d venture_test_local"]
+      interval: 2s
+      timeout: 5s
+      retries: 20

@@ -1,0 +1,50 @@
+{
+  "name": "venture",
+  "version": "4.3.0",
+  "description": "Venture synthetic development workspace",
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "test": "node --experimental-strip-types --test gateway/core.test.ts app/lab-syntax.test.ts app/quiz-clock.test.ts app/workflow-http.test.ts app/lab-revision-content.test.ts app/completion-rules.test.ts server/auth-retry.test.ts scripts/safe-test-server-diagnostics.test.ts",
+    "typecheck": "next typegen && tsc --noEmit",
+    "check:supabase": "node --env-file=.env.local --conditions=react-server --experimental-strip-types scripts/check-supabase.ts",
+    "provision:synthetic": "node --env-file=.env.local --env-file=.env.staging-admin.local --conditions=react-server --experimental-strip-types scripts/provision-synthetic.ts",
+    "smoke:synthetic": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.staging-auth.local --experimental-strip-types scripts/smoke-synthetic.ts",
+    "preview:code": "node --env-file=.env.preview.local --experimental-strip-types scripts/show-preview-code.ts",
+    "preview:verify": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/verify-synthetic-preview.ts",
+    "preview:browser": "node --env-file=.env.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-browser.ts",
+    "preview:lab-browser": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-lab-browser.ts",
+    "preview:revision-browser": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-revisions-browser.ts",
+    "preview:quiz-revision-browser": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-quiz-revisions-browser.ts",
+    "preview:lab-revision-browser": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-lab-revisions-browser.ts",
+    "preview:quiz-grade-browser": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-quiz-grades-browser.ts",
+    "preview:completion-browser": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-completion-browser.ts",
+    "preview:admin-browser": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-admin-browser.ts"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.120.1",
+    "next": "16.5.2",
+    "pg": "8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "server-only": "0.0.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "6.0.3"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.16.0"
+  },
+  "type": "module"
+}

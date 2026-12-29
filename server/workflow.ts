@@ -1,0 +1,363 @@
+import 'server-only';
+import { verifyIdentity } from './auth';
+import { uuid } from './config';
+import { quizCommands, query } from './database';
+import { authorization, boundedJson, rejectRequest, reply } from './http';
+import { lessonRevisionsEnabled } from '../app/lesson-revisions';
+import { normalizeLabRevision } from '../app/lab-revision-content';
+import { normalizeCompletionRules } from '../app/completion-rules';
+
+const commands = {
+  completionStatus: 'SELECT venture_cmd.completion_status($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
+  issueCompletion: 'SELECT venture_cmd.issue_completion_record($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
+  completionRecord: 'SELECT venture_cmd.completion_record($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
+  completionRecordHistory: 'SELECT venture_cmd.completion_record_history($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
+  quizGradeReviewPage: 'SELECT venture_cmd.quiz_grade_review_page($1::uuid,$2::uuid,$3::uuid,$4::uuid) AS result',
+  releaseQuizGrade: 'SELECT venture_cmd.release_quiz_grade($1::uuid,$2::uuid,$3::uuid) AS result',
+  studentQuizGradePage: 'SELECT venture_cmd.student_quiz_grade_page($1::uuid,$2::uuid,$3::uuid,$4::uuid) AS result',
+  completionPolicy: 'SELECT venture_cmd.course_completion_policy($1::uuid,$2::uuid,$3::uuid) AS result',
+  publishCompletionPolicy: 'SELECT venture_cmd.publish_completion_policy($1::uuid,$2::uuid,$3::uuid,$4::int,$5::uuid,$6::jsonb) AS result',
+  completionPolicyHistory: 'SELECT venture_cmd.completion_policy_history($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
+  studentCompletionPolicy: 'SELECT venture_cmd.student_completion_policy($1::uuid,$2::uuid,$3::uuid) AS result',
+  adminOrganisations: 'SELECT venture_cmd.admin_organisations($1::uuid) AS result',
+  adminStatusHistory: 'SELECT venture_cmd.admin_status_history($1::uuid,$2::uuid,$3::uuid) AS result',
+  adminSetOrganisationStatus: 'SELECT venture_cmd.admin_set_organisation_status($1::uuid,$2::uuid,$3::boolean,$4::uuid,$5::text) AS result',
+  courses: 'SELECT venture_cmd.studio_courses($1::uuid,$2::uuid) AS result',
+  createCourse: 'SELECT venture_cmd.create_course($1::uuid,$2::uuid,$3::text) AS result',
+  createQuiz: 'SELECT venture_cmd.create_studio_quiz($1::uuid,$2::uuid,$3::uuid,$4::text,$5::text,$6::text[],$7::int) AS result',
+  quizRevisionState: 'SELECT venture_cmd.quiz_revision_state($1::uuid,$2::uuid,$3::uuid) AS result',
+  quizRevisionEdition: 'SELECT venture_cmd.quiz_revision_edition($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
+  saveQuizRevisionDraft: 'SELECT venture_cmd.save_quiz_revision_draft($1::uuid,$2::uuid,$3::uuid,$4::int,$5::text,$6::text,$7::text[],$8::int) AS result',
+  publishQuizRevision: 'SELECT venture_cmd.publish_quiz_revision($1::uuid,$2::uuid,$3::uuid,$4::int,$5::uuid) AS result',
+  quizRevisionHistory: 'SELECT venture_cmd.quiz_revision_history($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
+  studioQuizzesV2: 'SELECT venture_cmd.studio_quiz_catalog_v2($1::uuid,$2::uuid,$3::uuid) AS result',
+  quizzesV3: 'SELECT venture_cmd.student_quiz_attempt_status_v3($1::uuid,$2::uuid) AS result',
+  labRevisionState: 'SELECT venture_cmd.lab_revision_state($1::uuid,$2::uuid,$3::uuid) AS result',
+  labRevisionEdition: 'SELECT venture_cmd.lab_revision_edition($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
+  saveLabRevisionDraft: 'SELECT venture_cmd.save_lab_revision_draft($1::uuid,$2::uuid,$3::uuid,$4::int,$5::jsonb) AS result',
+  publishLabRevision: 'SELECT venture_cmd.publish_lab_revision($1::uuid,$2::uuid,$3::uuid,$4::int,$5::uuid) AS result',
+  labRevisionHistory: 'SELECT venture_cmd.lab_revision_history($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
+  studioLabsV2: 'SELECT venture_cmd.studio_lab_catalog_v2($1::uuid,$2::uuid,$3::uuid) AS result',
+  labsV2: 'SELECT venture_cmd.enrolled_text_labs_v2($1::uuid,$2::uuid) AS result',
+  reviewSearchPageV2: 'SELECT venture_cmd.lab_review_search_page_v2($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::text,$6::text) AS result',
+  quizzes: 'SELECT venture_cmd.enrolled_quizzes($1::uuid,$2::uuid) AS result',
+  quizzesV2: 'SELECT venture_cmd.student_quiz_attempt_status($1::uuid,$2::uuid) AS result',
+  start: 'SELECT venture_cmd.start_studio_quiz($1::uuid,$2::uuid,$3::uuid) AS result',
+  startQuizV2: 'SELECT venture_cmd.start_studio_quiz_v2($1::uuid,$2::uuid,$3::uuid) AS result',
+  enroll: 'SELECT venture_cmd.enroll_student($1::uuid,$2::uuid,$3::uuid,$4::uuid) AS result',
+  candidates: 'SELECT venture_cmd.enrollment_candidates($1::uuid,$2::uuid,$3::uuid) AS result',
+  candidatePage: 'SELECT venture_cmd.enrollment_candidate_page($1::uuid,$2::uuid,$3::uuid,$4::text,$5::text,$6::uuid) AS result',
+  createLab: 'SELECT venture_cmd.create_text_lab($1::uuid,$2::uuid,$3::uuid,$4::text,$5::text) AS result',
+  createCodeLab: 'SELECT venture_cmd.create_code_lab($1::uuid,$2::uuid,$3::uuid,$4::text,$5::text,$6::text,$7::text) AS result',
+  createCodeLabWithCases: 'SELECT venture_cmd.create_code_lab_with_cases($1::uuid,$2::uuid,$3::uuid,$4::text,$5::text,$6::text,$7::text,$8::jsonb) AS result',
+  studentLabStarter: 'SELECT venture_cmd.student_lab_starter($1::uuid,$2::uuid,$3::uuid) AS result',
+  studioLabStarter: 'SELECT venture_cmd.studio_lab_starter($1::uuid,$2::uuid,$3::uuid) AS result',
+  studentLabSamples: 'SELECT venture_cmd.student_lab_sample_cases($1::uuid,$2::uuid,$3::uuid) AS result',
+  studioLabCases: 'SELECT venture_cmd.studio_lab_test_cases($1::uuid,$2::uuid,$3::uuid) AS result',
+  createLesson: 'SELECT venture_cmd.create_lesson($1::uuid,$2::uuid,$3::uuid,$4::text,$5::text) AS result',
+  studioLessons: 'SELECT venture_cmd.studio_lessons($1::uuid,$2::uuid,$3::uuid) AS result',
+  swapCourseLessons: 'SELECT venture_cmd.swap_course_lessons($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid) AS result',
+  studioQuizzes: 'SELECT venture_cmd.studio_quiz_catalog($1::uuid,$2::uuid,$3::uuid) AS result',
+  studioLabs: 'SELECT venture_cmd.studio_lab_catalog($1::uuid,$2::uuid,$3::uuid) AS result',
+  lessons: 'SELECT venture_cmd.enrolled_lessons($1::uuid,$2::uuid) AS result',
+  studentCourseLessons: 'SELECT venture_cmd.student_course_lessons($1::uuid,$2::uuid,$3::uuid) AS result',
+  courseProgress: 'SELECT venture_cmd.student_course_progress($1::uuid,$2::uuid) AS result',
+  completeLesson: 'SELECT venture_cmd.complete_lesson($1::uuid,$2::uuid,$3::uuid) AS result',
+  lessonRevisionState: 'SELECT venture_cmd.lesson_revision_state($1::uuid,$2::uuid,$3::uuid) AS result',
+  lessonRevisionHistory: 'SELECT venture_cmd.lesson_revision_history($1::uuid,$2::uuid,$3::uuid) AS result',
+  lessonRevisionHistoryPage: 'SELECT venture_cmd.lesson_revision_history_page($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
+  saveLessonRevisionDraft: 'SELECT venture_cmd.save_lesson_revision_draft($1::uuid,$2::uuid,$3::uuid,$4::int,$5::int,$6::text,$7::text) AS result',
+  publishLessonRevision: 'SELECT venture_cmd.publish_lesson_revision($1::uuid,$2::uuid,$3::uuid,$4::int,$5::int,$6::uuid) AS result',
+  studentCourseLessonsV2: 'SELECT venture_cmd.student_course_lessons_v2($1::uuid,$2::uuid,$3::uuid) AS result',
+  studentLessonsV2: 'SELECT venture_cmd.student_lessons_v2($1::uuid,$2::uuid) AS result',
+  courseProgressV2: 'SELECT venture_cmd.student_course_progress_v2($1::uuid,$2::uuid) AS result',
+  completeLessonRevision: 'SELECT venture_cmd.complete_lesson_revision($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
+  labs: 'SELECT venture_cmd.enrolled_text_labs($1::uuid,$2::uuid) AS result',
+  submitLab: 'SELECT venture_cmd.submit_text_lab($1::uuid,$2::uuid,$3::uuid,$4::text) AS result',
+  submitVersionedLab: 'SELECT venture_cmd.submit_versioned_text_lab($1::uuid,$2::uuid,$3::uuid,$4::text,$5::int) AS result',
+  labSubmission: 'SELECT venture_cmd.student_lab_submission($1::uuid,$2::uuid,$3::uuid) AS result',
+  labDraft: 'SELECT venture_cmd.student_lab_draft($1::uuid,$2::uuid,$3::uuid) AS result',
+  saveLabDraft: 'SELECT venture_cmd.save_lab_draft($1::uuid,$2::uuid,$3::uuid,$4::text,$5::int) AS result',
+  discardLabDraft: 'SELECT venture_cmd.discard_lab_draft($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
+  reviewQueue: 'SELECT venture_cmd.lab_review_queue($1::uuid,$2::uuid,$3::uuid) AS result',
+  reviewPage: 'SELECT venture_cmd.lab_review_page($1::uuid,$2::uuid,$3::uuid,$4::uuid) AS result',
+  reviewSearchPage: 'SELECT venture_cmd.lab_review_search_page($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::text,$6::text) AS result',
+  reviewLab: 'SELECT venture_cmd.review_text_lab($1::uuid,$2::uuid,$3::uuid,$4::int,$5::text) AS result',
+  releaseLab: 'SELECT venture_cmd.release_lab_grade($1::uuid,$2::uuid,$3::uuid) AS result',
+  labGrades: 'SELECT venture_cmd.released_lab_grades($1::uuid,$2::uuid) AS result',
+  corrections: 'SELECT venture_cmd.lab_correction_queue($1::uuid,$2::uuid,$3::uuid) AS result',
+  proposeCorrection: 'SELECT venture_cmd.propose_lab_correction($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::int,$6::text,$7::text) AS result',
+  approveCorrection: 'SELECT venture_cmd.approve_lab_correction($1::uuid,$2::uuid,$3::uuid,$4::uuid) AS result',
+  rejectCorrection: 'SELECT venture_cmd.reject_lab_correction($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::text) AS result',
+} as const;
+const authorRevisionCommands = new Set<keyof typeof commands>(['lessonRevisionState', 'lessonRevisionHistory', 'lessonRevisionHistoryPage', 'saveLessonRevisionDraft', 'publishLessonRevision']);
+const completionAuthorCommands = new Set<keyof typeof commands>(['completionPolicy', 'publishCompletionPolicy', 'completionPolicyHistory']);
+const authorQuizRevisionCommands = new Set<keyof typeof commands>(['quizRevisionState', 'quizRevisionEdition', 'saveQuizRevisionDraft', 'publishQuizRevision', 'quizRevisionHistory', 'studioQuizzesV2']);
+const authorLabRevisionCommands = new Set<keyof typeof commands>(['labRevisionState', 'labRevisionEdition', 'saveLabRevisionDraft', 'publishLabRevision', 'labRevisionHistory', 'studioLabsV2', 'reviewSearchPageV2']);
+const revisionCommands = new Set<keyof typeof commands>([...authorRevisionCommands, 'studentCourseLessonsV2', 'studentLessonsV2', 'courseProgressV2', 'completeLessonRevision']);
+
+const id = (value: unknown): value is string => typeof value === 'string' && uuid.test(value);
+const label = (value: unknown, max: number): value is string =>
+  typeof value === 'string' && value.trim().length > 0 && value.trim().length <= max && !value.includes('\u0000');
+const version = (value: unknown, min: number): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= min && value < 2147483647;
+
+function fields(command: keyof typeof commands, value: unknown): unknown[] | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const body = value as Record<string, unknown>;
+  const count = Object.keys(body).length;
+  if (command === 'adminOrganisations') return count === 0 ? [] : null;
+  if (!id(body.orgId)) return null;
+  switch (command) {
+    case 'completionStatus':
+    case 'issueCompletion':
+      return count === 3 && id(body.courseId) && version(body.expectedVersion, 1) ? [body.orgId, body.courseId, body.expectedVersion] : null;
+    case 'completionRecord':
+      return count === 3 && id(body.courseId) && version(body.policyVersion, 1) ? [body.orgId, body.courseId, body.policyVersion] : null;
+    case 'completionRecordHistory':
+      return count === 3 && id(body.courseId) && (body.beforeVersion === null || version(body.beforeVersion, 1)) ? [body.orgId, body.courseId, body.beforeVersion] : null;
+    case 'quizGradeReviewPage':
+    case 'studentQuizGradePage':
+      return count === 3 && id(body.courseId) && (body.after === null || id(body.after)) ? [body.orgId, body.courseId, body.after] : null;
+    case 'releaseQuizGrade':
+      return count === 2 && id(body.attemptId) ? [body.orgId, body.attemptId] : null;
+    case 'completionPolicy':
+    case 'studentCompletionPolicy':
+      return count === 2 && id(body.courseId) ? [body.orgId, body.courseId] : null;
+    case 'completionPolicyHistory':
+      return count === 3 && id(body.courseId) && (body.beforeVersion === null || version(body.beforeVersion, 1))
+        ? [body.orgId, body.courseId, body.beforeVersion] : null;
+    case 'publishCompletionPolicy': {
+      if (count !== 5 || !id(body.courseId) || !version(body.expectedVersion, 0) || !id(body.requestId)) return null;
+      const rules = normalizeCompletionRules(body.rules);
+      return rules ? [body.orgId, body.courseId, body.expectedVersion, body.requestId, JSON.stringify(rules)] : null;
+    }
+    case 'courses':
+    case 'quizzes':
+    case 'quizzesV2':
+    case 'quizzesV3':
+    case 'labs':
+    case 'labsV2':
+    case 'labGrades':
+    case 'lessons':
+    case 'courseProgress':
+    case 'studentLessonsV2':
+    case 'courseProgressV2':
+      return count === 1 ? [body.orgId] : null;
+    case 'start':
+    case 'startQuizV2':
+      return count === 2 && id(body.quizId) ? [body.orgId, body.quizId] : null;
+    case 'completeLesson':
+    case 'lessonRevisionState':
+    case 'lessonRevisionHistory':
+      return count === 2 && id(body.lessonId) ? [body.orgId, body.lessonId] : null;
+    case 'lessonRevisionHistoryPage':
+      return count === 3 && id(body.lessonId) && (body.beforeVersion === null || version(body.beforeVersion, 1))
+        ? [body.orgId, body.lessonId, body.beforeVersion] : null;
+    case 'completeLessonRevision':
+      return count === 3 && id(body.lessonId) && version(body.version, 1) ? [body.orgId, body.lessonId, body.version] : null;
+    case 'quizRevisionState':
+      return count === 2 && id(body.quizId) ? [body.orgId, body.quizId] : null;
+    case 'quizRevisionEdition':
+      return count === 3 && id(body.quizId) && version(body.version,1) ? [body.orgId,body.quizId,body.version] : null;
+    case 'labRevisionEdition':
+      return count === 3 && id(body.labId) && version(body.version,1) ? [body.orgId,body.labId,body.version] : null;
+    case 'labRevisionState':
+      return count === 2 && id(body.labId) ? [body.orgId, body.labId] : null;
+    case 'labRevisionHistory':
+      return count === 3 && id(body.labId) && (body.beforeVersion === null || version(body.beforeVersion,1))
+        ? [body.orgId,body.labId,body.beforeVersion] : null;
+    case 'publishLabRevision':
+      return count === 4 && id(body.labId) && version(body.expectedVersion,1) && id(body.requestId)
+        ? [body.orgId,body.labId,body.expectedVersion,body.requestId] : null;
+    case 'saveLabRevisionDraft': {
+      if (count!==4 || !id(body.labId) || !version(body.expectedVersion,0)) return null;
+      const content=normalizeLabRevision(body.content);
+      return content ? [body.orgId,body.labId,body.expectedVersion,JSON.stringify(content)] : null;
+    }
+    case 'quizRevisionHistory':
+      return count === 3 && id(body.quizId) && (body.beforeVersion === null || version(body.beforeVersion, 1))
+        ? [body.orgId, body.quizId, body.beforeVersion] : null;
+    case 'publishQuizRevision':
+      return count === 4 && id(body.quizId) && version(body.expectedVersion, 1) && id(body.requestId)
+        ? [body.orgId, body.quizId, body.expectedVersion, body.requestId] : null;
+    case 'saveQuizRevisionDraft': {
+      const { quizId, expectedVersion, title, prompt, options, correctIndex } = body;
+      if (count !== 7 || !id(quizId) || !version(expectedVersion, 0) || !label(title, 120) || !label(prompt, 500)
+        || !Array.isArray(options) || options.length < 2 || options.length > 4 || !options.every(option => label(option, 120))
+        || typeof correctIndex !== 'number' || !Number.isInteger(correctIndex) || correctIndex < 0 || correctIndex >= options.length) return null;
+      const normalized = options.map(option => (option as string).trim());
+      return new Set(normalized).size === normalized.length ? [body.orgId, quizId, expectedVersion, title.trim(), prompt.trim(), normalized, correctIndex] : null;
+    }
+    case 'saveLessonRevisionDraft':
+      return count === 6 && id(body.lessonId) && version(body.baseVersion, 1) && version(body.draftVersion, 0) && label(body.title, 120) && label(body.content, 4000)
+        ? [body.orgId, body.lessonId, body.baseVersion, body.draftVersion, body.title.trim(), body.content.trim()] : null;
+    case 'publishLessonRevision':
+      return count === 5 && id(body.lessonId) && version(body.baseVersion, 1) && version(body.draftVersion, 1) && id(body.requestId)
+        ? [body.orgId, body.lessonId, body.baseVersion, body.draftVersion, body.requestId] : null;
+    case 'enroll':
+      return count === 3 && id(body.courseId) && id(body.studentId) ? [body.orgId, body.courseId, body.studentId] : null;
+    case 'adminStatusHistory':
+      return count === 2 && (body.beforeRequest === null || id(body.beforeRequest)) ? [body.orgId, body.beforeRequest] : null;
+    case 'adminSetOrganisationStatus':
+      return count === 4 && typeof body.active === 'boolean' && id(body.requestId) && label(body.reason, 500)
+        ? [body.orgId, body.active, body.requestId, body.reason.trim()] : null;
+    case 'swapCourseLessons':
+      return count === 4 && id(body.courseId) && id(body.earlierLessonId) && id(body.laterLessonId) && body.earlierLessonId !== body.laterLessonId
+        ? [body.orgId, body.courseId, body.earlierLessonId, body.laterLessonId] : null;
+    case 'candidatePage':
+      return count === 5 && id(body.courseId) && typeof body.prefix === 'string' && /^[0-9a-f]{0,32}$/.test(body.prefix)
+        && (body.status === 'all' || body.status === 'available' || body.status === 'enrolled' || body.status === 'inactive')
+        && (body.after === null || id(body.after)) ? [body.orgId, body.courseId, body.prefix, body.status, body.after] : null;
+    case 'candidates':
+    case 'studioLessons':
+    case 'studentCourseLessons':
+    case 'studentCourseLessonsV2':
+    case 'studioQuizzes':
+    case 'studioQuizzesV2':
+    case 'studioLabs':
+    case 'studioLabsV2':
+    case 'reviewQueue':
+      return count === 2 && id(body.courseId) ? [body.orgId, body.courseId] : null;
+    case 'reviewPage':
+      return count === 3 && id(body.courseId) && (body.after === null || id(body.after))
+        ? [body.orgId, body.courseId, body.after] : null;
+    case 'reviewSearchPage':
+    case 'reviewSearchPageV2':
+      return count === 5 && id(body.courseId) && (body.after === null || id(body.after))
+        && typeof body.status === 'string' && ['all', 'needs_review', 'awaiting_release', 'released'].includes(body.status)
+        && typeof body.query === 'string' && body.query.length <= 120 && !body.query.includes('\u0000')
+        ? [body.orgId, body.courseId, body.after, body.status, body.query.trim()] : null;
+    case 'reviewLab':
+      return count === 4 && id(body.submissionId) && Number.isInteger(body.score) &&
+        typeof body.score === 'number' && body.score >= 0 && body.score <= 100 &&
+        typeof body.feedback === 'string' && body.feedback.length <= 2000 && !body.feedback.includes('\u0000')
+        ? [body.orgId, body.submissionId, body.score, body.feedback] : null;
+    case 'releaseLab':
+    case 'corrections':
+      return count === 2 && id(body.submissionId) ? [body.orgId, body.submissionId] : null;
+    case 'approveCorrection':
+      return count === 3 && id(body.submissionId) && id(body.correctionId) ? [body.orgId, body.submissionId, body.correctionId] : null;
+    case 'rejectCorrection':
+      return count === 4 && id(body.submissionId) && id(body.correctionId) && label(body.reason, 500)
+        ? [body.orgId, body.submissionId, body.correctionId, body.reason.trim()] : null;
+    case 'proposeCorrection':
+      return count === 6 && id(body.submissionId) && id(body.correctionId) && typeof body.score === 'number'
+        && Number.isInteger(body.score) && body.score >= 0 && body.score <= 100
+        && typeof body.feedback === 'string' && body.feedback.length <= 2000 && !body.feedback.includes('\u0000')
+        && label(body.reason, 500)
+        ? [body.orgId, body.submissionId, body.correctionId, body.score, body.feedback, body.reason.trim()] : null;
+    case 'createLab':
+      return count === 4 && id(body.courseId) && label(body.title, 120) && label(body.instructions, 2000)
+        ? [body.orgId, body.courseId, body.title.trim(), body.instructions.trim()] : null;
+    case 'createCodeLab':
+      return count === 6 && id(body.courseId) && label(body.title, 120) && label(body.instructions, 2000) &&
+        typeof body.language === 'string' && ['text', 'javascript', 'python', 'sql'].includes(body.language) &&
+        typeof body.starterCode === 'string' && !body.starterCode.includes('\u0000') && Buffer.byteLength(body.starterCode, 'utf8') <= 65536
+        ? [body.orgId, body.courseId, body.title.trim(), body.instructions.trim(), body.language, body.starterCode] : null;
+    case 'createCodeLabWithCases': {
+      if (count !== 7 || !id(body.courseId) || !label(body.title, 120) || !label(body.instructions, 2000) ||
+          typeof body.language !== 'string' || !['text', 'javascript', 'python', 'sql'].includes(body.language) ||
+          typeof body.starterCode !== 'string' || body.starterCode.includes('\u0000') || Buffer.byteLength(body.starterCode, 'utf8') > 65536 ||
+          !Array.isArray(body.cases) || body.cases.length < 1 || body.cases.length > 20) return null;
+      let total = 0;
+      const cases: { label: string; input: string; expected: string; visibility: string }[] = [];
+      for (const value of body.cases) {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+        const item = value as Record<string, unknown>;
+        if (Object.keys(item).length !== 4 || !label(item.label, 120) || typeof item.input !== 'string' || item.input.includes('\u0000') ||
+            typeof item.expected !== 'string' || item.expected.includes('\u0000') ||
+            (item.visibility !== 'sample' && item.visibility !== 'private')) return null;
+        const inputBytes = Buffer.byteLength(item.input, 'utf8'), expectedBytes = Buffer.byteLength(item.expected, 'utf8');
+        if (inputBytes > 4096 || expectedBytes > 4096) return null;
+        total += inputBytes + expectedBytes;
+        if (total > 32768) return null;
+        cases.push({ label: item.label.trim(), input: item.input, expected: item.expected, visibility: item.visibility });
+      }
+      return [body.orgId, body.courseId, body.title.trim(), body.instructions.trim(), body.language, body.starterCode, JSON.stringify(cases)];
+    }
+    case 'createLesson':
+      return count === 4 && id(body.courseId) && label(body.title, 120) && label(body.content, 4000)
+        ? [body.orgId, body.courseId, body.title.trim(), body.content.trim()] : null;
+    case 'submitLab':
+      return count === 3 && id(body.labId) && typeof body.content === 'string' && !body.content.includes('\u0000')
+        && body.content.trim().length > 0 && Buffer.byteLength(body.content, 'utf8') <= 65536
+        ? [body.orgId, body.labId, body.content] : null;
+    case 'labSubmission':
+    case 'labDraft':
+    case 'studentLabStarter':
+    case 'studioLabStarter':
+    case 'studentLabSamples':
+    case 'studioLabCases':
+      return count === 2 && id(body.labId) ? [body.orgId, body.labId] : null;
+    case 'saveLabDraft':
+      return count === 4 && id(body.labId) && typeof body.content === 'string' && !body.content.includes('\u0000') &&
+        Buffer.byteLength(body.content, 'utf8') <= 65536 && typeof body.version === 'number' && Number.isInteger(body.version) && body.version >= 0 && body.version < 2147483647
+        ? [body.orgId, body.labId, body.content, body.version] : null;
+    case 'submitVersionedLab':
+      return count === 4 && id(body.labId) && typeof body.content === 'string' && !body.content.includes('\u0000') &&
+        body.content.trim().length > 0 && Buffer.byteLength(body.content, 'utf8') <= 65536 && typeof body.version === 'number' &&
+        Number.isInteger(body.version) && body.version >= 0 && body.version < 2147483647
+        ? [body.orgId, body.labId, body.content, body.version] : null;
+    case 'discardLabDraft':
+      return count === 3 && id(body.labId) && typeof body.version === 'number' && Number.isInteger(body.version) && body.version >= 0 && body.version < 2147483647
+        ? [body.orgId, body.labId, body.version] : null;
+    case 'createCourse':
+      return count === 2 && label(body.title, 120) ? [body.orgId, body.title.trim()] : null;
+    case 'createQuiz': {
+      const { courseId, title, prompt, options, correctIndex } = body;
+      if (count !== 6 || !id(courseId) || !label(title, 120) || !label(prompt, 500) ||
+          !Array.isArray(options) || options.length < 2 || options.length > 4 ||
+          !options.every(option => label(option, 120)) ||
+          typeof correctIndex !== 'number' || !Number.isInteger(correctIndex) ||
+          correctIndex < 0 || correctIndex >= options.length) return null;
+      const choices = options.map(option => String(option).trim());
+      return new Set(choices).size === choices.length
+        ? [body.orgId, courseId, title.trim(), prompt.trim(), choices, correctIndex]
+        : null;
+    }
+  }
+}
+
+export async function workflow(request: Request, action: string) {
+  try {
+    const rejection = rejectRequest(request);
+    if (rejection) return rejection;
+    if (!Object.hasOwn(commands, action)) return reply(404, { error: 'not_found' });
+    const command = action as keyof typeof commands;
+    // Never allow publication while the deployed learner views still use v1.
+    if (revisionCommands.has(command) && !lessonRevisionsEnabled) return reply(404, { error: 'not_found' });
+    const params = fields(command, await boundedJson(request, command === 'saveLabRevisionDraft' || command === 'createCodeLabWithCases' ? 640000 : command === 'submitLab' || command === 'submitVersionedLab' || command === 'saveLabDraft' || command === 'createCodeLab' ? 397312 : command === 'publishCompletionPolicy' || command === 'createLesson' || command === 'saveLessonRevisionDraft' ? 32768 : 4096));
+    if (!params) return reply(400, { error: 'invalid_input' });
+    const token = (await authorization(request))?.match(/^Bearer ([A-Za-z0-9._-]{1,8192})$/)?.[1];
+    if (!token) return reply(401, { error: 'unauthorized' });
+    if (!await quizCommands.takeBudget('preauth', null)) return reply(429, { error: 'rate_limited' });
+    const actor = await verifyIdentity(token);
+    if (!actor) return reply(401, { error: 'unauthorized' });
+    const authorCommand = command === 'adminOrganisations' || command === 'adminSetOrganisationStatus' || command === 'courses' || command === 'createCourse' || command === 'createQuiz' || command === 'enroll' || command === 'candidates' || command === 'createLab' || command === 'createLesson' || command === 'studioLessons' || command === 'studioQuizzes' || command === 'studioLabs' || command === 'reviewQueue' || command === 'reviewPage' || command === 'reviewSearchPage' || command === 'reviewLab' || command === 'releaseLab' || command === 'corrections' || command === 'proposeCorrection' || command === 'approveCorrection' || command === 'rejectCorrection';
+    if ((command === 'quizGradeReviewPage' || command === 'releaseQuizGrade' || completionAuthorCommands.has(command) || authorCommand || command === 'candidatePage' || command === 'adminStatusHistory' || command === 'swapCourseLessons' || command === 'createCodeLab' || command === 'createCodeLabWithCases' || command === 'studioLabStarter' || command === 'studioLabCases' || authorRevisionCommands.has(command) || authorQuizRevisionCommands.has(command) || authorLabRevisionCommands.has(command)) && !actor.mfa) return reply(403, { error: 'mfa_required' });
+    // Attempt start uses the read budget so starting a quiz cannot consume its last submission slot.
+    const budget = command === 'adminSetOrganisationStatus' || command === 'createCourse' || command === 'createQuiz' || command === 'enroll' || command === 'createLab' || command === 'createLesson' || command === 'completeLesson' || command === 'submitLab' || command === 'submitVersionedLab' || command === 'saveLabDraft' || command === 'discardLabDraft' || command === 'reviewLab' || command === 'releaseLab' || command === 'proposeCorrection' || command === 'approveCorrection' || command === 'rejectCorrection' ? 'submit' : 'read';
+    const revisionWrite = command === 'saveLabRevisionDraft' || command === 'publishLabRevision' || command === 'saveQuizRevisionDraft' || command === 'publishQuizRevision' || command === 'swapCourseLessons' || command === 'createCodeLab' || command === 'createCodeLabWithCases' || command === 'saveLessonRevisionDraft' || command === 'publishLessonRevision' || command === 'completeLessonRevision';
+    if (!await quizCommands.takeBudget(revisionWrite || command === 'issueCompletion' || command === 'releaseQuizGrade' || command === 'publishCompletionPolicy' ? 'submit' : budget, actor.subject)) return reply(429, { error: 'rate_limited' });
+    const { rows } = await query(commands[command], [actor.subject, ...params]);
+    return reply(200, { result: rows[0].result });
+  } catch (error) {
+    const code = (error as { code?: string } | null)?.code;
+    if (code === '42501') return reply(403, { error: 'not_permitted' });
+    if (code === '22023') return reply(400, { error: 'invalid_input' });
+    if (code === 'P6321') return reply(409, { error: 'completion_policy_changed' });
+    if (code === 'P6322') return reply(409, { error: 'completion_requirements_unmet' });
+    if (code === '55000' && action === 'publishCompletionPolicy') return reply(409, { error: 'completion_policy_conflict' });
+    if (code === '55000' && action === 'releaseQuizGrade') return reply(409, { error: 'quiz_grade_unavailable' });
+    if (code === '55000' && (action === 'saveLabRevisionDraft' || action === 'publishLabRevision')) return reply(409, { error: 'lab_revision_conflict' });
+    if (code === '55000' && (action === 'saveQuizRevisionDraft' || action === 'publishQuizRevision')) return reply(409, { error: 'quiz_revision_conflict' });
+    if (code === '55000' && action === 'swapCourseLessons') return reply(409, { error: 'lesson_order_conflict' });
+    if (code === '55000') return reply(409, { error: action === 'saveLessonRevisionDraft' || action === 'publishLessonRevision' || action === 'completeLessonRevision' ? 'revision_conflict' : action === 'adminSetOrganisationStatus' ? 'status_conflict' : action === 'enroll' ? 'enrollment_unavailable' : action === 'saveLabDraft' || action === 'discardLabDraft' || action === 'submitVersionedLab' ? 'draft_conflict' : 'submission_unavailable' });
+    const detail = error as { name?: unknown; code?: unknown; status?: unknown };
+    const safe = (value: unknown) => typeof value === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(value) ? value : undefined;
+    console.error('Workflow service failure', JSON.stringify({ action: Object.hasOwn(commands, action) ? action : 'unknown',
+      name: safe(detail?.name), code: safe(detail?.code), status: typeof detail?.status === 'number' ? detail.status : undefined }));
+    return reply(503, { error: 'temporarily_unavailable' });
+  }
+}

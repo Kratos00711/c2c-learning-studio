@@ -1,0 +1,1142 @@
+ Image venture_restore_606b215fd422-db Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 543B done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile
+#2 transferring dockerfile: 265B 0.0s done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/postgres:16-bookworm
+#3 ...
+
+#4 [auth] library/postgres:pull token for registry-1.docker.io
+#4 DONE 0.0s
+
+#3 [internal] load metadata for docker.io/library/postgres:16-bookworm
+#3 DONE 2.0s
+
+#5 [internal] load .dockerignore
+#5 transferring context: 70B 0.0s done
+#5 DONE 0.0s
+
+#6 [1/2] FROM docker.io/library/postgres:16-bookworm@sha256:13549a9e842d6c688c77087e518976f54fa998fb961eeb642e9f86ff0af27caa
+#6 resolve docker.io/library/postgres:16-bookworm@sha256:13549a9e842d6c688c77087e518976f54fa998fb961eeb642e9f86ff0af27caa 0.0s done
+#6 DONE 0.0s
+
+#7 [2/2] RUN apt-get update && apt-get install -y --no-install-recommends postgresql-16-pgtap && rm -rf /var/lib/apt/lists/*
+#7 CACHED
+
+#8 exporting to image
+#8 exporting layers done
+#8 exporting manifest sha256:31e4e0437b3e24e3c60dfd19bb7b9ff90a35fbf93fcad74ac544d11370c727c1 0.0s done
+#8 exporting config sha256:7acb44c19eb1da8997868487f293b2fd95fcac65dfe81c91df3f57d98fdb5335 done
+#8 exporting attestation manifest sha256:2229ae82503ac1f8736ca039cc44445fe06fe46544d792a59390e7bcfdee8459 done
+#8 exporting manifest list sha256:f372c20ece67c3df6284312e502988e92ef2cc0eee9102674eb9caacd1c1baeb done
+#8 naming to docker.io/library/venture_restore_606b215fd422-db:latest
+#8 naming to docker.io/library/venture_restore_606b215fd422-db:latest done
+#8 unpacking to docker.io/library/venture_restore_606b215fd422-db:latest done
+#8 DONE 0.1s
+
+#9 resolving provenance for metadata file
+#9 DONE 0.0s
+ Image venture_restore_606b215fd422-db Built 
+ Network venture_restore_606b215fd422_default Creating 
+ Network venture_restore_606b215fd422_default Created 
+ Container venture_restore_606b215fd422-db-1 Creating 
+ Container venture_restore_606b215fd422-db-1 Created 
+ Container venture_restore_606b215fd422-db-1 Starting 
+ Container venture_restore_606b215fd422-db-1 Started 
+ Container venture_restore_606b215fd422-db-1 Waiting 
+ Container venture_restore_606b215fd422-db-1 Healthy 
+psql:tests/001_security.sql:3: NOTICE:  extension "pgtap" already exists, skipping
+1..59
+ok 1 - staff cannot borrow another tenant membership
+ok 2 - quiz cannot reference another tenant course
+ok 3 - null parent cannot bypass composite FK
+ok 4 - answer cannot point to another tenant option
+ok 5 - hidden test cannot attach to another tenant lab
+ok 6 - attempt requires enrollment in same tenant
+ok 7 - null student cannot bypass FK
+ok 8 - anon lacks explicit read_options execute
+ok 9 - anon lacks explicit submit_answer execute
+ok 10 - authenticated lacks explicit read_options execute
+ok 11 - authenticated lacks explicit submit_answer execute
+ok 12 - venture_worker lacks explicit read_options execute
+ok 13 - venture_worker lacks explicit submit_answer execute
+ok 14 - gateway has only intended command grant
+ok 15 - grader cannot create new commands
+ok 16 - gateway cannot assume grader owner
+ok 17 - gateway cannot assume reader owner
+ok 18 - gateway cannot access secret schema
+ok 19 - gateway cannot create commands
+ok 20 - reader owner cannot read answer keys
+ok 21 - grader owner cannot read hidden lab tests
+ok 22 - grader audit access is append-only
+ok 23 - anon cannot call read command
+ok 24 - anon cannot call grading command
+ok 25 - anon cannot read answer keys
+ok 26 - authenticated cannot call read command
+ok 27 - authenticated cannot call grading command
+ok 28 - authenticated cannot read answer keys
+ok 29 - venture_worker cannot call read command
+ok 30 - venture_worker cannot call grading command
+ok 31 - venture_worker cannot read answer keys
+ok 32 - gateway cannot read keys
+ok 33 - gateway cannot read hidden tests
+ok 34 - gateway cannot bypass option projection
+ok 35 - gateway cannot bypass grading command
+ok 36 - gateway cannot delete audit history
+ok 37 - enrolled user sees own options
+ok 38 - same quiz IDs in other tenant are isolated
+ok 39 - other student cannot see tenant A options
+ok 40 - expired student cannot see options
+ok 41 - unpublished version hidden
+ok 42 - projection returns only label and option_id
+ok 43 - cannot submit to other tenant with same attempt ID
+ok 44 - other student cannot submit victim attempt
+ok 45 - expired student cannot submit
+ok 46 - deadline enforced in database
+ok 47 - option from other tenant rejected
+ok 48 - null option rejected
+ok 49 - valid answer returns only receipt
+ok 50 - identical retry is idempotent
+ok 51 - changed retry rejected
+ok 52 - wrong answer has same receipt shape
+ok 53 - injected audit collision aborts grading transaction
+ok 54 - stored grade computed from private key
+ok 55 - stored grade computed from private key
+ok 56 - retry does not duplicate audit event
+ok 57 - failed audit leaves no grade
+ok 58 - failed audit leaves attempt open
+ok 59 - no tenant B grade created
+PASS: 59 pgTAP assertions
+1..14
+ok 1 - anon cannot consume budget
+ok 2 - authenticated cannot consume budget
+ok 3 - worker cannot consume budget
+ok 4 - gateway cannot edit counters
+ok 5 - global budget permits first request
+ok 6 - invalid route rejected
+ok 7 - global budget cannot be sharded by subject
+ok 8 - unknown subject rejected
+ok 9 - expired subject rejected
+ok 10 - eligible subject accepted
+ok 11 - clock regression cannot reopen budget
+ok 12 - expired window resets
+ok 13 - new window starts at one
+ok 14 - unrecognised subjects do not allocate buckets
+PASS: 14 pgTAP assertions
+1..16
+ok 1 - anon cannot check access
+ok 2 - authenticated cannot check access
+ok 3 - worker cannot check access
+ok 4 - gateway cannot read admin records
+ok 5 - organisation member has own workspace
+ok 6 - member cannot cross tenants
+ok 7 - enrolled learner has student workspace
+ok 8 - learner cannot cross tenants
+ok 9 - student does not inherit organisation access
+ok 10 - staff and admin do not inherit student access
+ok 11 - active platform admin has global workspace
+ok 12 - admin access cannot stand in for tenant access
+ok 13 - student does not inherit admin access
+ok 14 - expired admin is denied
+ok 15 - inactive organisation is denied
+ok 16 - admin revocation is effective on the next call
+PASS: 16 pgTAP assertions
+1..85
+ok 1 - member discovers own organisation
+ok 2 - unrelated user discovers no membership
+ok 3 - assigned author sees quiz metadata only
+ok 4 - assigned author sees lab instructions
+ok 5 - student cannot read studio quizzes
+ok 6 - student cannot read studio labs
+ok 7 - studio quiz tenant isolation
+ok 8 - studio lab tenant isolation
+ok 9 - assigned author sees only intended lesson fields
+ok 10 - student cannot read studio lessons
+ok 11 - studio lesson tenant isolation
+ok 12 - unenrolled student sees no lesson
+ok 13 - unenrolled student sees no course progress
+ok 14 - unenrolled completion denied
+ok 15 - student cannot publish
+ok 16 - gateway cannot mutate published lessons directly
+ok 17 - revoked author permission hides lessons
+ok 18 - revoked author permission hides quizzes
+ok 19 - revoked author permission hides labs
+ok 20 - no receipt before submission
+ok 21 - new draft starts at version zero
+ok 22 - new draft has no content
+ok 23 - student saves a draft
+ok 24 - legacy submission cannot bypass a saved draft
+ok 25 - same save retry is idempotent
+ok 26 - stale draft cannot overwrite
+ok 27 - another enrolled student cannot read draft
+ok 28 - other tenant cannot read draft
+ok 29 - discard advances draft version
+ok 30 - discard retry is idempotent
+ok 31 - discard prevents stale version reuse
+ok 32 - new save uses current discarded version
+ok 33 - stale draft version cannot submit
+ok 34 - versioned submission retry returns same receipt
+ok 35 - changed final submission rejected
+ok 36 - submitted lab no longer exposes draft
+ok 37 - draft cannot be saved after submission
+ok 38 - final submission clears saved draft content
+ok 39 - student reads own submission
+ok 40 - student reads own receipt
+ok 41 - another enrolled subject cannot read submission
+ok 42 - other tenant cannot read submission
+ok 43 - legacy submission without draft remains idempotent
+ok 44 - revoked enrollment hides submission
+ok 45 - revoked enrollment hides draft
+ok 46 - learner discovers own enrolment
+ok 47 - unknown workspace gives no disclosure
+ok 48 - enrolled student sees lesson
+ok 49 - progress counts lessons
+ok 50 - progress starts incomplete
+ok 51 - enrolled student completes
+ok 52 - completion retry is idempotent
+ok 53 - completion visible to student
+ok 54 - progress counts completed lessons
+ok 55 - one completion audit event
+ok 56 - one publication audit event
+ok 57 - course outline includes only selected course and progress
+ok 58 - same-title courses remain separate and lessons follow publication order
+ok 59 - another student without enrollment sees no outline
+ok 60 - course outline is tenant isolated
+ok 61 - unenrolled course exposes no outline
+ok 62 - revoked enrollment hides course outline
+ok 63 - suspended organisation hides course outline
+ok 64 - expired eligibility hides course outline
+ok 65 - anonymous callers cannot read course outlines
+ok 66 - authenticated clients cannot bypass the gateway
+ok 67 - gateway can request scoped course outlines
+ok 68 - anonymous callers cannot list workspaces
+ok 69 - anonymous callers cannot list studio lessons
+ok 70 - anonymous callers cannot list assessments
+ok 71 - anonymous callers cannot read lab submissions
+ok 72 - anonymous callers cannot save drafts
+ok 73 - anonymous callers cannot submit versioned labs
+ok 74 - gateway cannot read draft table directly
+ok 75 - gateway cannot call locked submission helper directly
+ok 76 - author cannot read private answer keys
+ok 77 - anonymous callers cannot list platform organisations
+ok 78 - authenticated clients cannot bypass admin gateway
+ok 79 - gateway can request admin organisation overview
+ok 80 - active platform admin sees scoped organisation metadata
+ok 81 - non-admin cannot list platform organisations
+ok 82 - admin revocation hides organisation overview
+ok 83 - expired administrator cannot list organisations
+ok 84 - inactive administrator cannot list organisations
+ok 85 - gateway cannot directly read organisation records
+PASS: 85 workflow pgTAP assertions
+1..39
+ok 1 - anon cannot change organisation status
+ok 2 - authenticated clients cannot bypass gateway
+ok 3 - gateway can invoke scoped admin command
+ok 4 - admin operator cannot log in
+ok 5 - gateway cannot assume admin operator role
+ok 6 - gateway cannot update organisation directly
+ok 7 - gateway cannot read admin audit table
+ok 8 - operator audit access is append-only
+ok 9 - non-admin cannot suspend organisation
+ok 10 - empty status reason is rejected
+ok 11 - unknown organisation is denied
+ok 12 - admin suspends organisation
+ok 13 - suspension immediately denies student workspace
+ok 14 - identical request is replayed
+ok 15 - request id cannot change reason
+ok 16 - request id cannot target another organisation
+ok 17 - request id cannot be reused by another admin
+ok 18 - new no-op decision is recorded without changing status
+ok 19 - replay creates no duplicate audit event
+ok 20 - audit stores normalized reason
+ok 21 - admin can reactivate organisation
+ok 22 - reactivation restores otherwise valid student access
+ok 23 - expired admin cannot change status
+ok 24 - revoked admin cannot change status
+ok 25 - inactive admin cannot change status
+ok 26 - anon cannot call status history
+ok 27 - authenticated cannot call status history directly
+ok 28 - gateway can call scoped read
+ok 29 - learner cannot read audit history
+ok 30 - inactive admin cannot read audit history
+ok 31 - expired admin cannot read audit history
+ok 32 - cursor from another organisation is rejected
+ok 33 - unknown organisation audit is unavailable
+ok 34 - history returns a bounded first page
+ok 35 - latest event for the selected organisation comes first
+ok 36 - no-op is distinct from a status transition
+ok 37 - stable cursor uses request id to break timestamp ties
+ok 38 - older page does not repeat its boundary
+ok 39 - last page has no next cursor
+PASS: 39 admin status pgTAP assertions
+1..71
+ok 1 - anon cannot read revision drafts
+ok 2 - authenticated client cannot save drafts directly
+ok 3 - gateway cannot read draft table directly
+ok 4 - author role cannot mutate a published revision
+ok 5 - revision audit is append-only
+ok 6 - gateway cannot call internal revision helper
+ok 7 - anon cannot call revision history
+ok 8 - authenticated client cannot call history directly
+ok 9 - history begins with one version
+ok 10 - history includes original title
+ok 11 - student cannot inspect author history
+ok 12 - history is tenant isolated
+ok 13 - unassigned author cannot inspect history
+ok 14 - author sees version one and no draft
+ok 15 - student cannot inspect private draft
+ok 16 - draft read is tenant isolated
+ok 17 - unassigned author cannot inspect draft
+ok 18 - student cannot save draft
+ok 19 - author saves normalized revision draft
+ok 20 - identical draft retry is idempotent
+ok 21 - stale draft cannot overwrite
+ok 22 - draft must be based on published head
+ok 23 - author can read saved draft
+ok 24 - unpublished draft does not appear in history
+ok 25 - private draft is not exposed to learner
+ok 26 - stale draft version cannot publish
+ok 27 - author publishes version two
+ok 28 - publication retry returns the same version
+ok 29 - publication request id cannot change intent
+ok 30 - author sees new published head
+ok 31 - history orders latest version first
+ok 32 - history includes new published title
+ok 33 - history preserves original content
+ok 34 - published draft content is cleared
+ok 35 - legacy learner view remains version one
+ok 36 - publication retry creates one audit event
+ok 37 - original published content remains immutable
+ok 38 - new draft starts from tombstone version
+ok 39 - pre-publication draft version cannot be reused
+ok 40 - revoked author cannot read draft
+ok 41 - revoked author cannot inspect history
+ok 42 - an old cursor cannot bypass author revocation
+ok 43 - revoked author cannot publish
+ok 44 - history is bounded at 100 versions
+ok 45 - bounded history begins with latest version
+ok 46 - bounded history includes the newest 100 versions
+ok 47 - anon cannot directly list pages
+ok 48 - authenticated cannot directly list pages
+ok 49 - page size is bounded at twenty
+ok 50 - first page begins with latest published version
+ok 51 - cursor points to last displayed version
+ok 52 - older page excludes the preceding boundary
+ok 53 - last page reaches original past historical limit
+ok 54 - end cursor has no rows and no continuation
+ok 55 - student cannot inspect older versions
+ok 56 - cursor cannot cross tenants
+ok 57 - invalid cursor is rejected
+ok 58 - anon cannot swap lessons directly
+ok 59 - authenticated client cannot swap lessons directly
+ok 60 - ordering grant cannot edit published content
+ok 61 - unconfigured order starts with the original lesson
+ok 62 - assigned author swaps immediate neighbors
+ok 63 - revision-enabled outline follows author order
+ok 64 - legacy outline follows author order
+ok 65 - Today receives lessons in outline order
+ok 66 - moving preserves the published lesson version
+ok 67 - stale duplicate move cannot reverse the first write
+ok 68 - learner cannot alter order
+ok 69 - move cannot cross tenants
+ok 70 - new lessons follow the configured order
+ok 71 - nonadjacent pair cannot skip a lesson
+PASS: 71 revision authoring pgTAP assertions
+1..30
+ok 1 - anon cannot read versioned lessons
+ok 2 - authenticated client cannot bypass completion gateway
+ok 3 - gateway cannot read version progress directly
+ok 4 - gateway cannot invoke internal projection
+ok 5 - original lesson is version one
+ok 6 - student self-marks version one
+ok 7 - version one completion retry is idempotent
+ok 8 - version one progress counted
+ok 9 - draft remains private to authors
+ok 10 - author publishes version two
+ok 11 - student sees newly published content
+ok 12 - student sees current version number
+ok 13 - new version is not automatically self-marked
+ok 14 - old mark does not count for current version
+ok 15 - legacy course view remains version one
+ok 16 - legacy version one progress remains intact
+ok 17 - stale version cannot mark newer content complete
+ok 18 - student self-marks version two
+ok 19 - version two retry is idempotent
+ok 20 - current version mark appears in progress
+ok 21 - version two mark creates one audit event
+ok 22 - version one mark creates one legacy audit event
+ok 23 - author publishes version three
+ok 24 - version three starts unmarked
+ok 25 - version two progress remains recorded
+ok 26 - stale version two cannot mark version three
+ok 27 - unenrolled person sees no versions
+ok 28 - versioned lessons are tenant isolated
+ok 29 - suspended organisation hides versioned lessons
+ok 30 - suspension prevents marking completion
+PASS: 30 revision student pgTAP assertions
+1..28
+ok 1 - anon cannot read starter directly
+ok 2 - authenticated client cannot publish directly
+ok 3 - gateway cannot read starter table
+ok 4 - published starter cannot be edited by author role
+ok 5 - unsupported language rejected
+ok 6 - oversized starter rejected
+ok 7 - multibyte starter respects byte limit
+ok 8 - student cannot publish lab
+ok 9 - unassigned author cannot publish lab
+ok 10 - failed publications leave no partial lab
+ok 11 - exactly 65536 UTF-8 bytes is accepted
+ok 12 - assigned author publishes starter atomically
+ok 13 - assigned author reads language
+ok 14 - author reads exact starter
+ok 15 - enrolled student reads language
+ok 16 - enrolled student reads exact starter
+ok 17 - starter is tenant isolated
+ok 18 - unenrolled student cannot read starter
+ok 19 - author starter read is tenant isolated
+ok 20 - unassigned author cannot read starter
+ok 21 - legacy lab has empty plain-text starter
+ok 22 - reading starter does not create draft
+ok 23 - student can save separate draft
+ok 24 - student draft is preserved
+ok 25 - enrollment revocation hides starter
+ok 26 - author revocation hides starter
+ok 27 - suspended organisation hides starter
+ok 28 - lifecycle changes do not replace saved work
+PASS: 28 lab starter pgTAP assertions
+1..33
+ok 1 - anon cannot invoke sample cases
+ok 2 - authenticated client cannot invoke staff cases
+ok 3 - gateway cannot directly read cases
+ok 4 - gateway cannot assume the learner owner role
+ok 5 - published cases cannot be edited in place
+ok 6 - non-array cases rejected
+ok 7 - empty cases rejected by case-bearing command
+ok 8 - more than 20 cases rejected
+ok 9 - extra case keys rejected
+ok 10 - null input rejected
+ok 11 - blank label rejected
+ok 12 - case UTF-8 byte limit enforced
+ok 13 - combined case byte limit enforced
+ok 14 - invalid visibility rejected
+ok 15 - student cannot publish cases
+ok 16 - unassigned author cannot publish cases
+ok 17 - failed publications leave no partial lab
+ok 18 - exact combined case byte limit accepted
+ok 19 - assigned author publishes lab and cases atomically
+ok 20 - author reads both published cases
+ok 21 - assigned author reads private case
+ok 22 - student receives one sample case
+ok 23 - student sample contains no private case or positions
+ok 24 - learner RLS independently hides private cases
+ok 25 - sample cases are tenant isolated
+ok 26 - unenrolled student cannot read sample
+ok 27 - unassigned author cannot read cases
+ok 28 - legacy lab has no author cases
+ok 29 - legacy lab has no student cases
+ok 30 - case publication preserves starter
+ok 31 - suspended organisation hides samples
+ok 32 - revoked author cannot read cases
+ok 33 - revoked enrollment hides samples
+PASS: 33 lab case pgTAP assertions
+1..33
+ok 1 - anonymous cannot read quiz status directly
+ok 2 - authenticated client cannot read status directly
+ok 3 - gateway cannot read attempts directly
+ok 4 - new quiz is not started
+ok 5 - unstarted quiz has no receipt
+ok 6 - unstarted quiz has no deadline
+ok 7 - only intended metadata is returned
+ok 8 - enrolled published quiz listed
+ok 9 - quiz status is tenant isolated
+ok 10 - unenrolled person sees no quiz status
+ok 11 - unpublished quiz is hidden
+ok 12 - second learner has independent status
+ok 13 - learner starts a real attempt
+ok 14 - versioned start reuses the existing attempt
+ok 15 - versioned start supplies server time
+ok 16 - started attempt is in progress
+ok 17 - in-progress attempt has deadline
+ok 18 - unsubmitted attempt has no receipt
+ok 19 - other learner does not see this attempt
+ok 20 - expired attempt is closed
+ok 21 - closed unsubmitted attempt has no receipt
+ok 22 - reopening does not create a new attempt
+ok 23 - submission returns existing receipt
+ok 24 - submitted status persists
+ok 25 - versioned start retains submitted status
+ok 26 - submission timestamp is present
+ok 27 - receipt is the learner own attempt
+ok 28 - status does not reveal answer or grade
+ok 29 - revoked enrollment hides status
+ok 30 - inactive learner sees no status
+ok 31 - suspended organisation hides status
+ok 32 - staff without enrollment sees no learner status
+ok 33 - other learner status stays private after submission
+PASS: 33 quiz status pgTAP assertions
+1..18
+ok 1 - anonymous clients cannot invoke paged reviews
+ok 2 - gateway can invoke paged reviews
+ok 3 - page is bounded at 20
+ok 4 - equal timestamps order by unique submission ID and exclude own work
+ok 5 - cursor is the last displayed submission
+ok 6 - next page has no overlap despite microsecond timestamps
+ok 7 - submissions beyond the old 100 limit are reachable
+ok 8 - expired learners and inactive enrollments are excluded
+ok 9 - last page has no continuation
+ok 10 - cursor from another tenant with identical course ID is rejected
+ok 11 - different organisation is denied
+ok 12 - learner cannot page staff submissions
+ok 13 - legacy queue remains compatible
+ok 14 - suspended organisation cannot page reviews
+ok 15 - revoked membership is rechecked
+ok 16 - next page rechecks revoked grading permission
+ok 17 - authenticated browser roles cannot bypass gateway
+ok 18 - gateway still cannot read submission tables directly
+PASS: 18 review page pgTAP assertions
+1..16
+ok 1 - browser roles cannot bypass gateway for search
+ok 2 - awaiting release includes only saved unreleased reviews
+ok 3 - awaiting release count is scoped
+ok 4 - released status includes only released reviews
+ok 5 - needs review excludes saved and released reviews
+ok 6 - lab title search is case insensitive and trimmed
+ok 7 - search finds a learner beyond the first 100
+ok 8 - percent is a literal search character
+ok 9 - search never returns another tenant matching title
+ok 10 - empty search has no continuation
+ok 11 - filtered continuation uses chronological cursor
+ok 12 - invalid status is rejected
+ok 13 - overlong search is rejected
+ok 14 - foreign organisation search is denied
+ok 15 - search rechecks grading revocation
+ok 16 - gateway has no direct review-table access
+PASS: 16 review search pgTAP assertions
+1..34
+ok 1 - anonymous clients cannot read quiz editor
+ok 2 - gateway cannot read answer keys directly
+ok 3 - editor owner cannot overwrite published questions
+ok 4 - edition records are append only for editor role
+ok 5 - internal quiz lock helper is not a gateway command
+ok 6 - original quiz is edition one
+ok 7 - editor reads original ordered options
+ok 8 - learner cannot read correct answers through editor
+ok 9 - editor denies another tenant
+ok 10 - first saved draft advances the counter
+ok 11 - identical save retry returns the same counter
+ok 12 - stale changed save cannot overwrite shared draft
+ok 13 - draft is absent from learner list
+ok 14 - publication creates edition two
+ok 15 - new edition has a separate immutable quiz ID
+ok 16 - publish retry returns the same edition
+ok 17 - a consumed draft cannot be published again
+ok 18 - changed payload cannot reuse publication ID
+ok 19 - published draft is tombstoned
+ok 20 - publication advances the draft counter to prevent ABA
+ok 21 - original attempt receipt is preserved
+ok 22 - original attempt keeps its original prompt
+ok 23 - in-flight original attempt can submit after another edition publishes
+ok 24 - new edition has a distinct attempt
+ok 25 - existing editions remain available explicitly
+ok 26 - learner edition metadata never includes correct answers
+ok 27 - history cursor reaches original edition
+ok 28 - trimmed duplicate options are rejected
+ok 29 - history page is bounded at twenty editions
+ok 30 - history cursor is the oldest displayed edition
+ok 31 - older history reaches all remaining editions
+ok 32 - original answer key stays unchanged
+ok 33 - original in-flight answer is graded against its original key
+ok 34 - editor rechecks author revocation
+PASS: 34 quiz revision pgTAP assertions
+1..39
+ok 1 - anonymous clients cannot read private draft state
+ok 2 - draft normalizer is internal
+ok 3 - gateway cannot directly read private cases
+ok 4 - published starter cannot be overwritten by editor role
+ok 5 - published edition metadata is append only
+ok 6 - original lab is edition one
+ok 7 - assigned author can inspect original private cases
+ok 8 - learner cannot read private draft content
+ok 9 - editor rejects another tenant
+ok 10 - first lab revision save advances the counter
+ok 11 - identical save retry is idempotent
+ok 12 - stale changed save cannot overwrite the shared draft
+ok 13 - draft does not create a learner assignment
+ok 14 - publication creates edition two
+ok 15 - new edition has a distinct lab ID
+ok 16 - same publication request returns the same edition
+ok 17 - consumed draft cannot be published twice
+ok 18 - published draft content is cleared without resetting its counter
+ok 19 - publication advances the shared draft counter
+ok 20 - original learner draft survives publication
+ok 21 - in-flight original work submits against the original lab
+ok 22 - original released grade is preserved
+ok 23 - original starter remains immutable
+ok 24 - original sample case remains immutable
+ok 25 - learner receives only the new sample case
+ok 26 - new edition has its own starter
+ok 27 - new edition starts with a fresh student draft
+ok 28 - learner edition list contains no private case content
+ok 29 - each edition has a separate final submission receipt
+ok 30 - review queue labels original edition
+ok 31 - review queue labels new edition
+ok 32 - unknown content fields are rejected
+ok 33 - starter limit counts UTF-8 bytes
+ok 34 - lab edition history is paged at twenty
+ok 35 - history cursor is the oldest displayed edition
+ok 36 - older history reaches the original edition
+ok 37 - original private case is untouched
+ok 38 - editor rechecks revoked author permission
+ok 39 - authenticated SQL clients cannot bypass gateway
+PASS: 39 lab revision pgTAP assertions
+1..26
+ok 1 - anonymous clients cannot inspect answer keys
+ok 2 - authenticated SQL clients cannot inspect private cases
+ok 3 - inspection reads original quiz prompt
+ok 4 - original correct option maps to its original label
+ok 5 - inspection reads second published question
+ok 6 - second edition correct answer maps independently
+ok 7 - unpublished draft is not an inspectable edition
+ok 8 - invalid version is rejected
+ok 9 - learner cannot inspect published keys
+ok 10 - quiz inspection rejects another tenant
+ok 11 - inspection requires canonical family root
+ok 12 - original lab source is inspected
+ok 13 - original private case remains inspectable to assigned author
+ok 14 - new lab source is inspected
+ok 15 - draft changes never replace published case preview
+ok 16 - missing lab edition returns null
+ok 17 - learner cannot inspect private cases
+ok 18 - lab inspection rejects another tenant
+ok 19 - quiz inspection does not change draft counter
+ok 20 - lab inspection does not change draft counter
+ok 21 - shared quiz draft stays unchanged
+ok 22 - shared private case draft stays unchanged
+ok 23 - quiz reads create no edition records
+ok 24 - lab reads create no edition records
+ok 25 - quiz inspection rechecks revocation
+ok 26 - lab inspection rechecks revocation
+PASS: 26 edition inspection pgTAP assertions
+1..16
+ok 1 - anon cannot directly query directory
+ok 2 - authenticated browser role cannot query directory directly
+ok 3 - directory page is bounded
+ok 4 - cursor is last displayed member
+ok 5 - next page starts after cursor
+ok 6 - members beyond old limit can be reached
+ok 7 - exact member ID finds a record past 100 without exposing other fields
+ok 8 - prefix excludes expired and other-tenant members
+ok 9 - enrolled filter returns current enrollment
+ok 10 - inactive enrollment stays distinct
+ok 11 - available filter excludes both enrollment states
+ok 12 - last page has no continuation
+ok 13 - wildcard input is rejected
+ok 14 - ordinary member cannot page the directory
+ok 15 - author cannot read a different organisation directory
+ok 16 - paging rechecks revoked author access
+PASS: 16 enrollment directory pgTAP assertions
+1..40
+ok 1 - no implicit completion policy exists
+ok 2 - enrolled learner sees no rules before publication
+ok 3 - first rules version is one
+ok 4 - rules pin exact quiz edition ID
+ok 5 - lab threshold is stored
+ok 6 - publication snapshots display title
+ok 7 - same nonce payload retries return original publication
+ok 8 - student reads safe criteria without answers or private cases
+ok 9 - stale expected version cannot replace rules
+ok 10 - nonce cannot change expected version
+ok 11 - nonce cannot change payload
+ok 12 - empty criteria cannot award completion
+ok 13 - zero threshold rejected
+ok 14 - threshold above one hundred rejected
+ok 15 - another course assessment is rejected
+ok 16 - learner cannot publish rules
+ok 17 - author cannot read another tenant rules
+ok 18 - student cannot read another tenant rules
+ok 19 - student must be enrolled in exact course
+ok 20 - new requirements create a separate immutable version
+ok 21 - old version and threshold remain unchanged
+ok 22 - history cursor is exclusive
+ok 23 - student current criteria advance explicitly
+ok 24 - duplicate assessment rejected
+ok 25 - FK quiz requirements stored for both policy versions
+ok 26 - FK lab requirements stored for both policy versions
+ok 27 - gateway cannot read policy tables directly
+ok 28 - anonymous direct SQL execution denied
+ok 29 - authenticated direct SQL publication denied
+ok 30 - string score rejected
+ok 31 - fractional score rejected
+ok 32 - unknown rule field rejected
+ok 33 - invalid history cursor rejected
+{"labs": [{"assessmentId": "99f3ab1c-ed44-4cac-b996-127bc66a9ca0", "minimumScore": 60}], "quizzes": [{"assessmentId": "55f605e1-6dc2-4af5-be17-fff2d4fe7b16", "minimumScore": 100}]}
+ok 34 - history is bounded to twenty versions
+ok 35 - history cursor identifies oldest included version
+ok 36 - exclusive next page has no duplicate or missing version
+ok 37 - old nonce retry remains idempotent after many newer versions
+ok 38 - revoked author cannot read rules
+ok 39 - revoked enrollment cannot read criteria
+ok 40 - function owner cannot silently update published policy
+PASS: 40 completion rule pgTAP assertions
+1..37
+4dd67f58-8ff5-4302-abd5-e22de0e6800c
+5136f6e1-4fd5-45d2-9c0a-2b5c9e230c60
+ok 1 - submitted quiz score remains private before release
+ok 2 - reviewer sees only submitted grades and excludes own attempt
+ok 3 - learner cannot read staff quiz grades
+ok 4 - review queue denies another tenant
+ok 5 - release denies another tenant
+ok 6 - student cannot release own score
+ok 7 - staff cannot release own quiz score
+ok 8 - release identifies exact submitted attempt
+ok 9 - release retry returns the original timestamp
+ok 10 - released correct answer becomes a percentage
+ok 11 - another student cannot see first learner grade
+ok 12 - student cursor cannot reference another learner result
+{"attemptId": "5136f6e1-4fd5-45d2-9c0a-2b5c9e230c60", "releasedAt": "2026-12-29T11:18:00.154405+00:00"}
+ok 13 - released incorrect answer is zero percent
+ok 14 - student grade projection excludes answers and other learners
+ok 15 - duplicate release produces one audit event
+ok 16 - new owner cannot read selected option IDs
+ok 17 - new owner cannot read answer keys
+ok 18 - gateway cannot read grade tables directly
+ok 19 - anonymous SQL execution denied
+ok 20 - authenticated SQL release denied
+ok 21 - revoked grading permission denies queue
+ok 22 - idempotent retry still requires live grading permission
+ok 23 - enrollment revocation hides already released score
+ok 24 - unsubmitted attempt cannot be released
+ok 25 - review page is bounded to twenty attempts
+ok 26 - review second page reaches all remaining attempts
+ok 27 - student released-grade page is bounded
+ok 28 - student second page reaches remaining own grades
+ok 29 - review cursor must resolve inside course
+ok 30 - release owner cannot modify released grades
+ok 31 - release owner cannot change stored quiz scores
+ok 32 - release owner is non-login and cannot bypass RLS
+ok 33 - release table forces RLS
+ok 34 - audit table forces RLS
+08f6edd7-0711-44c4-9ee1-cd5a0c4e01d3
+ok 35 - audit failure aborts grade release
+ok 36 - failed audit leaves no released score
+ok 37 - all released rows retained exactly once
+PASS: 37 quiz grade release pgTAP assertions
+1..51
+{"labs": [{"title": "Required lab", "edition": 1, "assessmentId": "045f767d-d711-4df5-9c64-55d23026d9c4", "minimumScore": 60}], "quizzes": [{"title": "Required quiz", "edition": 1, "assessmentId": "55215af3-c64f-437a-87f2-e96032325051", "minimumScore": 100}], "version": 1, "publishedAt": "2026-12-29T11:18:00.345992+00:00"}
+ok 1 - missing results do not satisfy completion
+ok 2 - missing exact quiz edition is identified
+ok 3 - missing exact lab edition is identified
+ok 4 - missing results cannot issue a record
+ok 5 - evaluation rejects another tenant
+ok 6 - staff cannot impersonate an enrolled learner
+1
+e7bc9afc-109c-4c75-8640-fe640d8a8047
+{"attemptId": "e7bc9afc-109c-4c75-8640-fe640d8a8047", "releasedAt": "2026-12-29T11:18:00.375138+00:00"}
+ok 7 - released newer edition cannot satisfy pinned original quiz
+ee26209d-0608-40b7-b616-a2353e20f60e
+reviewed
+ok 8 - submitted but unreleased quiz stays pending
+ok 9 - unreleased correct quiz score is not revealed
+ok 10 - unreleased quiz grade evidence is not revealed
+ok 11 - unreleased lab review score is not revealed
+ok 12 - unreleased results cannot issue a record
+{"attemptId": "ee26209d-0608-40b7-b616-a2353e20f60e", "releasedAt": "2026-12-29T11:18:00.400874+00:00"}
+released
+ok 13 - released scores satisfy exact rules
+ok 14 - successful issuance returns a private record ID
+ok 15 - issued record snapshots released lab score
+ok 16 - record snapshots exact quiz grade evidence
+ok 17 - natural-key retry returns original immutable record
+ok 18 - another enrolled learner cannot read this record
+ok 19 - record history is private to authenticated learner
+ok 20 - historical record is tenant isolated
+dbe899a6-aeeb-41e6-a5de-43f9ab9faa6e
+ok 21 - pending correction does not change released satisfaction
+rejected
+ok 22 - rejected correction does not change satisfaction
+cda34225-e1a7-42f5-ac2b-72c20b32316e
+approved
+ok 23 - approved downward correction invalidates current satisfaction
+ok 24 - current evaluation identifies approved correction evidence
+ok 25 - downward correction never rewrites issuance evidence
+ok 26 - retry after correction does not issue a replacement record
+1ac554cd-9d89-4680-bfe4-fe79c5335624
+approved
+ok 27 - later approved upward correction restores live satisfaction
+{"labs": [{"title": "Required lab", "edition": 1, "assessmentId": "045f767d-d711-4df5-9c64-55d23026d9c4", "minimumScore": 95}], "quizzes": [{"title": "Required quiz", "edition": 1, "assessmentId": "55215af3-c64f-437a-87f2-e96032325051", "minimumScore": 100}], "version": 2, "publishedAt": "2026-12-29T11:18:00.488132+00:00"}
+ok 28 - evaluation refuses silently changed criteria
+ok 29 - new threshold is evaluated explicitly
+ok 30 - old record is marked as an older policy
+ok 31 - new record cannot be issued against superseded rules
+ok 32 - already-issued old policy retries remain idempotent
+{"labs": [{"title": "Required lab", "edition": 1, "assessmentId": "045f767d-d711-4df5-9c64-55d23026d9c4", "minimumScore": 10}], "quizzes": [], "version": 3, "publishedAt": "2026-12-29T11:18:00.495485+00:00"}
+ok 33 - lab-only explicit policy can issue without lesson self-marking
+ok 34 - history retains distinct issued policy versions
+{"labs": [{"assessmentId": "045f767d-d711-4df5-9c64-55d23026d9c4", "minimumScore": 10}], "quizzes": []}
+ok 35 - record history page is bounded
+ok 36 - record history returns stable exclusive cursor
+ok 37 - history reaches remaining records across unissued version gap
+ok 38 - invalid history cursor rejected
+ok 39 - revoked enrollment hides previously issued record
+ok 40 - anonymous SQL evaluation denied
+ok 41 - authenticated SQL issuance denied
+ok 42 - internal evaluator cannot be called by gateway
+ok 43 - gateway cannot read private records directly
+ok 44 - record owner cannot read chosen quiz options
+ok 45 - record owner cannot read answer keys
+ok 46 - record owner cannot read learner source
+ok 47 - record owner cannot overwrite issuance
+{"labs": [{"title": "Required lab", "edition": 1, "assessmentId": "045f767d-d711-4df5-9c64-55d23026d9c4", "minimumScore": 10}], "quizzes": [], "version": 26, "publishedAt": "2026-12-29T11:18:00.53267+00:00"}
+ok 48 - audit failure aborts completion issuance
+ok 49 - failed audit leaves no completion record
+ok 50 - exactly one record per satisfied learner/policy
+ok 51 - one audit event per issuance
+PASS: 51 private completion pgTAP assertions
+TAP version 13
+# Subtest: status change waits for and observes admin revocation
+ok 1 - status change waits for and observes admin revocation
+  ---
+  duration_ms: 61.0945
+  type: 'test'
+  ...
+# Subtest: concurrent identical status requests produce one audit event
+ok 2 - concurrent identical status requests produce one audit event
+  ---
+  duration_ms: 14.6318
+  type: 'test'
+  ...
+# Subtest: lesson completion waits for and observes organisation suspension
+ok 3 - lesson completion waits for and observes organisation suspension
+  ---
+  duration_ms: 39.2696
+  type: 'test'
+  ...
+# Subtest: same policy request concurrently returns exactly one immutable version
+ok 4 - same policy request concurrently returns exactly one immutable version
+  ---
+  duration_ms: 36.1303
+  type: 'test'
+  ...
+# Subtest: different policy requests at one expected version have a single winner
+ok 5 - different policy requests at one expected version have a single winner
+  ---
+  duration_ms: 9.563
+  type: 'test'
+  ...
+# Subtest: author current policy read waits for in-flight publication
+ok 6 - author current policy read waits for in-flight publication
+  ---
+  duration_ms: 41.9049
+  type: 'test'
+  ...
+# Subtest: policy publication waits for and observes author revocation
+ok 7 - policy publication waits for and observes author revocation
+  ---
+  duration_ms: 44.297
+  type: 'test'
+  ...
+# Subtest: concurrent identical submissions share one receipt and one audited grade
+ok 8 - concurrent identical submissions share one receipt and one audited grade
+  ---
+  duration_ms: 32.4769
+  type: 'test'
+  ...
+# Subtest: concurrent competing submissions commit one answer and reject the other
+ok 9 - concurrent competing submissions commit one answer and reject the other
+  ---
+  duration_ms: 5.6402
+  type: 'test'
+  ...
+# Subtest: submission rechecks eligibility after waiting on the attempt row
+ok 10 - submission rechecks eligibility after waiting on the attempt row
+  ---
+  duration_ms: 29.0228
+  type: 'test'
+  ...
+# Subtest: a budget committed before a rejected quiz submission remains charged
+ok 11 - a budget committed before a rejected quiz submission remains charged
+  ---
+  duration_ms: 7.6272
+  type: 'test'
+  ...
+# Subtest: the first request in a fresh window resets the prior counter and simultaneous calls respect the cap
+ok 12 - the first request in a fresh window resets the prior counter and simultaneous calls respect the cap
+  ---
+  duration_ms: 21.3998
+  type: 'test'
+  ...
+# Subtest: simultaneous preauth requests cannot exceed the configured cap
+ok 13 - simultaneous preauth requests cannot exceed the configured cap
+  ---
+  duration_ms: 8.4712
+  type: 'test'
+  ...
+# Subtest: simultaneous read requests cannot exceed the configured cap
+ok 14 - simultaneous read requests cannot exceed the configured cap
+  ---
+  duration_ms: 7.7818
+  type: 'test'
+  ...
+# Subtest: state waits for an uncommitted first draft and returns a coherent head
+ok 15 - state waits for an uncommitted first draft and returns a coherent head
+  ---
+  duration_ms: 69.461
+  type: 'test'
+  ...
+# Subtest: different lab draft saves from the same counter have one winner
+ok 16 - different lab draft saves from the same counter have one winner
+  ---
+  duration_ms: 22.9235
+  type: 'test'
+  ...
+# Subtest: same lab publication request concurrently returns one immutable edition
+ok 17 - same lab publication request concurrently returns one immutable edition
+  ---
+  duration_ms: 15.1904
+  type: 'test'
+  ...
+# Subtest: different publication requests cannot consume the same lab draft twice
+ok 18 - different publication requests cannot consume the same lab draft twice
+  ---
+  duration_ms: 14.249
+  type: 'test'
+  ...
+# Subtest: lab revision save waits for and observes author permission revocation
+ok 19 - lab revision save waits for and observes author permission revocation
+  ---
+  duration_ms: 8.3031
+  type: 'test'
+  ...
+# Subtest: starter publication waits for and observes author revocation
+ok 20 - starter publication waits for and observes author revocation
+  ---
+  duration_ms: 57.9879
+  type: 'test'
+  ...
+# Subtest: author revocation waits until the lab and starter commit together
+ok 21 - author revocation waits until the lab and starter commit together
+  ---
+  duration_ms: 16.849
+  type: 'test'
+  ...
+# Subtest: case-bearing publication waits for and observes author revocation
+ok 22 - case-bearing publication waits for and observes author revocation
+  ---
+  duration_ms: 42.4214
+  type: 'test'
+  ...
+# Subtest: author revocation waits until the lab, starter and cases commit together
+ok 23 - author revocation waits until the lab, starter and cases commit together
+  ---
+  duration_ms: 11.6058
+  type: 'test'
+  ...
+# Subtest: competing initial saves produce one draft and one conflict
+ok 24 - competing initial saves produce one draft and one conflict
+  ---
+  duration_ms: 35.2384
+  type: 'test'
+  ...
+# Subtest: publication waits for a save and rejects the stale draft revision
+ok 25 - publication waits for a save and rejects the stale draft revision
+  ---
+  duration_ms: 38.5132
+  type: 'test'
+  ...
+# Subtest: concurrent publication retries append one immutable version
+ok 26 - concurrent publication retries append one immutable version
+  ---
+  duration_ms: 8.6715
+  type: 'test'
+  ...
+# Subtest: publication waits for and observes author revocation
+ok 27 - publication waits for and observes author revocation
+  ---
+  duration_ms: 35.4618
+  type: 'test'
+  ...
+# Subtest: completion waits for publication and rejects the stale version
+ok 28 - completion waits for publication and rejects the stale version
+  ---
+  duration_ms: 35.9481
+  type: 'test'
+  ...
+# Subtest: publication after an older completion leaves the new version unmarked
+ok 29 - publication after an older completion leaves the new version unmarked
+  ---
+  duration_ms: 50.7402
+  type: 'test'
+  ...
+# Subtest: versioned completion waits for and observes enrollment revocation
+ok 30 - versioned completion waits for and observes enrollment revocation
+  ---
+  duration_ms: 38.6257
+  type: 'test'
+  ...
+# Subtest: history read waits for and observes author revocation
+ok 31 - history read waits for and observes author revocation
+  ---
+  duration_ms: 39.7033
+  type: 'test'
+  ...
+# Subtest: simultaneous lesson moves serialize and the stale move cannot reverse the result
+ok 32 - simultaneous lesson moves serialize and the stale move cannot reverse the result
+  ---
+  duration_ms: 49.093
+  type: 'test'
+  ...
+# Subtest: simultaneous completion issuance stores one immutable record and one audit
+ok 33 - simultaneous completion issuance stores one immutable record and one audit
+  ---
+  duration_ms: 79.7199
+  type: 'test'
+  ...
+# Subtest: issuance waits for and rejects superseded policy
+ok 34 - issuance waits for and rejects superseded policy
+  ---
+  duration_ms: 67.7214
+  type: 'test'
+  ...
+# Subtest: issuance waits for committed lab grade release
+ok 35 - issuance waits for committed lab grade release
+  ---
+  duration_ms: 59.3486
+  type: 'test'
+  ...
+# Subtest: issuance waits for committed quiz grade release
+ok 36 - issuance waits for committed quiz grade release
+  ---
+  duration_ms: 52.1567
+  type: 'test'
+  ...
+# Subtest: approved downward correction while issuing prevents stale award
+ok 37 - approved downward correction while issuing prevents stale award
+  ---
+  duration_ms: 106.4024
+  type: 'test'
+  ...
+# Subtest: issuance observes concurrent enrollment revocation
+ok 38 - issuance observes concurrent enrollment revocation
+  ---
+  duration_ms: 19.8846
+  type: 'test'
+  ...
+# Subtest: issuance observes concurrent organisation revocation
+ok 39 - issuance observes concurrent organisation revocation
+  ---
+  duration_ms: 17.3388
+  type: 'test'
+  ...
+# Subtest: eligibility expiry while waiting for policy coordination denies issuance
+ok 40 - eligibility expiry while waiting for policy coordination denies issuance
+  ---
+  duration_ms: 2143.0786
+  type: 'test'
+  ...
+# Subtest: release waits for submitted score commit and does not expose an in-flight grade
+ok 41 - release waits for submitted score commit and does not expose an in-flight grade
+  ---
+  duration_ms: 87.3688
+  type: 'test'
+  ...
+# Subtest: two simultaneous score releases create one release and one audit event
+ok 42 - two simultaneous score releases create one release and one audit event
+  ---
+  duration_ms: 7.763
+  type: 'test'
+  ...
+# Subtest: release observes concurrent grading revocation
+ok 43 - release observes concurrent grading revocation
+  ---
+  duration_ms: 32.3314
+  type: 'test'
+  ...
+# Subtest: release observes concurrent enrollment revocation
+ok 44 - release observes concurrent enrollment revocation
+  ---
+  duration_ms: 34.9269
+  type: 'test'
+  ...
+# Subtest: release observes concurrent organisation revocation
+ok 45 - release observes concurrent organisation revocation
+  ---
+  duration_ms: 31.5145
+  type: 'test'
+  ...
+# Subtest: eligibility expiry while waiting for release lock denies publication
+ok 46 - eligibility expiry while waiting for release lock denies publication
+  ---
+  duration_ms: 2131.5542
+  type: 'test'
+  ...
+# Subtest: state waits for an uncommitted first draft and returns a coherent head
+ok 47 - state waits for an uncommitted first draft and returns a coherent head
+  ---
+  duration_ms: 61.8152
+  type: 'test'
+  ...
+# Subtest: different quiz draft saves from the same counter have one winner
+ok 48 - different quiz draft saves from the same counter have one winner
+  ---
+  duration_ms: 17.3128
+  type: 'test'
+  ...
+# Subtest: same quiz publication request concurrently returns one immutable edition
+ok 49 - same quiz publication request concurrently returns one immutable edition
+  ---
+  duration_ms: 16.1909
+  type: 'test'
+  ...
+# Subtest: different publication requests cannot consume the same quiz draft twice
+ok 50 - different publication requests cannot consume the same quiz draft twice
+  ---
+  duration_ms: 13.849
+  type: 'test'
+  ...
+# Subtest: quiz revision save waits for and observes author permission revocation
+ok 51 - quiz revision save waits for and observes author permission revocation
+  ---
+  duration_ms: 7.732
+  type: 'test'
+  ...
+# Subtest: concurrent versioned quiz starts return the same attempt and deadline
+ok 52 - concurrent versioned quiz starts return the same attempt and deadline
+  ---
+  duration_ms: 33.5489
+  type: 'test'
+  ...
+# Subtest: versioned start waits for and observes enrollment revocation
+ok 53 - versioned start waits for and observes enrollment revocation
+  ---
+  duration_ms: 47.0522
+  type: 'test'
+  ...
+1..53
+# tests 53
+# suites 0
+# pass 53
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 7324.5486
+PASS: all venture table row counts and ordered row fingerprints match backup
+PASS: schema, function bodies, RLS policies, owners and grants match backup
+PASS: restored snapshot excludes post-backup source write
+PASS: nonempty completion policy and assessment requirements survive restore and gateway read
+PASS: nonempty quiz release and audit survive restore with restricted learner grade read
+PASS: private completion issue evidence and audit survive restore with live learner re-evaluation
+PASS: venture_gateway direct private-table access remains denied
+PASS: anon direct private-table access remains denied
+PASS: authenticated direct private-table access remains denied
+PASS: local database restore drill (existing cluster roles; no hosted recovery tested)
+ Container venture_restore_606b215fd422-db-1 Stopping 
+ Container venture_restore_606b215fd422-db-1 Stopped 
+ Container venture_restore_606b215fd422-db-1 Removing 
+ Container venture_restore_606b215fd422-db-1 Removed 
+ Network venture_restore_606b215fd422_default Removing 
+ Network venture_restore_606b215fd422_default Removed 

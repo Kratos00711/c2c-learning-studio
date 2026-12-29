@@ -1,0 +1,7 @@
+# Venture v5.3 correction rejection and locking
+
+An independent assigned reviewer with MFA can reject a pending correction with a reason. A rejected correction cannot be approved, and a new proposal may follow. A retry by the same reviewer with the same reason is idempotent. Rejection and approval decisions are serialized per submission and separately audited.
+
+Correction decisions acquire shared locks on the organisation, reviewer and learner people, reviewer membership, course staff assignment and learner enrolment. They recheck eligibility after waiting for locks and after acquiring the correction decision lock. Ordinary updates and deletes to those locked rows must wait until the decision transaction completes. The hosted smoke run verified simultaneous approval versus rejection and an approval waiting for a grading permission revocation. It also verified rejection visibility, prior-grade preservation, retry, MFA and tenant isolation. [Hosted evidence](evidence/supabase-v53-rejection.txt)
+
+The lock coordination applies to correction operations. Earlier lab submissions, initial reviews and releases still need lifecycle coordination and concurrent testing. The revised Docker harness includes the migration but has not been executed for this checkpoint. The Next.js build, TypeScript and 20 gateway tests passed. Synthetic fixtures were cleaned up. No production data was changed.

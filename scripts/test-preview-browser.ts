@@ -1,0 +1,524 @@
+import assert from 'node:assert/strict';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { chromium, expect, type Browser, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import { previewTotp } from './preview-totp.ts';
+import { attachSafeDiagnostics } from './safe-test-server-diagnostics.ts';
+import { syntheticAuthOrigin, syntheticGatewayPassword } from './synthetic-config.ts';
+
+const origin = 'http://127.0.0.1:54814';
+const email = process.env.VENTURE_PREVIEW_EMAIL;
+const password = process.env.VENTURE_PREVIEW_PASSWORD;
+const secret = process.env.VENTURE_PREVIEW_TOTP_SECRET;
+const previewOrg = process.env.VENTURE_PREVIEW_ORG;
+assert.ok(process.env.VENTURE_SUPABASE_URL === syntheticAuthOrigin, 'Wrong synthetic project');
+syntheticGatewayPassword(process.env.VENTURE_DATABASE_URL ?? '');
+assert.ok(email && email.startsWith('preview-') && email.endsWith('@example.test') && password && secret && previewOrg && /^[0-9a-f-]{36}$/i.test(previewOrg), 'Missing synthetic preview credentials');
+const previewEmail: string = email;
+const previewPassword: string = password;
+
+let server: ChildProcess | undefined;
+let browser: Browser | undefined;
+let diagnosticPage: Page | undefined;
+const serverErrors: string[] = [];
+let stage = 'starting browser test';
+try {
+  try {
+    await fetch(origin, { signal: AbortSignal.timeout(1000) });
+    throw new Error('Browser test port is already occupied');
+  } catch (error) {
+    if ((error as Error).message === 'Browser test port is already occupied') throw error;
+  }
+  const env = { ...process.env, VENTURE_ORIGIN: origin, NEXT_TELEMETRY_DISABLED: '1' };
+  for (const key of Object.keys(env)) if (key.startsWith('VENTURE_PREVIEW_') || key.startsWith('VENTURE_STAGING_')) delete env[key as keyof typeof env];
+  server = spawn(process.execPath, [resolve('node_modules/next/dist/bin/next'), 'start', '-H', '127.0.0.1', '-p', '54814'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
+  attachSafeDiagnostics(server);
+  let ready = false;
+  for (let i = 0; i < 50; i++) {
+    if (server.exitCode !== null) throw new Error('Local browser test server exited');
+    try { if ((await fetch(origin, { signal: AbortSignal.timeout(1000) })).ok) { ready = true; break; } } catch { /* starting */ }
+    await delay(200);
+  }
+  assert.ok(ready, 'Local browser test server did not become ready');
+  browser = await chromium.launch({ channel: 'msedge', headless: true });
+  const context = await browser.newContext({ reducedMotion: 'reduce', viewport: { width: 1280, height: 800 } });
+  // Credentials are entered only into the locally spawned, pinned test server.
+  await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  const page = await context.newPage();
+  diagnosticPage = page;
+  page.setDefaultTimeout(8000);
+  page.on('response', response => {
+    const url = new URL(response.url());
+    if (url.origin === origin && response.status() >= 500 && /^\/api\/(?:auth|workflow)\/[A-Za-z0-9-]+$/.test(url.pathname)) {
+      serverErrors.push(`${url.pathname} HTTP ${response.status()}`);
+      if (serverErrors.length > 10) serverErrors.shift();
+    }
+    if (new URL(response.url()).pathname === '/api/auth/sign-in' && !response.ok())
+      console.error(`Synthetic browser sign-in returned HTTP ${response.status()}.`);
+    if (new URL(response.url()).pathname === '/api/workspaces/list' && !response.ok())
+      console.error(`Synthetic workspace discovery returned HTTP ${response.status()}.`);
+    if (new URL(response.url()).pathname === '/api/workspaces/admin' && !response.ok())
+      console.error(`Synthetic admin access returned HTTP ${response.status()}.`);
+  });
+  const status = page.locator('section[aria-label="Workspace access"] [data-account-status]');
+  const workspace = page.locator('form').nth(1).locator('select').first();
+  const accessibility = async (label: string) => {
+    const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+    if (result.violations.length) {
+      console.error(`Accessibility issues in ${label}: ${result.violations.map(item => `${item.id}(${item.nodes.length})`).join(', ')}`);
+      if (label.startsWith('public home') || label.includes('dark theme')) for (const issue of result.violations) for (const node of issue.nodes) console.error(`${issue.id}: ${node.target.join(' ')} ${node.failureSummary ?? ''}`);
+      throw new Error('Accessibility checks failed');
+    }
+    console.log(`ok - automated accessibility checks: ${label}`);
+  };
+  const login = async (code?: string) => {
+    await page.getByLabel('Email', { exact: true }).fill(previewEmail);
+    await page.getByLabel('Password', { exact: true }).fill(previewPassword);
+    if (code) await page.getByLabel('Authenticator code for staff and admins').fill(code);
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(status).toHaveText('Signed in.', { timeout: 20000 });
+  };
+  stage = 'legacy workspace access';
+  await page.goto(origin + '/access');
+  await expect(page.getByRole('heading', { name: 'Learning workspaces' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+  stage = 'public home';
+  await page.goto(origin);
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Learn by');
+  await accessibility('public home');
+  await page.screenshot({ path: resolve('evidence/c2c-home-desktop.png') });
+  stage = 'public home dark theme accessibility';
+  const homeTheme = page.getByRole('button', { name: 'Dark mode' });
+  const initialHomeTheme = await homeTheme.getAttribute('aria-pressed');
+  if (initialHomeTheme !== 'true') {
+    await homeTheme.click();
+    await expect(homeTheme).toHaveAttribute('aria-pressed', 'true');
+  }
+  await accessibility('public home dark theme');
+  if (initialHomeTheme !== 'true') {
+    await homeTheme.click();
+    await expect(homeTheme).toHaveAttribute('aria-pressed', 'false');
+  }
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  stage = 'animated theme transition';
+  const beforeWave = await homeTheme.getAttribute('aria-pressed');
+  await homeTheme.click();
+  await expect(page.locator('svg.fixed[aria-hidden="true"]')).toBeVisible();
+  await expect(homeTheme).toHaveAttribute('aria-pressed', beforeWave === 'true' ? 'false' : 'true', { timeout: 5000 });
+  await homeTheme.click();
+  await expect(homeTheme).toHaveAttribute('aria-pressed', beforeWave ?? 'false', { timeout: 5000 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  console.log('ok - dark-theme contrast and animated theme transition');
+  const homeNav = page.getByRole('navigation', { name: 'Home sections' });
+  await homeNav.getByRole('button', { name: 'How it works' }).click();
+  await expect(page.getByRole('heading', { name: 'Three roles. One workflow.' })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'Mobile home overflows horizontally');
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Open menu' })).toBeFocused();
+  await page.getByRole('button', { name: 'Open menu' }).click();
+  await homeNav.getByRole('button', { name: 'Teach' }).click();
+  await expect(page.getByRole('heading', { name: 'From lesson to release.' })).toBeVisible();
+  await accessibility('public home at mobile width');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto(origin + '/studio');
+  stage = 'c2c theme and responsive shell';
+  await expect(page.getByRole('heading', { name: 'Learn by building real things.' })).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#studio-main')).toBeFocused();
+  stage = 'sign-in accessibility';
+  await accessibility('sign-in');
+  const theme = page.getByRole('button', { name: 'Dark mode' });
+  const initialTheme = await theme.getAttribute('aria-pressed');
+  await theme.click();
+  await expect(theme).toHaveAttribute('aria-pressed', initialTheme === 'true' ? 'false' : 'true');
+  await theme.click();
+  await expect(theme).toHaveAttribute('aria-pressed', initialTheme ?? 'false');
+  await page.screenshot({ path: resolve('evidence/c2c-studio-preview.png') });
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'Mobile shell overflows horizontally');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  stage = 'password sign-in and student access';
+  await login();
+  stage = 'admin MFA denial';
+  await workspace.selectOption('admin');
+  stage = 'submitting admin access without MFA';
+  await page.getByRole('button', { name: 'Check access' }).click();
+  stage = 'checking admin MFA denial message';
+  await expect(status).toContainText('authenticator code');
+  stage = 'student organisation discovery';
+  await workspace.selectOption('student');
+  await page.getByRole('button', { name: 'Find my organisations' }).click();
+  await expect(status).toHaveText('Choose an available organisation.');
+  stage = 'student workspace access';
+  // Deliberately intercept one read to exercise the real dashboard's error and retry state.
+  await page.route('**/api/workflow/courseProgress*', route => route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"temporarily_unavailable"}' }));
+  await page.getByRole('button', { name: 'Check access' }).click();
+  stage = 'displaying student workspace';
+  await expect(page.getByRole('heading', { name: 'Your learning' })).toBeVisible();
+  stage = 'simulated dashboard error';
+  const dashboardAlert = page.locator('section[aria-label="Student portal"] [role="alert"]');
+  await expect(dashboardAlert).toBeVisible({ timeout: 20000 });
+  const alertText = await dashboardAlert.innerText();
+  if (!alertText.includes('temporarily unavailable')) console.error('Dashboard error kind:', alertText.includes('Too many requests') ? 'rate limit' : alertText.includes('Sign in') ? 'authentication' : 'other');
+  await expect(dashboardAlert).toContainText('temporarily unavailable', { timeout: 20000 });
+  await page.unroute('**/api/workflow/courseProgress*');
+  stage = 'dashboard retry';
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('Lists are limited to the first 100 records per category.', { exact: false })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByText('Getting started with c2c').first()).toBeVisible();
+  stage = 'student dashboard accessibility';
+  await accessibility('student dashboard');
+  stage = 'student dashboard dark theme accessibility';
+  const studentTheme = await theme.getAttribute('aria-pressed');
+  if (studentTheme !== 'true') { await theme.click(); await expect(theme).toHaveAttribute('aria-pressed', 'true'); }
+  await accessibility('student dashboard dark theme');
+  if (studentTheme !== 'true') { await theme.click(); await expect(theme).toHaveAttribute('aria-pressed', 'false'); }
+  await page.screenshot({ path: resolve('evidence/c2c-student-portal.png') });
+  const studentNav = page.getByRole('navigation', { name: 'Student workspace navigation' });
+  const searchButton = page.getByRole('button', { name: 'Search workspace screens' });
+  const searchDialog = page.getByRole('dialog', { name: 'Search workspace screens' });
+  const query = searchDialog.getByRole('searchbox', { name: 'Search screens' });
+  stage = 'student workspace search';
+  await searchButton.focus();
+  await page.keyboard.press('/');
+  await expect(query).toBeFocused();
+  await expect(searchDialog.getByRole('button', { name: 'Review', exact: true })).toHaveCount(0);
+  await query.fill('no such screen');
+  await expect(searchDialog.getByRole('status')).toHaveText('No matching screens.');
+  await query.press('Enter');
+  await expect(searchDialog).toBeVisible();
+  await query.fill('submission receipt');
+  await expect(searchDialog.getByRole('button', { name: 'Feedback', exact: true })).toBeVisible();
+  await query.press('Enter');
+  await expect(studentNav.getByRole('button', { name: 'Feedback', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(searchButton).toBeFocused();
+  await searchButton.click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await accessibility('workspace search dialog at mobile width');
+  await page.setViewportSize({ width: 1280, height: 844 });
+  await searchDialog.getByRole('checkbox', { name: 'Use / to open search' }).uncheck();
+  await page.keyboard.press('Escape');
+  await expect(searchDialog).toHaveCount(0);
+  await expect(searchButton).toBeFocused();
+  await expect(searchButton).not.toHaveAttribute('aria-keyshortcuts', '/');
+  await page.keyboard.press('/');
+  await expect(searchDialog).toHaveCount(0);
+  await searchButton.click();
+  await searchDialog.getByRole('checkbox', { name: 'Use / to open search' }).check();
+  await page.keyboard.press('Escape');
+  await expect(searchDialog).toHaveCount(0);
+  console.log('ok - student searches permitted screens, uses keyboard focus, and can turn off the slash shortcut');
+  // Empty states are simulated; the following navigation reloads real synthetic data.
+  await studentNav.getByRole('button', { name: 'Learn' }).click();
+  await page.route('**/api/workflow/*', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"result":[]}' }));
+  await studentNav.getByRole('button', { name: 'Today' }).click();
+  await expect(page.getByText('No enrolled courses are available in this organisation.')).toBeVisible({ timeout: 20000 });
+  await expect(page.getByText('No unfinished lessons are available right now.')).toBeVisible();
+  await page.unroute('**/api/workflow/*');
+  stage = 'dashboard available practice summary';
+  await studentNav.getByRole('button', { name: 'Learn' }).click();
+  await page.route('**/api/workflow/quizzesV*', route => route.fulfill({ json: { result: [
+    { status: 'not_started', deadline: null, serverTime: '2026-01-01T00:00:00Z' },
+    { status: 'closed', deadline: '2026-01-01T00:00:00Z', serverTime: '2026-01-01T00:01:00Z' },
+    { status: 'submitted', deadline: null, serverTime: '2026-01-01T00:00:00Z' },
+  ] } }));
+  await page.route('**/api/workflow/labs*', route => route.fulfill({ json: { result: [{ submitted: false }, { submitted: true }] } }));
+  await studentNav.getByRole('button', { name: 'Today' }).click();
+  const practiceSummary = page.getByRole('region', { name: 'Practice summary' });
+  await expect(practiceSummary.getByText('2', { exact: true })).toBeVisible({ timeout: 20000 });
+  await expect(practiceSummary.getByText('Closed quizzes: 1', { exact: true })).toBeVisible();
+  await practiceSummary.getByRole('button', { name: 'Open Practice' }).click();
+  await expect(studentNav.getByRole('button', { name: 'Practice', exact: true })).toHaveAttribute('aria-current', 'page');
+  await page.unroute('**/api/workflow/quizzesV*');
+  await page.unroute('**/api/workflow/labs*');
+  console.log('ok - dashboard counts available practice, separates closed quizzes and opens Practice (responses simulated)');
+  await studentNav.getByRole('button', { name: 'Learn' }).click();
+  await studentNav.getByRole('button', { name: 'Today' }).click();
+  await expect(page.getByText('Getting started with c2c').first()).toBeVisible({ timeout: 20000 });
+  stage = 'course outline request validation';
+  const outlineStatuses = await page.evaluate(async orgId => {
+    const base = { orgId, courseId: '11111111-1111-4111-8111-000000000001' };
+    const request = (body: object, credentials: RequestCredentials) => fetch('/api/workflow/studentCourseLessons', {
+      method: 'POST', credentials, headers: { 'Content-Type': 'application/json', 'X-Venture-Request': '1' }, body: JSON.stringify(body),
+    }).then(response => response.status);
+    return [await request({ ...base, subject: '22222222-2222-4222-8222-000000000001' }, 'same-origin'), await request(base, 'omit')];
+  }, previewOrg);
+  assert.deepEqual(outlineStatuses, [400, 401]);
+  console.log('ok - course outline rejects forged subject and anonymous requests');
+  console.log('ok - dashboard error/retry and empty states (responses simulated)');
+  const duplicateCourseA = '11111111-1111-4111-8111-000000000001';
+  const duplicateCourseB = '22222222-2222-4222-8222-000000000001';
+  await page.route('**/api/workflow/courseProgress*', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ result: [
+    { courseId: duplicateCourseA, courseTitle: 'Same title', lessonCount: 1, completedCount: 0 },
+    { courseId: duplicateCourseB, courseTitle: 'Same title', lessonCount: 1, completedCount: 0 },
+  ] }) }));
+  await page.route('**/api/workflow/studentCourseLessons*', route => {
+    const requested = route.request().postDataJSON()?.courseId;
+    const title = requested === duplicateCourseA ? 'First course lesson' : requested === duplicateCourseB ? 'Second course lesson' : 'Unexpected course';
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ result: [
+      { lessonId: duplicateCourseA, title, content: 'Synthetic view test.', completed: false },
+      { lessonId: duplicateCourseB, title: 'Next lesson fixture', content: 'Another lesson.', completed: false },
+    ] }) });
+  });
+  stage = 'same-title course navigation';
+  await studentNav.getByRole('button', { name: 'Learn' }).click();
+  await studentNav.getByRole('button', { name: 'Today' }).click();
+  await page.getByRole('button', { name: `Open course Same title ${duplicateCourseA}` }).click({ timeout: 20000 });
+  await expect(page.getByRole('button', { name: 'Open First course lesson' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to courses' }).click();
+  await page.getByRole('searchbox', { name: 'Search loaded courses' }).fill(duplicateCourseA);
+  await expect(page.getByRole('button', { name: `Open Same title · ${duplicateCourseB}`, exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: `Open Same title · ${duplicateCourseA}`, exact: true }).click({ timeout: 20000 });
+  await expect(page.getByRole('button', { name: 'Open First course lesson' })).toBeVisible();
+  await page.getByRole('searchbox', { name: 'Search loaded lessons' }).fill('Next lesson');
+  await expect(page.getByRole('button', { name: 'Open First course lesson' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Open Next lesson fixture' })).toBeVisible();
+  await page.getByLabel('Lesson progress', { exact: true }).selectOption('complete');
+  await expect(page.getByText('0 of 2 loaded lessons match.')).toBeVisible();
+  await page.getByLabel('Lesson progress', { exact: true }).selectOption('all');
+  await page.getByRole('searchbox', { name: 'Search loaded lessons' }).fill('');
+  await page.getByRole('button', { name: 'Open First course lesson' }).click();
+  const lessonNavigation = page.getByRole('navigation', { name: 'Lesson navigation' });
+  await expect(lessonNavigation.getByRole('button', { name: 'Previous lesson' })).toBeDisabled();
+  await lessonNavigation.getByRole('button', { name: 'Next lesson' }).click();
+  await expect(page.getByRole('heading', { name: 'Next lesson fixture' })).toBeVisible();
+  await expect(lessonNavigation.getByRole('button', { name: 'Next lesson' })).toBeDisabled();
+  await lessonNavigation.getByRole('button', { name: 'Previous lesson' }).click();
+  await expect(page.getByRole('heading', { name: 'First course lesson' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back to lessons' }).click();
+  await page.getByRole('button', { name: 'Back to courses' }).click();
+  await page.getByRole('searchbox', { name: 'Search loaded courses' }).fill('');
+  await page.getByRole('button', { name: `Open Same title · ${duplicateCourseB}`, exact: true }).click({ timeout: 20000 });
+  await expect(page.getByRole('button', { name: 'Open Second course lesson' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open First course lesson' })).toHaveCount(0);
+  await page.unroute('**/api/workflow/courseProgress*');
+  await page.unroute('**/api/workflow/studentCourseLessons*');
+  await studentNav.getByRole('button', { name: 'Today' }).click();
+  await expect(page.getByText('Getting started with c2c').first()).toBeVisible({ timeout: 20000 });
+  console.log('ok - same-title course navigation keeps course IDs separate (responses simulated)');
+  await studentNav.getByRole('button', { name: 'Learn' }).click();
+  stage = 'student course and lesson navigation';
+  await page.getByRole('button', { name: 'Open Getting started with c2c' }).click({ timeout: 20000 });
+  await page.getByRole('button', { name: 'Open Your first lesson' }).click({ timeout: 20000 });
+  await expect(page.getByText('Welcome to the synthetic development preview.', { exact: false })).toBeVisible();
+  stage = 'student learn accessibility';
+  await accessibility('student learn');
+  await studentNav.getByRole('button', { name: 'Practice' }).click();
+  for (const [button, text] of [['Load my quizzes', 'Check your understanding'], ['Load my labs', 'Introduce your project']]) {
+    stage = button;
+    await page.getByRole('button', { name: button, exact: true }).click();
+    await expect(page.getByText(text).first()).toBeVisible({ timeout: 20000 });
+  }
+  stage = 'quiz deadline behavior';
+  await page.route('**/api/workflow/quizzesV*', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ result: [
+    { quizId: '33333333-3333-4333-8333-000000000001', title: 'Expiry UI fixture', courseTitle: 'Synthetic', status: 'not_started', deadline: null, submittedAt: null, receipt: null, serverTime: new Date().toISOString() },
+  ] }) }));
+  await page.route('**/api/workflow/startQuizV2', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ result: {
+    attemptId: '44444444-4444-4444-8444-000000000001', prompt: 'Deadline test', deadline: new Date(Date.now() + 5000).toISOString(), serverTime: new Date().toISOString(), submitted: false,
+    options: [{ optionId: '55555555-5555-4555-8555-000000000001', label: 'Option one' }],
+  } }) }));
+  await page.getByRole('button', { name: 'Load my quizzes' }).click();
+  await page.getByRole('listitem').filter({ hasText: 'Expiry UI fixture' }).getByRole('button', { name: 'Open quiz' }).click();
+  await expect(page.getByRole('button', { name: 'Submit answer' })).toBeVisible();
+  await expect(page.getByText('This quiz attempt has closed. You can no longer submit an answer.')).toBeVisible({ timeout: 10000 });
+  await expect(page.getByRole('button', { name: 'Submit answer' })).toHaveCount(0);
+  await expect(page.getByRole('listitem').filter({ hasText: 'Expiry UI fixture' }).getByRole('button', { name: 'Closed', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Close quiz' }).click();
+  await page.unroute('**/api/workflow/quizzesV*');
+  await page.unroute('**/api/workflow/startQuizV2');
+  await page.route('**/api/workflow/quizzesV*', route => route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"temporarily_unavailable"}' }));
+  await page.getByRole('button', { name: 'Load my quizzes' }).click();
+  await expect(page.locator('section[aria-label="Enrolled quizzes"] > p[role="status"]')).toContainText('temporarily unavailable', { timeout: 20000 });
+  await expect(page.getByRole('listitem').filter({ hasText: 'Expiry UI fixture' })).toHaveCount(0);
+  await page.unroute('**/api/workflow/quizzesV*');
+  console.log('ok - quiz closes at deadline without submission (responses simulated)');
+  stage = 'opening the authenticated lab draft';
+  const lab = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Introduce your project', exact: true }) });
+  await lab.getByRole('button', { name: 'Open editor / load draft' }).click();
+  stage = 'rendering the authenticated lab editor';
+  const editor = lab.getByLabel('Your submission');
+  const source = 'print("नमस्ते")\n# browser test';
+  await editor.fill(source);
+  await expect(editor).toHaveValue(source);
+  await editor.press('/');
+  await expect(searchDialog).toHaveCount(0);
+  assert.ok((await editor.inputValue()).includes('/'), 'Slash is entered into the lab editor');
+  await editor.fill(source);
+  await expect(lab.getByText('Code execution and file uploads are not available yet.')).toBeVisible();
+  stage = 'student editor accessibility';
+  await accessibility('student practice editor');
+  stage = 'student feedback navigation';
+  await studentNav.getByRole('button', { name: 'Feedback' }).click();
+  await expect(page.getByRole('region', { name: 'Released lab feedback' })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'Mobile student portal overflows horizontally');
+  stage = 'mobile feedback accessibility';
+  await accessibility('student feedback at mobile width');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  console.log('ok - browser student login, admin MFA denial, enrolled content and lab editor');
+  await page.getByRole('button', { name: 'Account and workspace' }).click();
+  stage = 'unsaved lab navigation guard';
+  page.once('dialog', dialog => void dialog.dismiss());
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(studentNav).toBeVisible();
+  page.once('dialog', dialog => void dialog.dismiss());
+  await workspace.selectOption('organisation');
+  await expect(workspace).toHaveValue('student');
+  await expect(studentNav).toBeVisible();
+  page.once('dialog', dialog => void dialog.accept());
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(status).toHaveText('Signed out.');
+  console.log('ok - unsaved lab changes guard sign-out and workspace switching');
+  // The provider will not accept reuse of a TOTP within its current window.
+  await delay(30_000 - Date.now() % 30_000 + 500);
+  stage = 'MFA sign-in and organisation access';
+  await login(previewTotp(secret));
+  await workspace.selectOption('organisation');
+  await page.getByRole('button', { name: 'Find my organisations' }).click();
+  await expect(status).toHaveText('Choose an available organisation.');
+  await page.getByRole('button', { name: 'Check access' }).click();
+  await expect(page.getByRole('heading', { name: 'Your studio' })).toBeVisible();
+  await expect(page.getByText('Showing up to the first 100 assigned courses.')).toBeVisible({ timeout: 20000 });
+  stage = 'organisation dashboard accessibility';
+  await accessibility('organisation dashboard');
+  await page.screenshot({ path: resolve('evidence/c2c-organisation-portal.png') });
+  const studioNav = page.getByRole('navigation', { name: 'Organisation workspace navigation' });
+  await studioNav.getByRole('button', { name: 'Build' }).click();
+  await expect(page.getByRole('heading', { name: 'Course studio' })).toBeVisible();
+  await page.getByRole('button', { name: 'Load my courses' }).click();
+  await expect(page.locator('section[aria-label="Course studio"] select option').filter({ hasText: 'Getting started with c2c' }).first()).toHaveCount(1);
+  stage = 'organisation build accessibility';
+  await accessibility('organisation build');
+  stage = 'organisation build dark theme accessibility';
+  const studioTheme = await theme.getAttribute('aria-pressed');
+  if (studioTheme !== 'true') { await theme.click(); await expect(theme).toHaveAttribute('aria-pressed', 'true'); }
+  await accessibility('organisation build dark theme');
+  if (studioTheme !== 'true') { await theme.click(); await expect(theme).toHaveAttribute('aria-pressed', 'false'); }
+  await studioNav.getByRole('button', { name: 'People' }).click();
+  await expect(page.getByRole('button', { name: 'Load eligible members' })).toBeVisible();
+  stage = 'organisation people accessibility';
+  await accessibility('organisation people');
+  stage = 'organisation workspace search';
+  await searchButton.click();
+  await expect(searchDialog.getByRole('button', { name: 'Practice', exact: true })).toHaveCount(0);
+  await query.fill('grade release');
+  await searchDialog.getByRole('button', { name: 'Review', exact: true }).click();
+  await expect(studioNav.getByRole('button', { name: 'Review', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('button', { name: 'Load submissions' })).toBeVisible();
+  stage = 'paged review queue and preserved drafts';
+  const reviewA = '62000000-0000-4000-8001-000000000001';
+  const reviewB = '62000000-0000-4000-8001-000000000002';
+  const firstReview = { submissionId: reviewA, labTitle: 'Paged review fixture one', studentId: reviewA, content: 'First fixture source', score: null, feedback: null, released: false };
+  let continuationAttempts = 0;
+  let revokeReviewPage = false;
+  await page.route('**/api/workflow/reviewSearchPage*', async route => {
+    const request = route.request().postDataJSON();
+    const after = request.after;
+    if (request.query === reviewB) {
+      assert.equal(request.status, 'released');
+      assert.equal(after, null);
+      return route.fulfill({ json: { result: { submissions: [{ ...firstReview, submissionId: reviewB, studentId: reviewB, labTitle: 'Filtered released review', score: 90, feedback: 'Released feedback', released: true }], nextAfter: null } } });
+    }
+    assert.equal(request.query, '');
+    assert.equal(request.status, 'all');
+    if (after === null) return route.fulfill({ json: { result: { submissions: [firstReview], nextAfter: reviewA } } });
+    assert.equal(after, reviewA);
+    if (revokeReviewPage) return route.fulfill({ status: 403, json: { error: 'not_permitted' } });
+    if (++continuationAttempts === 1) return route.fulfill({ status: 503, json: { error: 'temporarily_unavailable' } });
+    return route.fulfill({ json: { result: { submissions: [firstReview, { ...firstReview, submissionId: reviewB, studentId: reviewB, labTitle: 'Paged review fixture two' }], nextAfter: null } } });
+  });
+  await page.getByRole('button', { name: 'Load submissions', exact: true }).click();
+  const firstReviewCard = page.getByRole('heading', { name: firstReview.labTitle, exact: true }).locator('..');
+  await firstReviewCard.getByLabel('Score out of 100').fill('78');
+  await firstReviewCard.getByLabel('Feedback', { exact: true }).fill('Keep this review while paging');
+  await page.getByRole('searchbox', { name: 'Search all lab titles or student IDs', exact: true }).fill('unapplied search');
+  page.once('dialog', dialog => dialog.dismiss());
+  await page.getByRole('button', { name: 'Load submissions', exact: true }).click();
+  await expect(firstReviewCard.getByLabel('Feedback', { exact: true })).toHaveValue('Keep this review while paging');
+  await page.getByRole('button', { name: 'Load more submissions', exact: true }).click();
+  await expect(page.getByText('The development service is temporarily unavailable.', { exact: true })).toBeVisible();
+  await expect(firstReviewCard.getByLabel('Feedback', { exact: true })).toHaveValue('Keep this review while paging');
+  await page.getByRole('button', { name: 'Load more submissions', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Paged review fixture two', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: firstReview.labTitle, exact: true })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Load more submissions', exact: true })).toHaveCount(0);
+  await expect(firstReviewCard.getByLabel('Score out of 100')).toHaveValue('78');
+  await expect(firstReviewCard.getByLabel('Feedback', { exact: true })).toHaveValue('Keep this review while paging');
+  assert.equal(continuationAttempts, 2);
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'Review queue overflows on mobile');
+  await accessibility('paged review queue at mobile width');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  stage = 'queue search discard and permission denial';
+  await firstReviewCard.getByLabel('Score out of 100').fill('');
+  await firstReviewCard.getByLabel('Feedback', { exact: true }).fill('');
+  await page.getByRole('searchbox', { name: 'Search all lab titles or student IDs', exact: true }).fill('');
+  await page.getByRole('button', { name: 'Load submissions', exact: true }).click();
+  revokeReviewPage = true;
+  await page.getByRole('button', { name: 'Load more submissions', exact: true }).click();
+  await expect(page.getByText('You do not have permission for this action.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: firstReview.labTitle, exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Load more submissions', exact: true })).toHaveCount(0);
+  stage = 'queue server filter submission';
+  await page.getByRole('searchbox', { name: 'Search all lab titles or student IDs', exact: true }).fill(reviewB);
+  await page.getByLabel('Search status', { exact: true }).selectOption('released');
+  await page.getByRole('button', { name: 'Load submissions', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Filtered released review', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: firstReview.labTitle, exact: true })).toHaveCount(0);
+  await page.unroute('**/api/workflow/reviewSearchPage*');
+  console.log('ok - review pagination retries the same cursor, preserves drafts, deduplicates rows, reaches the last page and clears denied access (responses simulated)');
+  stage = 'organisation review accessibility';
+  await accessibility('organisation review');
+  stage = 'admin access and sign-out';
+  await page.getByRole('button', { name: 'Account and workspace' }).click();
+  await workspace.selectOption('admin');
+  stage = 'submitting admin access with MFA';
+  const adminAccessResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/workspaces/admin');
+  await page.getByRole('button', { name: 'Check access' }).click();
+  assert.equal((await adminAccessResponse).status(), 200);
+  stage = 'checking admin portal heading';
+  const adminPortal = page.getByRole('region', { name: 'Platform admin portal' });
+  await expect(adminPortal.getByRole('heading', { name: 'Organisations' })).toBeVisible({ timeout: 20000 });
+  stage = 'admin workspace search';
+  await searchButton.click();
+  await expect(searchDialog.getByRole('button', { name: 'Review', exact: true })).toHaveCount(0);
+  await query.fill('organisations');
+  await query.press('Enter');
+  await expect(adminPortal.getByRole('heading', { name: 'Organisations' })).toBeFocused();
+  stage = 'checking admin organisation list';
+  await expect(adminPortal.getByText(previewOrg, { exact: true })).toBeVisible({ timeout: 20000 });
+  const refreshResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/workflow/adminOrganisations');
+  await adminPortal.getByRole('button', { name: 'Refresh' }).click();
+  assert.equal((await refreshResponse).status(), 200);
+  await expect(adminPortal.getByText(previewOrg, { exact: true })).toBeVisible({ timeout: 20000 });
+  await accessibility('platform admin overview');
+  stage = 'signing out after MFA';
+  await page.getByRole('button', { name: 'Account and workspace' }).click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(status).toHaveText('Signed out.');
+  console.log('ok - browser MFA, organisation studio, admin access and sign-out');
+} catch (error) {
+  // Do not dump request bodies, cookies, credentials or MFA values on failure.
+  if (stage === 'simulated dashboard error' && error instanceof Error) console.error('Dashboard assertion:', error.message.split('\n')[0]);
+  if (stage.startsWith('queue ') && error instanceof Error) console.error('Queue assertion:', error.message.split('\n').slice(0, 3).join(' '));
+  console.error(`Synthetic browser verification failed during ${stage}; no credentials or browser trace recorded.`);
+  if (serverErrors.length) console.error('Recent 5xx routes (may include deliberate fault injection): ' + serverErrors.join(', '));
+  const statuses = await diagnosticPage?.locator('section[aria-label="Enrolled quizzes"] > p[role="status"]').allTextContents().catch(() => []);
+  for (const statusText of statuses ?? []) {
+    if (/temporarily unavailable/i.test(statusText)) console.error('Observed workflow status: temporarily unavailable');
+    else if (/too many requests/i.test(statusText)) console.error('Observed workflow status: rate limited');
+    else if (/sign in again/i.test(statusText)) console.error('Observed workflow status: sign in required');
+    else if (/not have permission/i.test(statusText)) console.error('Observed workflow status: permission denied');
+    else if (/draft is unavailable/i.test(statusText)) console.error('Observed workflow status: draft unavailable');
+  }
+  process.exitCode = 1;
+} finally {
+  await browser?.close();
+  server?.kill();
+}

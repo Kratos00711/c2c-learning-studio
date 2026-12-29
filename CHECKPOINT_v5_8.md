@@ -1,0 +1,9 @@
+# Venture v5.8 student course progress and regression recovery
+
+Students can load an overview of their active enrolled courses showing the number of published text lessons and the number they have marked complete. These are self-reported lesson counts, not formal course completion or certification. Results are scoped to the verified student and active organisation and limited to 100 courses.
+
+The previously interrupted v5.7 full synthetic hosted regression completed 115 checks. [Recovered v5.7 evidence](evidence/supabase-v57-recovered.txt) The smoke harness now uses TCP keepalive and a fresh, bounded-retry cleanup connection; cleanup also identifies disposable learners by Auth subject. A separate synthetic test closed the original owner connection and verified that disposable organisations and users were removed. [Cleanup evidence](evidence/supabase-v58-cleanup.txt) Network failures can still interrupt a run; retries do not guarantee service availability.
+
+The v5.8 full synthetic hosted workflow completed 119 checks, including progress before enrolment, after enrolment, after lesson completion and across tenants. [Hosted evidence](evidence/supabase-v58-progress.txt) The Docker harness passed 108 pgTAP assertions and the separate database concurrency suite passed seven tests. The 20 gateway tests, TypeScript check and application build passed. [Docker evidence](evidence/postgresql-v58-docker.tap), [concurrency evidence](evidence/postgresql-v58-concurrency.tap) After testing, no workflow test users or disposable main-account MFA factors remained.
+
+Only the designated synthetic project was changed. Production was not touched and no paid infrastructure was provisioned. Security advisor availability and the broader launch limitations in earlier checkpoints remain unresolved.

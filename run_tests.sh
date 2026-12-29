@@ -1,0 +1,200 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+# Force local Unix socket and fixed disposable DB; never pass a production URL.
+export PGHOST=/var/run/postgresql PGPORT=5432 PGUSER=postgres PGDATABASE=venture_test_local
+unset PGSERVICE PGSERVICEFILE PGOPTIONS
+psql=(psql -X -v ON_ERROR_STOP=1 -qAt)
+[[ "$("${psql[@]}" -c "SELECT current_database()='venture_test_local' AND current_setting('is_superuser')='on' AND inet_server_addr() IS NULL")" == t ]]
+[[ "$("${psql[@]}" -c "SELECT count(*) FROM pg_roles WHERE rolname IN ('venture_gateway','venture_worker','venture_reader','venture_grader','venture_limiter','venture_access_reader')")" == 0 ]] || { echo 'Fresh disposable cluster required; see README.'; exit 1; }
+# Install pgTAP before reference migration changes the creator's default EXECUTE grants.
+"${psql[@]}" -c 'CREATE EXTENSION IF NOT EXISTS pgtap WITH SCHEMA public;'
+"${psql[@]}" -f db/001_security_slice.sql
+"${psql[@]}" -f db/002_rate_limit.sql
+"${psql[@]}" -f db/003_workspace_access.sql
+out=$(mktemp)
+trap 'rm -f "$out"' EXIT
+for suite in 001_security:59 002_rate_limit:14 003_workspace_access:16; do
+  name=${suite%:*}; expected=${suite#*:}
+  "${psql[@]}" -f "tests/$name.sql" | tee "$out"
+  awk -v expected="$expected" '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=expected || passed!=plan || failed>0) {print "FAIL: plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " pgTAP assertions"}
+' "$out"
+done
+# Apply the synthetic workflow upgrades to the disposable cluster.
+"${psql[@]}" -f supabase/migrations/20261216201653_synthetic_course_quiz_workflow.sql
+"${psql[@]}" -f supabase/migrations/20261216202445_synthetic_course_enrollment.sql
+"${psql[@]}" -f supabase/migrations/20261216203035_synthetic_student_directory.sql
+"${psql[@]}" -f supabase/migrations/20261216204339_synthetic_operator_onboarding.sql
+"${psql[@]}" -f supabase/migrations/20261216210514_synthetic_text_labs.sql
+"${psql[@]}" -f supabase/migrations/20261217032321_synthetic_lab_review.sql
+"${psql[@]}" -f supabase/migrations/20261217033338_synthetic_lab_review_queue_fix.sql
+"${psql[@]}" -f supabase/migrations/20261217034120_synthetic_lab_grade_corrections.sql
+"${psql[@]}" -f supabase/migrations/20261217064634_synthetic_correction_rejection_locks.sql
+"${psql[@]}" -f supabase/migrations/20261217065923_synthetic_lab_lifecycle_locks.sql
+"${psql[@]}" -f supabase/migrations/20261217071110_synthetic_other_lifecycle_locks.sql
+"${psql[@]}" -f supabase/migrations/20261217163104_synthetic_lessons_progress.sql
+"${psql[@]}" -f supabase/migrations/20261217164025_synthetic_workspace_discovery.sql
+"${psql[@]}" -f supabase/migrations/20261217174423_synthetic_course_progress.sql
+"${psql[@]}" -f supabase/migrations/20261217184800_synthetic_studio_lesson_library.sql
+"${psql[@]}" -f supabase/migrations/20261217190529_synthetic_studio_assessment_library.sql
+"${psql[@]}" -f supabase/migrations/20261220144713_synthetic_student_lab_receipt.sql
+"${psql[@]}" -f supabase/migrations/20261220150437_synthetic_lab_drafts.sql
+"${psql[@]}" -f supabase/migrations/20261220173825_synthetic_versioned_lab_submission.sql
+"${psql[@]}" -f supabase/migrations/20261220174346_synthetic_legacy_submission_draft_guard.sql
+"${psql[@]}" -f supabase/migrations/20261221053055_synthetic_student_course_lessons.sql
+"${psql[@]}" -f supabase/migrations/20261221060553_synthetic_admin_organisation_overview.sql
+"${psql[@]}" -f supabase/migrations/20261221061435_synthetic_admin_organisation_suspension.sql
+"${psql[@]}" -f supabase/migrations/20261221101603_synthetic_lesson_revision_authoring.sql
+"${psql[@]}" -f supabase/migrations/20261221102045_synthetic_lesson_revision_student.sql
+"${psql[@]}" -f supabase/migrations/20261221120000_synthetic_lesson_revision_history.sql
+"${psql[@]}" -f supabase/migrations/20261221130000_synthetic_lab_starters.sql
+"${psql[@]}" -f supabase/migrations/20261221140000_synthetic_lab_cases.sql
+"${psql[@]}" -f supabase/migrations/20261221150000_synthetic_quiz_attempt_status.sql
+"${psql[@]}" -f supabase/migrations/20261226193810_synthetic_lesson_history_pagination.sql
+"${psql[@]}" -f supabase/migrations/20261226194806_synthetic_course_lesson_order.sql
+"${psql[@]}" -f supabase/migrations/20261226195711_synthetic_admin_status_history.sql
+"${psql[@]}" -f supabase/migrations/20261226200433_synthetic_enrollment_directory_pages.sql
+"${psql[@]}" -f tests/004_lessons.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=85 || passed!=plan || failed>0) {print "FAIL: workflow plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " workflow pgTAP assertions"}
+' "$out"
+"${psql[@]}" -f tests/005_admin_status.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=39 || passed!=plan || failed>0) {print "FAIL: admin status plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " admin status pgTAP assertions"}
+' "$out"
+"${psql[@]}" -f tests/006_lesson_revision_authoring.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=71 || passed!=plan || failed>0) {print "FAIL: revision authoring plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " revision authoring pgTAP assertions"}
+' "$out"
+"${psql[@]}" -f tests/007_lesson_revision_student.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=30 || passed!=plan || failed>0) {print "FAIL: revision student plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " revision student pgTAP assertions"}
+' "$out"
+"${psql[@]}" -f tests/008_lab_starters.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=28 || passed!=plan || failed>0) {print "FAIL: lab starter plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " lab starter pgTAP assertions"}
+' "$out"
+"${psql[@]}" -f tests/009_lab_cases.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=33 || passed!=plan || failed>0) {print "FAIL: lab cases plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " lab case pgTAP assertions"}
+' "$out"
+"${psql[@]}" -f tests/010_quiz_attempt_status.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=33 || passed!=plan || failed>0) {print "FAIL: quiz status plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " quiz status pgTAP assertions"}
+' "$out"
+"${psql[@]}" -f supabase/migrations/20261228090000_synthetic_review_queue_pages.sql
+"${psql[@]}" -f tests/012_review_pages.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=18 || passed!=plan || failed>0) {print "FAIL: review pages plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " review page pgTAP assertions"}
+' "$out"
+"${psql[@]}" -f supabase/migrations/20261228093000_synthetic_review_queue_search.sql
+"${psql[@]}" -f tests/013_review_search.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=16 || passed!=plan || failed>0) {print "FAIL: review search plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " review search pgTAP assertions"}
+' "$out"
+"${psql[@]}" -f supabase/migrations/20261228110000_synthetic_quiz_revisions.sql
+"${psql[@]}" -f tests/014_quiz_revisions.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=34 || passed!=plan || failed>0) {print "FAIL: quiz revisions plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " quiz revision pgTAP assertions"}
+' "$out"
+"${psql[@]}" -f supabase/migrations/20261228130000_synthetic_lab_revisions.sql
+"${psql[@]}" -f tests/015_lab_revisions.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=39 || passed!=plan || failed>0) {print "FAIL: lab revisions plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " lab revision pgTAP assertions"}
+' "$out"
+"${psql[@]}" -f supabase/migrations/20261228150000_synthetic_edition_inspection.sql
+"${psql[@]}" -f tests/016_edition_inspection.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=26 || passed!=plan || failed>0) {print "FAIL: edition inspection plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " edition inspection pgTAP assertions"}
+' "$out"
+"${psql[@]}" -f tests/011_enrollment_directory.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=16 || passed!=plan || failed>0) {print "FAIL: enrollment directory plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " enrollment directory pgTAP assertions"}
+' "$out"
+
+"${psql[@]}" -f supabase/migrations/20261228170000_synthetic_completion_rules.sql
+"${psql[@]}" -f tests/017_completion_rules.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=40 || passed!=plan || failed>0) {print "FAIL: completion rules plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " completion rule pgTAP assertions"}
+' "$out"
+
+"${psql[@]}" -f supabase/migrations/20261228190000_synthetic_quiz_grade_release.sql
+"${psql[@]}" -f tests/018_quiz_grade_release.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=37 || passed!=plan || failed>0) {print "FAIL: quiz grade release plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " quiz grade release pgTAP assertions"}
+' "$out"
+
+"${psql[@]}" -f supabase/migrations/20261228210000_synthetic_private_completion.sql
+"${psql[@]}" -f tests/019_private_completion.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=51 || passed!=plan || failed>0) {print "FAIL: private completion plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " private completion pgTAP assertions"}
+' "$out"

@@ -1,0 +1,9 @@
+# Venture v5.4 lab lifecycle coordination
+
+Lab submissions now lock the organisation, learner and enrolment and recheck eligibility after waiting. Initial reviews and grade releases lock the relevant organisation, people, reviewer membership, staff assignment and learner enrolment, then serialize on the submission and recheck eligibility. This coordinates those operations with concurrent revocations and with the correction decision lock. Existing tenant checks, idempotency and audit behavior remain in place.
+
+The synthetic hosted workflow completed 89 checks, including concurrent enrolment revocation versus submission, grading permission revocation versus review, and organisation suspension versus release. Each verified that the command waited for the conflicting transaction and denied access after revocation committed. [Hosted evidence](evidence/supabase-v54-lifecycle.txt)
+
+The Docker harness initially exposed a startup race: the temporary PostgreSQL initialisation server passed its socket health check before shutting down. The health check now targets TCP, which is only available after normal server startup. A fresh disposable PostgreSQL run completed all 89 pgTAP assertions and applied the workflow migrations. The separate database concurrency suite passed seven tests. [pgTAP evidence](evidence/postgresql-v54-docker.tap), [concurrency evidence](evidence/postgresql-v54-concurrency.tap). The 20 gateway tests, TypeScript check and Next.js build passed. Synthetic fixtures were cleaned up.
+
+These locks cover the lab operations and correction decisions described above. Other workflows and multi-row administrative mutations are not comprehensively coordinated by this checkpoint and must observe compatible lock ordering. Tests cover the stated races rather than every possible interleaving. Only the designated synthetic development project was changed; production was not touched and no paid infrastructure was provisioned.

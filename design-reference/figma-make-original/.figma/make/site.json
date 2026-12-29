@@ -1,0 +1,10 @@
+{
+  "description": "A learning platform where organisations teach, students build skills through courses and practical work, and educators provide human-reviewed feedback.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
