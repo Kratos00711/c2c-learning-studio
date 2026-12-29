@@ -38,6 +38,7 @@ PR CI runs Node tests/build/typecheck, source/history safety checks and disposab
 - Optimized application build passed with the revision flag enabled; its TypeScript check passed.
 - Repository safety and current staged private-value scan passed.
 - Owned Markdown local links were checked with no missing targets.
+- The [first CI run](https://github.com/Kratos00711/c2c-learning-studio/actions/runs/52566758135) passed application/history checks, SQL and 53 concurrency tests but could not find the restore script in its container. The workflow was corrected to copy that script explicitly, matching the local harness. Its failure remains visible; the rerun must pass before merge.
 - Actual GitHub workflow runs/check results are authoritative on the hardening PR; required checks must pass before merge. This document does not pre-claim a CI result.
 
 The source reorganization changes no application or database behavior. Existing product draft PRs/checkpoints remain separately versioned; repository hardening does not make the broader product goal complete.
