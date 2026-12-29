@@ -1,0 +1,14 @@
+name: Feature request
+description: User workflow, desired behavior, permission/tenant scope and acceptance criteria.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: Use synthetic examples only. Never include passwords, API keys, tokens, private environments or production data.
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: User workflow, desired behavior, permission/tenant scope and acceptance criteria.
+    validations:
+      required: true

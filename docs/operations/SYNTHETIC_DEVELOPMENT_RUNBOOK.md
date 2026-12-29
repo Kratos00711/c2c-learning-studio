@@ -38,6 +38,6 @@ If Docker cannot mount the checkout after a drive move, use the current real che
 
 ## Publication and remaining operations work
 
-Checkpoint source/evidence is published to feature branches; tags preserve verified milestones. Review/merge is separate from push. The public GitHub workflow is manual-only and has no hosted secrets or deployment step. See [publication rules](../../PUBLICATION.md) and [checkpoint index](../checkpoints/README.md).
+Checkpoint source/evidence is published to feature branches; tags preserve verified milestones. Review/merge is separate from push. The public GitHub workflow is manual-only and has no hosted secrets or deployment step. See [publication rules](../development/PUBLICATION.md) and [checkpoint index](../checkpoints/README.md).
 
 A production runbook still needs agreed service ownership, recovery objectives, verified backups/restore, consent and retention rules, account recovery/revocation procedures, monitoring/alerts, incident escalation and independent review. This document implements none of those provider or policy controls and does not make the prototype launch-ready.

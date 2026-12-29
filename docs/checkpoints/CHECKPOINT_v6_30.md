@@ -23,7 +23,7 @@ Migration: `supabase/migrations/20261228170000_synthetic_completion_rules.sql`.
 
 All endpoints use fixed parameterized SQL and verified identity. Author commands require MFA; publication consumes the submit budget and reads consume the read budget. Existing CSRF/request-origin/body limits remain in use. The function owners remain non-login roles with fixed search paths; no browser/gateway table grants are added. New tables have forced RLS. The author owner can select/insert but cannot update/delete published policies. Lifecycle row locks plus permission rechecks coordinate revocation, and a per-course advisory lock coordinates publication/state/history. Request locks bind retries across course/version/actor/payload changes.
 
-Existing course, content, enrollment, submission and grading contracts are preserved. Install the migration before enabling the new screens. The design and remaining issuance/correction/assignment requirements are explained in [Course completion design](../../COURSE_COMPLETION_DESIGN.md).
+Existing course, content, enrollment, submission and grading contracts are preserved. Install the migration before enabling the new screens. The design and remaining issuance/correction/assignment requirements are explained in [Course completion design](../design/COURSE_COMPLETION.md).
 
 ## Executed verification
 

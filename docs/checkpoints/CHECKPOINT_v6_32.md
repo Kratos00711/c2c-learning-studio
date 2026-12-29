@@ -32,7 +32,7 @@ Migration: `supabase/migrations/20261228210000_synthetic_private_completion.sql`
 
 Lock order: organisation → learner identity → enrollment → course policy advisory lock shared with publication → sorted quiz publication/attempt locks and release advisory locks → sorted lab/person submission locks → sorted submission review/correction locks. Live permission and expiry are rechecked after waits and after gathering evidence. Different learners in the same course currently serialize at the course lock; load measurement is still required before rollout. Existing content, grading, correction and lesson APIs retain their contracts.
 
-See [Completion design](../../COURSE_COMPLETION_DESIGN.md) for assignment semantics, invariants and remaining extensions.
+See [Completion design](../design/COURSE_COMPLETION.md) for assignment semantics, invariants and remaining extensions.
 
 ## Executed verification
 
