@@ -18,9 +18,11 @@ test('uncertain write outcomes tell the user to check before retrying', async ()
     await assert.rejects(sendWorkflow('workflow/startQuizV2', {}), /could not confirm.*Check before trying again/);
     await assert.rejects(sendWorkflow('workflow/saveQuizRevisionDraft', {}), /could not confirm.*Check before trying again/);
     await assert.rejects(sendWorkflow('workflow/publishQuizRevision', {}), /could not confirm.*Check before trying again/);
-    for (const action of ['saveLessonRevisionDraft', 'publishLessonRevision', 'completeLessonRevision']) {
+    for (const action of ['saveLessonRevisionDraft', 'publishLessonRevision', 'completeLessonRevision','manageCohort']) {
       await assert.rejects(sendWorkflow(`workflow/${action}`, {}), /could not confirm.*Check before trying again/);
     }
+    globalThis.fetch = async () => Response.json({error:'cohort_conflict'},{status:409});
+    await assert.rejects(sendWorkflow('workflow/manageCohort',{}),/Cohort changed.*Reload/);
     globalThis.fetch = async () => Response.json({ error: 'revision_conflict' }, { status: 409 });
     await assert.rejects(sendWorkflow('workflow/publishLessonRevision', {}), /lesson or draft changed/);
     globalThis.fetch = async () => Response.json({ error: 'status_conflict' }, { status: 409 });

@@ -1,0 +1,6 @@
+npm notice run venture@4.3.0 preview:cohorts-browser
+npm notice run node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-cohorts-browser.ts
+ok - real MFA sign-in and assigned cohort course discovery
+Synthetic cohort browser failed during real enrolled picker and stale edit coordination; credentials omitted.
+expect(locator).toBeVisible() failed  Locator: getByRole('region', { name: 'Course cohorts' }).getByText('Cohort changed or this request conflicts with an earlier change. Reload the cohort before trying again.', { exact: true })
+ok - exact disposable cohort organisation, learner fixtures, groups, memberships and audit removed

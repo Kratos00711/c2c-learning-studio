@@ -1,4 +1,5 @@
 const errors: Record<string, string> = {
+  cohort_conflict: 'Cohort changed or this request conflicts with an earlier change. Reload the cohort before trying again.',
   completion_policy_changed: 'Completion criteria changed. Reload the published criteria before checking or issuing a record.',
   completion_requirements_unmet: 'The requirements are not currently satisfied. Refresh completion status to see what is missing.',
   quiz_grade_unavailable: 'This quiz has not been submitted or its grade is unavailable. Reload the quiz review queue.',
@@ -18,6 +19,7 @@ const errors: Record<string, string> = {
   lesson_order_conflict: 'The lesson order changed. Load published lessons again before moving anything.',
 };
 const writePaths = new Set([
+  'workflow/manageCohort',
   'workflow/issueCompletion',
   'workflow/releaseQuizGrade',
   'workflow/publishCompletionPolicy',

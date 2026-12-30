@@ -46,3 +46,6 @@ Thumbs.db
 
 !/evidence/v635-student-lesson-pages-*.log
 !/evidence/v635-student-lesson-pages-*.exit
+
+!/evidence/v636-course-cohorts-*.log
+!/evidence/v636-course-cohorts-*.exit

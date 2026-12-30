@@ -321,6 +321,18 @@ try {
   console.log(JSON.stringify({student_lesson_page_permissions:lessonPages}));
   const {rows:lessonFixtures}=await client.query("SELECT org_id,course_id FROM venture_data.courses WHERE title ~ '^Lesson navigation browser [0-9a-f-]{36}$'");
   assert.deepEqual(lessonFixtures,[],'Disposable lesson navigation fixtures remain');console.log(JSON.stringify({student_lesson_page_fixtures:lessonFixtures}));
+  const {rows:cohortFunctions}=await client.query(`SELECT fn::text AS function_name,r.rolname AS owner,p.prosecdef AS security_definer,p.proconfig,
+    has_function_privilege('anon',fn,'EXECUTE') AS anon_execute,has_function_privilege('authenticated',fn,'EXECUTE') AS authenticated_execute,has_function_privilege('venture_gateway',fn,'EXECUTE') AS gateway_execute
+    FROM (VALUES(to_regprocedure('venture_cmd.course_cohort_page(uuid,uuid,uuid,uuid,text)')),(to_regprocedure('venture_cmd.course_cohort_members(uuid,uuid,uuid,uuid,uuid)')),(to_regprocedure('venture_cmd.manage_course_cohort(uuid,uuid,uuid,uuid,int,uuid,text,text,uuid)'))) f(fn)
+    JOIN pg_proc p ON p.oid=fn JOIN pg_roles r ON r.oid=p.proowner`);
+  assert.equal(cohortFunctions.length,3);for(const row of cohortFunctions){assert.equal(row.owner,'venture_enroller');assert.equal(row.security_definer,true);assert.deepEqual(row.proconfig,['search_path=pg_catalog, pg_temp']);assert.equal(row.anon_execute,false);assert.equal(row.authenticated_execute,false);assert.equal(row.gateway_execute,true);}
+  console.log(JSON.stringify({cohort_permissions:cohortFunctions}));
+  const {rows:[cohortFixtures]}=await client.query(`SELECT (SELECT count(*)::int FROM venture_data.course_cohorts) AS groups,(SELECT count(*)::int FROM venture_data.cohort_members) AS members,(SELECT count(*)::int FROM venture_audit.cohort_events) AS events`);
+  assert.deepEqual(cohortFixtures,{groups:0,members:0,events:0});console.log(JSON.stringify({cohort_fixtures:cohortFixtures}));
+  const {rows:[cohortPrivacy]}=await client.query(`SELECT has_table_privilege('venture_gateway','venture_data.course_cohorts','SELECT') AS direct_groups,has_table_privilege('venture_gateway','venture_audit.cohort_events','SELECT') AS direct_audit,has_function_privilege('venture_gateway','venture_cmd.lock_cohort_author(uuid,uuid,uuid,uuid)','EXECUTE') AS internal_execute,has_table_privilege('venture_enroller','venture_audit.cohort_events','UPDATE') AS audit_update`);
+  assert.deepEqual(cohortPrivacy,{direct_groups:false,direct_audit:false,internal_execute:false,audit_update:false});console.log(JSON.stringify({cohort_privacy:cohortPrivacy}));
+  const {rows:[cohortRole]}=await client.query(`SELECT rolcanlogin,rolsuper,rolbypassrls,(SELECT bool_and(c.relrowsecurity AND c.relforcerowsecurity) FROM pg_class c WHERE c.oid IN ('venture_data.course_cohorts'::regclass,'venture_data.cohort_members'::regclass,'venture_audit.cohort_events'::regclass)) AS forced_rls FROM pg_roles WHERE rolname='venture_enroller'`);
+  assert.deepEqual(cohortRole,{rolcanlogin:false,rolsuper:false,rolbypassrls:false,forced_rls:true});console.log(JSON.stringify({cohort_role:cohortRole}));
   await client.query('ROLLBACK');
 } finally {
   await client.end();
