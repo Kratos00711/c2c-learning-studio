@@ -33,6 +33,9 @@ UPDATE venture_data.course_staff SET can_grade=true WHERE org_id='00000000-0000-
 INSERT INTO venture_data.enrollments(org_id,course_id,person_id) VALUES
  ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000031','00000000-0000-4000-8000-000000000012');
 SELECT venture_cmd.create_lesson('00000000-0000-4000-8000-000000000021','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000031','Restore ordered lesson','Restore lesson content') AS restore_lesson \gset
+INSERT INTO venture_data.org_members(org_id,person_id) VALUES('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000012');
+SELECT venture_cmd.manage_course_cohort('00000000-0000-4000-8000-000000000021','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000031','00000000-0000-4000-8000-000000000061',0,'00000000-0000-4000-8000-000000000062','create','Restore cohort',NULL) AS restore_cohort \gset
+SELECT venture_cmd.manage_course_cohort('00000000-0000-4000-8000-000000000021','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000031','00000000-0000-4000-8000-000000000061',1,'00000000-0000-4000-8000-000000000063','add',NULL,'00000000-0000-4000-8000-000000000012') AS restore_cohort_member \gset
 SELECT venture_cmd.start_studio_quiz('00000000-0000-4000-8000-000000000022','00000000-0000-4000-8000-000000000001',:'restore_quiz')->>'attemptId' AS restore_attempt \gset
 SELECT correct_option_id AS restore_option FROM venture_secret.answer_keys WHERE org_id='00000000-0000-4000-8000-000000000001' AND quiz_id=:'restore_quiz' \gset
 SELECT venture_cmd.submit_answer('00000000-0000-4000-8000-000000000022','00000000-0000-4000-8000-000000000001',:'restore_attempt',:'restore_option') AS restore_receipt \gset
@@ -78,6 +81,8 @@ echo 'PASS: restored scoped staff completion inspection retains function permiss
 echo 'PASS: restored searchable student course page retains enrollment scope and permissions'
 [[ "$("${psql[@]}" -c "SET ROLE venture_gateway; SELECT jsonb_array_length(venture_cmd.student_course_lesson_page('00000000-0000-4000-8000-000000000022','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000031',NULL,NULL)->'lessons')=1")" == t ]]
 echo 'PASS: restored ordered lesson page retains restricted enrollment scope and function grants'
+[[ "$("${psql[@]}" -c "SET ROLE venture_gateway; SELECT (r->'cohort'->>'version')::int=2 AND r->'members'->0->>'learnerId'='00000000-0000-4000-8000-000000000012' FROM (SELECT venture_cmd.course_cohort_members('00000000-0000-4000-8000-000000000021','00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000031','00000000-0000-4000-8000-000000000061',NULL) AS r) item")" == t ]]
+echo 'PASS: restored cohort membership, version/audit and restricted author roster read survive restore'
 for role in venture_gateway anon authenticated; do
   if "${psql[@]}" -c "SET ROLE $role; SELECT * FROM venture_data.people" > "$work/denied" 2>&1; then
     echo "FAIL: $role accessed private people table"; exit 1

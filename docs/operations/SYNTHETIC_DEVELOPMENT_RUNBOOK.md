@@ -18,7 +18,7 @@ Use ignored local environment files. `.env.example` contains placeholders only. 
 6. Run the relevant real browser script and the existing portal browser. Run preview-account browser suites sequentially, since they share one identity/TOTP state. Distinguish real backend operations from intentionally simulated 503/403 responses in the evidence.
 7. Run `npm run smoke:synthetic -- --password --totp --workflow`. This verifies actual built HTTP routes, Auth, MFA and workflow isolation. The full suite requires the revision flag; it can wait for real test rate-limit windows. A quiet log is not proof of a hung process. Poll the original process to terminal completion.
 8. After all fixture-owning processes finish, run the read-only `scripts/audit-synthetic-fixtures.ts` using the private synthetic owner configuration. Review counts and ACL projections. An exit code alone is not a complete assertion about every historical inventory field.
-9. Save each command's actual exit code beside its log. Checkpoint documents must describe failures, reruns, cleanup and limitations. Scan staged files for secrets before committing/pushing; keep CI manual and do not deploy as part of publication.
+9. Save each command's actual exit code beside its log. Checkpoint documents must describe failures, reruns, cleanup and limitations. Scan staged files for secrets before committing/pushing; keep CI on standard free public runners without hosted secrets, cache/artifact storage or deployment.
 
 ## When a hosted test fails
 
@@ -38,6 +38,6 @@ If Docker cannot mount the checkout after a drive move, use the current real che
 
 ## Publication and remaining operations work
 
-Checkpoint source/evidence is published to feature branches; tags preserve verified milestones. Review/merge is separate from push. The public GitHub workflow is manual-only and has no hosted secrets or deployment step. See [publication rules](../development/PUBLICATION.md) and [checkpoint index](../checkpoints/README.md).
+Checkpoint source/evidence is published to feature branches; tags preserve verified milestones. Review/merge is separate from push. The public GitHub workflow runs on PRs/main pushes using pinned official actions, standard free public runners, read-only tokens and no persistent cache/artifact storage, hosted secrets or deployment step. See [publication rules](../development/PUBLICATION.md) and [checkpoint index](../checkpoints/README.md).
 
 A production runbook still needs agreed service ownership, recovery objectives, verified backups/restore, consent and retention rules, account recovery/revocation procedures, monitoring/alerts, incident escalation and independent review. This document implements none of those provider or policy controls and does not make the prototype launch-ready.

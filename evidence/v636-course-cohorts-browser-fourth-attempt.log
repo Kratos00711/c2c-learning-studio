@@ -1,0 +1,5 @@
+npm notice run venture@4.3.0 preview:cohorts-browser
+npm notice run node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-cohorts-browser.ts
+Synthetic cohort browser failed during cohort course picker; credentials omitted.
+locator.selectOption: Timeout 25000ms exceeded. Call log:   - waiting for getByRole('region', { name: 'Course cohorts' }).getByLabel('Cohort course', { exact: true })
+ok - exact disposable cohort organisation, learner fixtures, groups, memberships and audit removed

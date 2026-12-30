@@ -5,6 +5,7 @@
 | Architecture and security decisions | [Architecture](architecture/ARCHITECTURE.md) |
 | Product workflow and remaining scope | [Roadmap](planning/PRODUCT_WORKFLOW_ROADMAP.md) |
 | Versioned progress and test evidence | [Checkpoint index](checkpoints/README.md) |
+| Course cohorts | [Cohort design](design/COURSE_COHORTS.md) |
 | Course completion | [Completion design](design/COURSE_COMPLETION.md) |
 | Immutable lesson revisions | [Lesson design](design/LESSON_REVISIONS.md) |
 | Local synthetic preview | [Preview instructions](development/SYNTHETIC_PREVIEW.md) |
