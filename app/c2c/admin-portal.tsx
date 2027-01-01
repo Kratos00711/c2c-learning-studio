@@ -6,12 +6,17 @@ import { WorkspaceSearch } from './workspace-search';
 import { OrganisationStatusHistory } from './organisation-status-history';
 
 type Organisation = { organisationId: string; active: boolean };
+type OrganisationPage = { organisations: Organisation[]; nextAfter: string | null };
 type StatusRequest = { orgId: string; active: boolean; reason: string; requestId: string };
 const screens = [{ id: 'organisations', label: 'Organisations', icon: 'people', keywords: 'organizations admin suspend status history audit' }] as const;
 
 export function AdminPortal() {
   const [organisations, setOrganisations] = useState<Organisation[] | null>(null);
+  const [nextAfter, setNextAfter] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [pageError, setPageError] = useState('');
+  const [loadingMore, setLoadingMore] = useState(false);
+  const pageGeneration = useRef(0);
   const [reload, setReload] = useState(0);
   const [target, setTarget] = useState<{ orgId: string; active: boolean } | null>(null);
   const [reason, setReason] = useState('');
@@ -24,15 +29,33 @@ export function AdminPortal() {
   const organisationsHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     let current = true;
+    const generation = ++pageGeneration.current;
     setOrganisations(null);
     setError('');
-    sendWorkflow<{ result: Organisation[] }>('workflow/adminOrganisations', {}).then(value => {
-      if (current) setOrganisations(value.result);
+    setNextAfter(null);
+    setPageError('');
+    sendWorkflow<{ result: OrganisationPage }>('workflow/adminOrganisationPage', { after: null }).then(value => {
+      if (current) { setOrganisations(value.result.organisations); setNextAfter(value.result.nextAfter); }
     }).catch((reason: unknown) => {
       if (current) setError(reason instanceof Error ? reason.message : 'The organisation overview is temporarily unavailable.');
     });
     return () => { current = false; };
   }, [reload]);
+
+  async function loadMore() {
+    if (!nextAfter || loadingMore || saving || pending.current) return;
+    const generation = pageGeneration.current;
+    setLoadingMore(true);
+    setPageError('');
+    try {
+      const { result } = await sendWorkflow<{ result: OrganisationPage }>('workflow/adminOrganisationPage', { after: nextAfter });
+      if (generation !== pageGeneration.current) return;
+      setOrganisations(previous => previous ? [...previous, ...result.organisations.filter(item => !previous.some(old => old.organisationId === item.organisationId))] : result.organisations);
+      setNextAfter(result.nextAfter);
+    } catch (failure) {
+      if (generation === pageGeneration.current) setPageError(failure instanceof Error ? failure.message : 'More organisations could not be loaded.');
+    } finally { setLoadingMore(false); }
+  }
 
   function refresh() {
     if (inFlight.current) return;
@@ -54,12 +77,12 @@ export function AdminPortal() {
     setSaving(true);
     setStatus('');
     try {
-      await sendWorkflow<{ result: { replayed: boolean } }>('workflow/adminSetOrganisationStatus', request);
+      const { result } = await sendWorkflow<{ result: { organisationId: string; active: boolean; changed: boolean; replayed: boolean } }>('workflow/adminSetOrganisationStatus', request);
       pending.current = null;
       setTarget(null);
       setReason('');
-      setStatus('Status request recorded. The organisation list is being refreshed.');
-      setReload(value => value + 1);
+      setOrganisations(previous => previous?.map(item => item.organisationId === result.organisationId ? { ...item, active: result.active } : item) ?? previous);
+      setStatus(result.changed ? 'Organisation status updated.' : 'Organisation status was already current.');
     } catch (failure) {
       setStatus(failure instanceof Error ? failure.message : 'The status request could not be confirmed.');
     } finally { inFlight.current = false; setSaving(false); }
@@ -83,7 +106,9 @@ export function AdminPortal() {
           }}>Status history</button>
         </div>
       </li>)}</ul> : <p className="text-muted">No organisations are available.</p>}
-      <p className="mt-3 text-xs text-muted">Showing up to the first 100 organisations. Approval and organisation names are not available here yet.</p>
+      {pageError && <p role="alert" className="mt-3 text-sm">{pageError}</p>}
+      {nextAfter && <button type="button" className="secondary mt-3" disabled={loadingMore || saving || !!pending.current || !!target} onClick={() => void loadMore()}>{loadingMore ? 'Loading organisations…' : 'Load more organisations'}</button>}
+      <p className="mt-3 text-xs text-muted">25 organisations per page. Approval and organisation names are not available here yet.</p>
     </div>}
     {historyOrg && !error && <OrganisationStatusHistory key={`${historyOrg}:${reload}`} orgId={historyOrg} close={() => {
       setHistoryOrg(null);

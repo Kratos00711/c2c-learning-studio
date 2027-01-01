@@ -249,3 +249,14 @@ awk '
  /^Bail out!/ {failed++}
  END {if (plans!=1 || plan!=62 || passed!=plan || failed>0) {print "FAIL: timetable plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " timetable pgTAP assertions"}
 ' "$out"
+
+
+"${psql[@]}" -f supabase/migrations/20270101000000_synthetic_admin_organisation_pagination.sql
+"${psql[@]}" -f tests/025_admin_organisation_page.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=14 || passed!=plan || failed>0) {print "FAIL: admin organisation page plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " admin organisation page pgTAP assertions"}
+' "$out"

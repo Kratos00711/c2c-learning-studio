@@ -249,6 +249,12 @@ migrations.push({
   query: "SELECT to_regclass('venture_data.cohort_sessions_chronological') IS NOT NULL AS present, obj_description(to_regclass('venture_data.cohort_sessions_chronological'),'pg_class') AS marker",
 });
 
+migrations.push({
+  file: '20270101000000_synthetic_admin_organisation_pagination.sql',
+  marker: 'venture synthetic admin organisation page 20270101000000',
+  query: "SELECT to_regprocedure('venture_cmd.admin_organisation_page(uuid,uuid)') IS NOT NULL AS present,obj_description(to_regprocedure('venture_cmd.admin_organisation_page(uuid,uuid)'),'pg_proc') AS marker",
+});
+
 const db = new Client(syntheticAdminConfig());
 try {
   await db.connect();

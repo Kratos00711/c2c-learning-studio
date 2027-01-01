@@ -28,7 +28,7 @@ const regressionReads = new Set([
   'workflow/quizGradeReviewPage','workflow/studentQuizGradePage',
   'workflow/completionPolicy','workflow/completionPolicyHistory','workflow/studentCompletionPolicy',
   'workflow/quizRevisionEdition', 'workflow/labRevisionEdition',
-  'quiz/options', 'workspaces/list', 'workflow/adminOrganisations', 'workflow/adminStatusHistory', 'workflow/candidates', 'workflow/candidatePage',
+  'quiz/options', 'workspaces/list', 'workflow/adminOrganisations', 'workflow/adminOrganisationPage', 'workflow/adminStatusHistory', 'workflow/candidates', 'workflow/candidatePage',
   'workflow/corrections', 'workflow/courseProgress', 'workflow/courseProgressV2', 'workflow/courses',
   'workflow/labDraft', 'workflow/labGrades', 'workflow/labSubmission', 'workflow/labs',
   'workflow/lessonRevisionHistory', 'workflow/lessonRevisionHistoryPage', 'workflow/lessonRevisionState', 'workflow/lessons',
@@ -1046,6 +1046,7 @@ async function smoke() {
     await post('student route requires authentication', studentPath, 401);
     await post('workspace discovery requires authentication', 'workspaces/list', 401, undefined, { workspace: 'student' });
     await post('admin overview requires authentication', 'workflow/adminOrganisations', 401, undefined, {});
+    await post('admin organisation page requires authentication', 'workflow/adminOrganisationPage', 401, undefined, { after: null });
     await post('organisation status history requires authentication', 'workflow/adminStatusHistory', 401, undefined, { orgId: ownOrg, beforeRequest: null });
     const directory = { orgId: ownOrg, courseId: course, prefix: '', status: 'all', after: null };
     await post('enrollment directory requires authentication', 'workflow/candidatePage', 401, undefined, directory);
@@ -1074,6 +1075,8 @@ async function smoke() {
     assert.equal(payload.error, 'mfa_required');
     const noMfaAdmin = await post('admin overview requires MFA', 'workflow/adminOrganisations', 403, studentCookie, {});
     assert.equal(noMfaAdmin.payload.error, 'mfa_required');
+    const noMfaAdminPage = await post('admin organisation page requires MFA', 'workflow/adminOrganisationPage', 403, studentCookie, { after: null });
+    assert.equal(noMfaAdminPage.payload.error, 'mfa_required');
     const deniedHistory = await post('organisation status history requires MFA', 'workflow/adminStatusHistory', 403, studentCookie, { orgId: ownOrg, beforeRequest: null });
     assert.equal(deniedHistory.payload.error, 'mfa_required');
     for(const [action,body] of [['cohortPage',{orgId:ownOrg,courseId:course,after:null,status:'all'}],['cohortMembers',{orgId:ownOrg,courseId:course,cohortId:randomUUID(),after:null}],['manageCohort',{orgId:ownOrg,courseId:course,cohortId:randomUUID(),expectedVersion:0,requestId:randomUUID(),action:'create',title:'Denied',learnerId:null}]] as const){const denied=await post(action+' requires MFA','workflow/'+action,403,studentCookie,body);assert.equal(denied.payload.error,'mfa_required');}
@@ -1140,12 +1143,18 @@ async function smoke() {
     await post('MFA does not grant cross-tenant organisation access', 'workspaces/organisation/' + otherOrg, 403, staffCookie);
     await post('MFA does not grant a platform admin role', 'workspaces/admin', 403, staffCookie);
     await post('admin overview rejects forged actor input', 'workflow/adminOrganisations', 400, staffCookie, { subject });
+    await post('admin page rejects forged actor input', 'workflow/adminOrganisationPage', 400, staffCookie, { after: null, subject });
     await post('MFA non-admin cannot list organisations', 'workflow/adminOrganisations', 403, staffCookie, {});
+    await post('MFA non-admin cannot page organisations', 'workflow/adminOrganisationPage', 403, staffCookie, { after: null });
     await post('MFA non-admin cannot change organisation status', 'workflow/adminSetOrganisationStatus', 403, staffCookie, deniedStatus);
     await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject=$1", [subject]);
     await owner.query('INSERT INTO venture_data.platform_admins(person_id,active) VALUES($1,true)', [person]);
     try {
       const adminOverview = await post('active MFA administrator sees organisation overview', 'workflow/adminOrganisations', 200, staffCookie, {});
+      const adminPage = await post('active MFA administrator pages organisation overview', 'workflow/adminOrganisationPage', 200, staffCookie, { after: null });
+      assert.ok(adminPage.payload.result.organisations.some((item: { organisationId: string; active: boolean }) => item.organisationId === ownOrg && item.active));
+      assert.equal(Array.isArray(adminPage.payload.result.organisations), true);
+      assert.equal(typeof adminPage.payload.result.nextAfter === 'string' || adminPage.payload.result.nextAfter === null, true);
       assert.ok(adminOverview.payload.result.some((item: { organisationId: string; active: boolean }) => item.organisationId === ownOrg && item.active));
       assert.ok(adminOverview.payload.result.every((item: object) => Object.keys(item).sort().join(',') === 'active,organisationId'));
       await post('organisation status rejects forged actor input', 'workflow/adminSetOrganisationStatus', 400, staffCookie, { ...deniedStatus, subject });
@@ -1162,6 +1171,7 @@ async function smoke() {
       assert.equal(audit.events, 2, 'Status changes must produce exactly two audit events');
       await owner.query('UPDATE venture_data.platform_admins SET active=false WHERE person_id=$1', [person]);
       await post('revoked administrator cannot list organisations', 'workflow/adminOrganisations', 403, staffCookie, {});
+      await post('revoked administrator cannot page organisations', 'workflow/adminOrganisationPage', 403, staffCookie, { after: null });
       await post('revoked administrator cannot change organisation status', 'workflow/adminSetOrganisationStatus', 403, staffCookie, { ...restore, requestId: randomUUID() });
     } finally { await owner.query('DELETE FROM venture_data.platform_admins WHERE person_id=$1', [person]); }
     await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject=$1", [subject]);

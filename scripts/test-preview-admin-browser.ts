@@ -15,6 +15,7 @@ const secret = process.env.VENTURE_PREVIEW_TOTP_SECRET;
 const subject = process.env.VENTURE_PREVIEW_SUBJECT;
 const previewOrg = process.env.VENTURE_PREVIEW_ORG;
 const fixtureOrg = '58000000-0000-4000-8000-000000000058';
+const fixtureOrgs = [fixtureOrg, ...Array.from({ length: 30 }, (_, i) => `57000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`)];
 assert.ok(email && email.startsWith('preview-') && email.endsWith('@example.test') && password && secret && subject && previewOrg && previewOrg !== fixtureOrg);
 const origin = 'http://127.0.0.1:54818';
 const suspendReason = 'Disposable synthetic suspension test';
@@ -30,21 +31,22 @@ async function fixture(create: boolean) {
   try {
     await client.connect();
     await client.query('BEGIN');
-    const { rows } = await client.query('SELECT org_id FROM venture_data.organizations WHERE org_id=$1 FOR UPDATE', [fixtureOrg]);
+    const { rows } = await client.query('SELECT org_id FROM venture_data.organizations WHERE org_id=ANY($1::uuid[]) FOR UPDATE', [fixtureOrgs]);
     if (create) {
-      assert.equal(rows.length, 0, 'Disposable organisation identifier is already occupied');
-      await client.query('INSERT INTO venture_data.organizations(org_id,active) VALUES($1,true)', [fixtureOrg]);
+      assert.equal(rows.length, 0, 'Disposable organisation fixture identifiers are already occupied');
+      await client.query('INSERT INTO venture_data.organizations(org_id,active) SELECT id,true FROM unnest($1::uuid[]) AS ids(id)', [fixtureOrgs]);
     } else if (rows.length) {
       const { rows: [other] } = await client.query(`SELECT
-        (SELECT count(*) FROM venture_data.org_members WHERE org_id=$1) +
-        (SELECT count(*) FROM venture_data.courses WHERE org_id=$1) +
+        (SELECT count(*) FROM venture_data.org_members WHERE org_id=ANY($1::uuid[])) +
+        (SELECT count(*) FROM venture_data.courses WHERE org_id=ANY($1::uuid[])) +
         (SELECT count(*) FROM venture_audit.organisation_status_events e JOIN venture_data.people p ON p.person_id=e.actor
-          WHERE e.org_id=$1 AND (p.auth_subject IS DISTINCT FROM $2 OR e.reason NOT IN ($3,$4,$5))) AS n`,
-      [fixtureOrg, subject, suspendReason, restoreReason, olderReason]);
-      assert.equal(Number(other.n), 0, 'Disposable organisation has unexpected activity; cleanup stopped');
-      await client.query('DELETE FROM venture_audit.organisation_status_events WHERE org_id=$1', [fixtureOrg]);
-      const removed = await client.query('DELETE FROM venture_data.organizations WHERE org_id=$1', [fixtureOrg]);
-      assert.equal(removed.rowCount, 1);
+          WHERE e.org_id=$2 AND (p.auth_subject IS DISTINCT FROM $3 OR e.reason NOT IN ($4,$5,$6))) +
+        (SELECT count(*) FROM venture_audit.organisation_status_events WHERE org_id=ANY($7::uuid[]) AND org_id<>$2) AS n`,
+      [fixtureOrgs, fixtureOrg, subject, suspendReason, restoreReason, olderReason, fixtureOrgs]);
+      assert.equal(Number(other.n), 0, 'Disposable organisation fixture has unexpected activity; cleanup stopped');
+      await client.query('DELETE FROM venture_audit.organisation_status_events WHERE org_id=ANY($1::uuid[])', [fixtureOrgs]);
+      const removed = await client.query('DELETE FROM venture_data.organizations WHERE org_id=ANY($1::uuid[])', [fixtureOrgs]);
+      assert.equal(removed.rowCount, fixtureOrgs.length);
     }
     await client.query('COMMIT');
   } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
@@ -82,10 +84,24 @@ try {
   stage = 'admin MFA sign-in';
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.locator('[data-account-status]')).toHaveText('Signed in.', { timeout: 20000 });
+  stage = 'selecting admin workspace';
   await page.locator('form').nth(1).locator('select').first().selectOption('admin');
+  stage = 'checking admin workspace access';
+  const firstAdminPage = page.waitForResponse(response => new URL(response.url()).pathname === '/api/workflow/adminOrganisationPage');
   await page.getByRole('button', { name: 'Check access' }).click();
+  await expect(page.locator('[data-account-status]')).toHaveText('Workspace access confirmed.', { timeout: 20000 });
+  assert.equal((await firstAdminPage).status(), 200);
+  stage = 'opening admin organisation list';
   const portal = page.getByRole('region', { name: 'Platform admin portal' });
   const row = portal.getByRole('listitem').filter({ hasText: fixtureOrg });
+  let pageLoads = 0;
+  while (await row.count() === 0 && pageLoads < 8) {
+    const more = portal.getByRole('button', { name: 'Load more organisations', exact: true });
+    if (!await more.count()) break;
+    await more.click();
+    pageLoads++;
+  }
+  assert.ok(pageLoads > 0, 'Admin overview should paginate beyond its first 25 organisations');
   await expect(row.getByText('Active', { exact: true })).toBeVisible({ timeout: 20000 });
   const historyButton = row.getByRole('button', { name: 'Status history' });
   const history = portal.getByRole('region', { name: 'Organisation status history' });
@@ -94,9 +110,11 @@ try {
   await expect(history.getByText('No status changes have been recorded for this organisation.')).toBeVisible({ timeout: 20000 });
   await history.getByRole('button', { name: 'Close history' }).click();
   await expect(historyButton).toBeFocused();
-  stage = 'suspending disposable organisation';
+  stage = 'opening organisation suspension form';
   await row.getByRole('button', { name: 'Suspend', exact: true }).click();
+  stage = 'entering organisation suspension reason';
   await portal.getByLabel('Reason for status change').fill(suspendReason);
+  stage = 'submitting organisation suspension';
   await portal.getByRole('button', { name: 'Confirm suspension' }).click();
   await expect(row.getByText('Inactive', { exact: true })).toBeVisible({ timeout: 20000 });
   console.log('ok - administrator suspended disposable organisation through browser');

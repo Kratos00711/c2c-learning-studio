@@ -498,11 +498,19 @@ try {
   await query.press('Enter');
   await expect(adminPortal.getByRole('heading', { name: 'Organisations' })).toBeFocused();
   stage = 'checking admin organisation list';
-  await expect(adminPortal.getByText(previewOrg, { exact: true })).toBeVisible({ timeout: 20000 });
-  const refreshResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/workflow/adminOrganisations');
+  const adminPreviewRow = adminPortal.getByRole('listitem').filter({ hasText: previewOrg });
+  let adminPages = 0;
+  while (await adminPreviewRow.count() === 0 && adminPages < 8) {
+    const more = adminPortal.getByRole('button', { name: 'Load more organisations', exact: true });
+    if (!await more.count()) break;
+    await more.click();
+    adminPages++;
+  }
+  await expect(adminPreviewRow).toContainText(previewOrg, { timeout: 20000 });
+  const refreshResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/workflow/adminOrganisationPage');
   await adminPortal.getByRole('button', { name: 'Refresh' }).click();
   assert.equal((await refreshResponse).status(), 200);
-  await expect(adminPortal.getByText(previewOrg, { exact: true })).toBeVisible({ timeout: 20000 });
+  await expect(adminPreviewRow).toContainText(previewOrg, { timeout: 20000 });
   await accessibility('platform admin overview');
   stage = 'signing out after MFA';
   await page.getByRole('button', { name: 'Account and workspace' }).click();

@@ -33,6 +33,7 @@ const commands = {
   completionPolicyHistory: 'SELECT venture_cmd.completion_policy_history($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
   studentCompletionPolicy: 'SELECT venture_cmd.student_completion_policy($1::uuid,$2::uuid,$3::uuid) AS result',
   adminOrganisations: 'SELECT venture_cmd.admin_organisations($1::uuid) AS result',
+  adminOrganisationPage: 'SELECT venture_cmd.admin_organisation_page($1::uuid,$2::uuid) AS result',
   adminStatusHistory: 'SELECT venture_cmd.admin_status_history($1::uuid,$2::uuid,$3::uuid) AS result',
   adminSetOrganisationStatus: 'SELECT venture_cmd.admin_set_organisation_status($1::uuid,$2::uuid,$3::boolean,$4::uuid,$5::text) AS result',
   courses: 'SELECT venture_cmd.studio_courses($1::uuid,$2::uuid) AS result',
@@ -122,6 +123,7 @@ function fields(command: keyof typeof commands, value: unknown): unknown[] | nul
   const body = value as Record<string, unknown>;
   const count = Object.keys(body).length;
   if (command === 'adminOrganisations') return count === 0 ? [] : null;
+  if (command === 'adminOrganisationPage') return count === 1 && (body.after === null || id(body.after)) ? [body.after] : null;
   if (!id(body.orgId)) return null;
   switch (command) {
     case 'studentCohorts': return count===3&&id(body.courseId)&&(body.after===null||id(body.after))?[body.orgId,body.courseId,body.after]:null;
@@ -384,7 +386,7 @@ export async function workflow(request: Request, action: string) {
     if (!await quizCommands.takeBudget('preauth', null)) return reply(429, { error: 'rate_limited' });
     const actor = await verifyIdentity(token);
     if (!actor) return reply(401, { error: 'unauthorized' });
-    const authorCommand = command === 'adminOrganisations' || command === 'adminSetOrganisationStatus' || command === 'courses' || command === 'createCourse' || command === 'createQuiz' || command === 'enroll' || command === 'candidates' || command === 'createLab' || command === 'createLesson' || command === 'studioLessons' || command === 'studioQuizzes' || command === 'studioLabs' || command === 'reviewQueue' || command === 'reviewPage' || command === 'reviewSearchPage' || command === 'reviewLab' || command === 'releaseLab' || command === 'corrections' || command === 'proposeCorrection' || command === 'approveCorrection' || command === 'rejectCorrection';
+    const authorCommand = command === 'adminOrganisations' || command === 'adminOrganisationPage' || command === 'adminSetOrganisationStatus' || command === 'courses' || command === 'createCourse' || command === 'createQuiz' || command === 'enroll' || command === 'candidates' || command === 'createLab' || command === 'createLesson' || command === 'studioLessons' || command === 'studioQuizzes' || command === 'studioLabs' || command === 'reviewQueue' || command === 'reviewPage' || command === 'reviewSearchPage' || command === 'reviewLab' || command === 'releaseLab' || command === 'corrections' || command === 'proposeCorrection' || command === 'approveCorrection' || command === 'rejectCorrection';
     if ((command === 'quizGradeReviewPage' || command === 'releaseQuizGrade' || completionAuthorCommands.has(command) || authorCommand || command === 'candidatePage' || command === 'adminStatusHistory' || command === 'swapCourseLessons' || command === 'createCodeLab' || command === 'createCodeLabWithCases' || command === 'studioLabStarter' || command === 'studioLabCases' || authorRevisionCommands.has(command) || authorQuizRevisionCommands.has(command) || authorLabRevisionCommands.has(command)) && !actor.mfa) return reply(403, { error: 'mfa_required' });
     // Attempt start uses the read budget so starting a quiz cannot consume its last submission slot.
     const budget = command === 'adminSetOrganisationStatus' || command === 'createCourse' || command === 'createQuiz' || command === 'enroll' || command === 'createLab' || command === 'createLesson' || command === 'completeLesson' || command === 'submitLab' || command === 'submitVersionedLab' || command === 'saveLabDraft' || command === 'discardLabDraft' || command === 'reviewLab' || command === 'releaseLab' || command === 'proposeCorrection' || command === 'approveCorrection' || command === 'rejectCorrection' ? 'submit' : 'read';
