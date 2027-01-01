@@ -2,10 +2,11 @@
 
 Versioned development records, newest first. Each document states its own verification scope; historical checkpoints are not claims about current launch readiness.
 
-Latest verified product checkpoint on the development branch: [v6.40](CHECKPOINT_v6_40.md). The immutable v6.32 tag preserves the initial public baseline.
+Latest verified product checkpoint on the development branch: [v6.41](CHECKPOINT_v6_41.md). The immutable v6.32 tag preserves the initial public baseline.
 
 | Checkpoint | Record |
 | --- | --- |
+| 6.41 | [CHECKPOINT_v6_41.md](CHECKPOINT_v6_41.md) |
 | 6.40 | [CHECKPOINT_v6_40.md](CHECKPOINT_v6_40.md) |
 | 6.39 | [CHECKPOINT_v6_39.md](CHECKPOINT_v6_39.md) |
 | 6.38 | [CHECKPOINT_v6_38.md](CHECKPOINT_v6_38.md) |

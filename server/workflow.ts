@@ -36,6 +36,7 @@ const commands = {
   adminOrganisationPage: 'SELECT venture_cmd.admin_organisation_page($1::uuid,$2::uuid) AS result',
   studioCoursePage: 'SELECT venture_cmd.studio_course_page($1::uuid,$2::uuid,$3::uuid) AS result',
   studentDashboardLessonPage: 'SELECT venture_cmd.student_dashboard_lesson_page($1::uuid,$2::uuid,$3::uuid,$4::uuid) AS result',
+  studentCourseLessonSearchPageV1: 'SELECT venture_cmd.student_course_lesson_search_page($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6::text,$7::text) AS result',
   studentQuizPage: 'SELECT venture_cmd.student_quiz_page($1::uuid,$2::uuid,$3::uuid) AS result',
   studentLabPage: 'SELECT venture_cmd.student_lab_page($1::uuid,$2::uuid,$3::uuid) AS result',
   studentLabGradePage: 'SELECT venture_cmd.student_lab_grade_page($1::uuid,$2::uuid,$3::uuid) AS result',
@@ -113,7 +114,7 @@ const authorRevisionCommands = new Set<keyof typeof commands>(['lessonRevisionSt
 const completionAuthorCommands = new Set<keyof typeof commands>(['cohortTimetable','manageCohortSession','cohortPage','cohortMembers','manageCohort','completionPolicy', 'publishCompletionPolicy', 'completionPolicyHistory', 'staffCompletionLearners', 'staffCompletionStatus', 'staffCompletionRecord', 'staffCompletionHistory']);
 const authorQuizRevisionCommands = new Set<keyof typeof commands>(['quizRevisionState', 'quizRevisionEdition', 'saveQuizRevisionDraft', 'publishQuizRevision', 'quizRevisionHistory', 'studioQuizzesV2']);
 const authorLabRevisionCommands = new Set<keyof typeof commands>(['labRevisionState', 'labRevisionEdition', 'saveLabRevisionDraft', 'publishLabRevision', 'labRevisionHistory', 'studioLabsV2', 'reviewSearchPageV2']);
-const revisionCommands = new Set<keyof typeof commands>([...authorRevisionCommands, 'studentCourseLessonsV2', 'studentLessonsV2', 'courseProgressV2', 'courseProgressPageV2', 'studentCourseLessonPageV2', 'completeLessonRevision']);
+const revisionCommands = new Set<keyof typeof commands>([...authorRevisionCommands, 'studentCourseLessonsV2', 'studentLessonsV2', 'courseProgressV2', 'courseProgressPageV2', 'studentCourseLessonPageV2', 'studentCourseLessonSearchPageV1', 'completeLessonRevision']);
 
 const id = (value: unknown): value is string => typeof value === 'string' && uuid.test(value);
 const label = (value: unknown, max: number): value is string =>
@@ -161,6 +162,9 @@ function fields(command: keyof typeof commands, value: unknown): unknown[] | nul
     }
     case 'studentCourseLessonPageV2':
       return count===4 && id(body.courseId) && (body.after===null||id(body.after)) && (body.focus===null||id(body.focus)) && (body.after===null||body.focus===null) ? [body.orgId,body.courseId,body.after,body.focus] : null;
+    case 'studentCourseLessonSearchPageV1':
+      return count===6 && id(body.courseId) && (body.after===null||id(body.after)) && (body.focus===null||id(body.focus)) && (body.after===null||body.focus===null) && typeof body.query==='string' && body.query.length<=120 && !body.query.includes('\u0000') && typeof body.progress==='string' && ['all','unfinished','complete'].includes(body.progress)
+        ? [body.orgId,body.courseId,body.after,body.focus,body.query.trim(),body.progress] : null;
     case 'courseProgressPageV2':
       return count===3 && (body.after===null||id(body.after)) && typeof body.query==='string' && body.query.length<=120 && !body.query.includes('\u0000') ? [body.orgId,body.after,body.query.trim()] : null;
     case 'staffCompletionLearners':

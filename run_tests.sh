@@ -25,7 +25,6 @@ for suite in 001_security:59 002_rate_limit:14 003_workspace_access:16; do
  END {if (plans!=1 || plan!=expected || passed!=plan || failed>0) {print "FAIL: plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " pgTAP assertions"}
 ' "$out"
 
-
 done
 # Apply the synthetic workflow upgrades to the disposable cluster.
 "${psql[@]}" -f supabase/migrations/20261216201653_synthetic_course_quiz_workflow.sql
@@ -282,4 +281,14 @@ awk '
  /^not ok [0-9]+/ {failed++}
  /^Bail out!/ {failed++}
  END {if (plans!=1 || plan!=24 || passed!=plan || failed>0) {print "FAIL: student workspace pages plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " student workspace page pgTAP assertions"}
+' "$out"
+
+"${psql[@]}" -f supabase/migrations/20270101030000_synthetic_student_lesson_filters.sql
+"${psql[@]}" -f tests/028_student_lesson_search.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=25 || passed!=plan || failed>0) {print "FAIL: student lesson search plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " student lesson search pgTAP assertions"}
 ' "$out"

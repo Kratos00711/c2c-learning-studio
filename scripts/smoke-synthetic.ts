@@ -22,7 +22,7 @@ const approver = { subject: randomUUID(), person: randomUUID(), email: 'workflow
 
 const regressionReads = new Set([
   'workflow/cohortPage','workflow/cohortMembers','workflow/cohortTimetable','workflow/studentCohorts','workflow/studentCohortTimetable',
-  'workflow/courseProgressPageV2','workflow/studentCourseLessonPageV2','workflow/studentDashboardLessonPage',
+  'workflow/courseProgressPageV2','workflow/studentCourseLessonPageV2','workflow/studentCourseLessonSearchPageV1','workflow/studentDashboardLessonPage',
   'workflow/studentQuizPage','workflow/studentLabPage','workflow/studentLabGradePage',
   'workflow/staffCompletionLearners','workflow/staffCompletionStatus','workflow/staffCompletionRecord','workflow/staffCompletionHistory',
   'workflow/completionStatus','workflow/completionRecord','workflow/completionRecordHistory',
@@ -928,6 +928,11 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   await post('lesson page validates cursor syntax','workflow/studentCourseLessonPageV2',400,cookie,{orgId:ownOrg,courseId,after:'invalid',focus:null});
   await post('lesson page rejects unknown valid cursor','workflow/studentCourseLessonPageV2',400,cookie,{orgId:ownOrg,courseId,after:randomUUID(),focus:null});
   await post('lesson page rejects combined continuation and focus','workflow/studentCourseLessonPageV2',400,cookie,{orgId:ownOrg,courseId,after:lessonId,focus:lessonId});
+  const {payload:filteredLessonPage}=await post('student searches and filters the server-side lesson page','workflow/studentCourseLessonSearchPageV1',200,cookie,{orgId:ownOrg,courseId,after:null,focus:null,query:'',progress:'all'});
+  assert.ok(Array.isArray(filteredLessonPage.result.lessons));
+  await post('server lesson filter rejects another tenant','workflow/studentCourseLessonSearchPageV1',403,cookie,{orgId:otherOrg,courseId,after:null,focus:null,query:'',progress:'all'});
+  await post('server lesson filter rejects an unknown progress state','workflow/studentCourseLessonSearchPageV1',400,cookie,{orgId:ownOrg,courseId,after:null,focus:null,query:'',progress:'not-started'});
+  await post('server lesson filter rejects forged identity','workflow/studentCourseLessonSearchPageV1',400,cookie,{orgId:ownOrg,courseId,after:null,focus:null,query:'',progress:'all',subject:learner.subject});
   const {payload:dashboardLessonPage}=await post('student dashboard lessons use the paged endpoint','workflow/studentDashboardLessonPage',200,cookie,{orgId:ownOrg,after:null});
   assert.ok(Array.isArray(dashboardLessonPage.result.lessons));
   const {payload:studentQuizPage}=await post('student practice quizzes use the paged endpoint','workflow/studentQuizPage',200,cookie,{orgId:ownOrg,after:null});

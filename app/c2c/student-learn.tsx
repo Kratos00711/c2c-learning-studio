@@ -30,6 +30,8 @@ export function StudentLearn({ orgId, initialLesson, onUnsavedChange }: { orgId:
   const generation=useRef(0),catalogFlight=useRef(false);
   const [lessonQuery, setLessonQuery] = useState('');
   const [progressFilter, setProgressFilter] = useState('all');
+  const [appliedLessonQuery,setAppliedLessonQuery]=useState('');
+  const [appliedProgressFilter,setAppliedProgressFilter]=useState('all');
   const inFlight = useRef(false);
   const [completionPending, setCompletionPending] = useState(false);
   useEffect(() => { onUnsavedChange?.(completionPending); }, [completionPending, onUnsavedChange]);
@@ -45,7 +47,7 @@ export function StudentLearn({ orgId, initialLesson, onUnsavedChange }: { orgId:
     if (courseId) {
       setLessons(null);setLessonNextAfter(null);setFocusedLesson(null);
       const request=lessonRevisionsEnabled
-        ?sendWorkflow<{result:LessonPage}>('workflow/studentCourseLessonPageV2',{orgId,courseId,after:null,focus:initialLesson?.courseId===courseId?initialLesson.lessonId:null}).then(value=>value.result)
+        ?sendWorkflow<{result:LessonPage}>('workflow/studentCourseLessonSearchPageV1',{orgId,courseId,after:null,focus:initialLesson?.courseId===courseId?initialLesson.lessonId:null,query:appliedLessonQuery,progress:appliedProgressFilter}).then(value=>value.result)
         :sendWorkflow<{result:Lesson[]}>('workflow/studentCourseLessons',{orgId,courseId}).then(value=>({lessons:value.result,nextAfter:null,focusedLesson:null}));
       request.then(value => {
         if (current) {setLessons(value.lessons);setLessonNextAfter(value.nextAfter);setFocusedLesson(value.focusedLesson);}
@@ -65,7 +67,7 @@ export function StudentLearn({ orgId, initialLesson, onUnsavedChange }: { orgId:
       }).finally(() => { if (current) setLoading(false); });
     }
     return () => { current = false; generation.current++; };
-  }, [orgId, courseId, reload, appliedQuery]);
+  }, [orgId, courseId, reload, appliedQuery, appliedLessonQuery, appliedProgressFilter]);
 
   async function moreCourses(){
     if(catalogFlight.current||!nextAfter)return;
@@ -85,7 +87,7 @@ export function StudentLearn({ orgId, initialLesson, onUnsavedChange }: { orgId:
     if(lessonFlight.current||!lessonNextAfter||!courseId)return;
     const current=generation.current;lessonFlight.current=true;setPageBusy(true);setPageError('');
     try{
-      const {result}=await sendWorkflow<{result:LessonPage}>('workflow/studentCourseLessonPageV2',{orgId,courseId,after:lessonNextAfter,focus:null});
+      const {result}=await sendWorkflow<{result:LessonPage}>('workflow/studentCourseLessonSearchPageV1',{orgId,courseId,after:lessonNextAfter,focus:null,query:appliedLessonQuery,progress:appliedProgressFilter});
       if(current===generation.current){
         setLessons(previous=>[...(previous??[]),...result.lessons.filter(item=>!previous?.some(old=>old.lessonId===item.lessonId))]);setLessonNextAfter(result.nextAfter);
         if(openNext&&result.lessons.length){setLessonId(result.lessons[0].lessonId);setStatus('');}
@@ -102,7 +104,7 @@ export function StudentLearn({ orgId, initialLesson, onUnsavedChange }: { orgId:
   const lesson = lessons?.find(item => item.lessonId === lessonId) ?? (focusedLesson?.lessonId===lessonId?focusedLesson:undefined);
   const lessonIndex = lessons?.findIndex(item => item.lessonId === lessonId) ?? -1;
   const filteredCourses = lessonRevisionsEnabled ? courses??[] : courses?.filter(item => `${item.courseTitle ?? 'Untitled course'} ${item.courseId}`.toLowerCase().includes(courseQuery.trim().toLowerCase())) ?? [];
-  const filteredLessons = lessons?.filter(item => item.title.toLowerCase().includes(lessonQuery.trim().toLowerCase()) &&
+  const filteredLessons = lessonRevisionsEnabled ? lessons ?? [] : lessons?.filter(item => item.title.toLowerCase().includes(lessonQuery.trim().toLowerCase()) &&
     (progressFilter === 'all' || (progressFilter === 'complete' ? item.completed : !item.completed))) ?? [];
   async function complete() {
     if (!lesson || inFlight.current) return;
@@ -140,7 +142,7 @@ export function StudentLearn({ orgId, initialLesson, onUnsavedChange }: { orgId:
         const display = duplicate ? `${title} · ${item.courseId}` : title;
         return <li key={item.courseId} className="rounded-[10px] border border-line bg-bg p-4">
           <h4 className="break-words font-semibold">{display}</h4><p className="mt-1 text-sm text-muted">{item.completedCount} of {item.lessonCount} lessons self-marked complete</p>
-          <button type="button" className="secondary mt-3" disabled={pageBusy} onClick={() => { setLoading(true); setLessons(null); setLessonId(null); setLessonQuery(''); setProgressFilter('all'); setCourseId(item.courseId); }}>Open {display}</button>
+          <button type="button" className="secondary mt-3" disabled={pageBusy} onClick={() => { setLoading(true); setLessons(null); setLessonId(null); setLessonQuery(''); setProgressFilter('all'); setAppliedLessonQuery(''); setAppliedProgressFilter('all'); setCourseId(item.courseId); }}>Open {display}</button>
         </li>;
       })}</ul> : <p className="rounded-[10px] border border-line bg-bg p-4 text-muted">{lessonRevisionsEnabled&&appliedQuery?'No enrolled courses match your search.':'No enrolled courses are available in this organisation.'}</p>}
       {pageError&&<p role="alert">{pageError}</p>}
@@ -151,19 +153,19 @@ export function StudentLearn({ orgId, initialLesson, onUnsavedChange }: { orgId:
       <StudentCompletionPolicy key={courseId} orgId={orgId} courseId={courseId} onUnsavedChange={setCompletionPending} />
       <StudentQuizGrades key={'grades-'+courseId} orgId={orgId} courseId={courseId} />
       <StudentCohortTimetable key={courseId} orgId={orgId} courseId={courseId}/>
-      {lessons.length > 0 && <div className="grid gap-2 sm:grid-cols-2">
-        <label>Search loaded lessons<input type="search" maxLength={120} value={lessonQuery} onChange={event => setLessonQuery(event.target.value)} /></label>
+      <form className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]" onSubmit={event=>{event.preventDefault();setLoading(true);setLessonId(null);setAppliedLessonQuery(lessonQuery.trim());setAppliedProgressFilter(progressFilter);setReload(value=>value+1);}}>
+        <label>{lessonRevisionsEnabled?'Search all lessons in this course':'Search loaded lessons'}<input type="search" maxLength={120} value={lessonQuery} onChange={event => setLessonQuery(event.target.value)} /></label>
         <label>Lesson progress<select aria-label="Lesson progress" value={progressFilter} onChange={event => setProgressFilter(event.target.value)}>
           <option value="all">All lessons</option><option value="unfinished">Unfinished</option><option value="complete">Self-marked complete</option>
         </select></label>
-        <p role="status" className="text-sm text-muted sm:col-span-2">{filteredLessons.length} of {lessons.length} loaded lessons match.</p>
-      </div>}
-      {lessons.length ? <ol className="grid gap-3">{filteredLessons.map(item => <li key={item.lessonId} className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-line bg-bg p-4">
+        <button type="submit" className="secondary self-end" disabled={pageBusy||completionPending}>Filter lessons</button>
+      </form>
+      {filteredLessons.length ? <ol className="grid gap-3">{filteredLessons.map(item => <li key={item.lessonId} className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-line bg-bg p-4">
         <div><span className="mr-2 font-mono text-sm text-accent-text">{String(lessons.findIndex(lesson => lesson.lessonId === item.lessonId) + 1).padStart(2, '0')}</span><span className="font-semibold">{item.title}</span>{item.completed && <span className="ml-2 text-xs text-muted">Self-marked complete</span>}</div>
         <button type="button" className="secondary" disabled={completionPending || pageBusy} onClick={() => setLessonId(item.lessonId)}>Open {item.title}</button>
-      </li>)}</ol> : <p className="rounded-[10px] border border-line bg-bg p-4 text-muted">No lessons are available for this course.</p>}
+      </li>)}</ol> : <p className="rounded-[10px] border border-line bg-bg p-4 text-muted">{(lessonRevisionsEnabled?appliedLessonQuery||appliedProgressFilter!=='all':lessonQuery||progressFilter!=='all')?'No lessons match these filters.':'No lessons are available for this course.'}</p>}
       {lessonRevisionsEnabled&&lessonNextAfter&&<button type="button" className="secondary justify-self-start" disabled={pageBusy||completionPending} onClick={()=>void moreLessons()}>{pageBusy?'Loading more lessons…':'Load more lessons'}</button>}
-      <p className="text-xs text-muted">{lessonRevisionsEnabled?`${lessons.length} lessons loaded in course order · 25 per page. Search and progress filters apply to loaded lessons.`:'Showing up to 100 lessons in course order.'}</p>
+      <p role="status" className="text-xs text-muted">{lessonRevisionsEnabled?`${lessons.length} matching lessons loaded · 25 per page. Search and progress filters apply across this course.`:'Showing up to 100 lessons in course order. Filters apply to loaded lessons only.'}</p>
     </>}
     {!loading && !error && courseId && lessonId && lesson && <article className="rounded-[10px] border border-line bg-bg p-4 sm:p-5">
       <h4 className="font-display text-xl font-bold">{lesson.title}</h4>{lessonRevisionsEnabled && <p className="mt-1 text-xs text-muted">Published version {lesson.version}</p>}<p className="mt-4 whitespace-pre-wrap break-words">{lesson.content}</p>

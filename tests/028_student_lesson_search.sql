@@ -1,0 +1,49 @@
+BEGIN;
+SELECT plan(25);
+INSERT INTO venture_data.organizations(org_id) VALUES('76000000-0000-4000-8000-000000000001'),('76000000-0000-4000-8000-000000000003');
+INSERT INTO venture_data.people(person_id,auth_subject,eligible_until) VALUES
+ ('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000011',now()+interval '1 day'),
+ ('76000000-0000-4000-8000-000000000012','76000000-0000-4000-8000-000000000012',now()+interval '1 day');
+INSERT INTO venture_data.courses(org_id,course_id,title) VALUES
+ ('76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001','Search course'),
+ ('76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000002','Other course'),
+ ('76000000-0000-4000-8000-000000000003','76000000-0000-4001-8000-000000000001','Foreign same ID');
+INSERT INTO venture_data.enrollments(org_id,course_id,person_id) VALUES
+ ('76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001','76000000-0000-4000-8000-000000000011'),
+ ('76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000002','76000000-0000-4000-8000-000000000012');
+INSERT INTO venture_data.course_lessons(org_id,course_id,lesson_id,title,content,created_at)
+SELECT '76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001',('76000000-0000-4002-8000-'||lpad(n::text,12,'0'))::uuid,
+ CASE WHEN n=126 THEN 'Late lesson 126 result 100% literal' ELSE 'Lesson '||n END,'Synthetic lesson', '2026-01-01'::timestamptz+((n-1)/3)*interval '1 second'
+FROM generate_series(1,126)n;
+INSERT INTO venture_data.lesson_progress(org_id,course_id,lesson_id,person_id)
+VALUES('76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001','76000000-0000-4002-8000-000000000126','76000000-0000-4000-8000-000000000011');
+
+SET LOCAL ROLE venture_gateway;
+SELECT is(jsonb_array_length(venture_cmd.student_course_lesson_search_page('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001',NULL,NULL,'','all')->'lessons'),25,'filtered lesson first page is bounded');
+SELECT is(venture_cmd.student_course_lesson_search_page('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001',NULL,NULL,'','all')->'lessons'->0->>'lessonId','76000000-0000-4002-8000-000000000001','first page preserves course ordering');
+SELECT is(venture_cmd.student_course_lesson_search_page('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001',NULL,NULL,'','all')->>'nextAfter','76000000-0000-4002-8000-000000000025','cursor is the last visible lesson');
+SELECT is(venture_cmd.student_course_lesson_search_page('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001',NULL,NULL,'126','all')->'lessons'->0->>'title','Late lesson 126 result 100% literal','title search finds a match beyond the first 100');
+SELECT is(venture_cmd.student_course_lesson_search_page('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001',NULL,NULL,'126','all')->>'nextAfter',NULL::text,'single search match has no cursor');
+SELECT is(venture_cmd.student_course_lesson_search_page('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001',NULL,NULL,'%','all')->'lessons'->0->>'title','Late lesson 126 result 100% literal','search treats SQL wildcard as a literal');
+SELECT is(jsonb_array_length(venture_cmd.student_course_lesson_search_page('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001',NULL,NULL,'','complete')->'lessons'),1,'complete filter reads persisted self-marked progress');
+SELECT is(venture_cmd.student_course_lesson_search_page('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001',NULL,NULL,'','complete')->'lessons'->0->>'lessonId','76000000-0000-4002-8000-000000000126','complete filter returns the completed lesson');
+SELECT is((WITH RECURSIVE pages(value) AS(SELECT venture_cmd.student_course_lesson_search_page('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001',NULL,NULL,'','unfinished') UNION ALL SELECT venture_cmd.student_course_lesson_search_page('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001',(value->>'nextAfter')::uuid,NULL,'','unfinished') FROM pages WHERE value->>'nextAfter' IS NOT NULL) SELECT sum(jsonb_array_length(value->'lessons'))::int FROM pages),125,'unfinished filter traverses all pages');
+SELECT is(venture_cmd.student_course_lesson_search_page('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001',NULL,NULL,'126','unfinished')->'lessons','[]'::jsonb,'unfinished filter excludes completed lesson');
+SELECT is(venture_cmd.student_course_lesson_search_page('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001','76000000-0000-4002-8000-000000000025',NULL,'','all')->'lessons'->0->>'lessonId','76000000-0000-4002-8000-000000000026','continuation starts after cursor');
+SELECT is((WITH RECURSIVE pages(value) AS(SELECT venture_cmd.student_course_lesson_search_page('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001',NULL,NULL,'','all') UNION ALL SELECT venture_cmd.student_course_lesson_search_page('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001',(value->>'nextAfter')::uuid,NULL,'','all') FROM pages WHERE value->>'nextAfter' IS NOT NULL) SELECT sum(jsonb_array_length(value->'lessons'))::int FROM pages),126,'all matching lessons remain reachable across page boundaries');
+SELECT is((WITH RECURSIVE pages(value) AS(SELECT venture_cmd.student_course_lesson_search_page('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001',NULL,NULL,'','all') UNION ALL SELECT venture_cmd.student_course_lesson_search_page('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001',(value->>'nextAfter')::uuid,NULL,'','all') FROM pages WHERE value->>'nextAfter' IS NOT NULL) SELECT count(DISTINCT item->>'lessonId')::int FROM pages CROSS JOIN LATERAL jsonb_array_elements(value->'lessons') item),126,'continuation contains no duplicate lessons');
+SELECT is(venture_cmd.student_course_lesson_search_page('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001',NULL,'76000000-0000-4002-8000-000000000126','not in title','all')->'lessons','[]'::jsonb,'focused lesson is independent of list filters');
+SELECT is(venture_cmd.student_course_lesson_search_page('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001',NULL,'76000000-0000-4002-8000-000000000126','not in title','all')->'focusedLesson'->>'lessonId','76000000-0000-4002-8000-000000000126','focused lesson remains scoped and readable');
+SELECT throws_ok($$SELECT venture_cmd.student_course_lesson_search_page('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001','76000000-0000-4002-8000-000000000001','76000000-0000-4002-8000-000000000002','','all')$$,'22023',NULL,'cursor and focus cannot be combined');
+SELECT throws_ok($$SELECT venture_cmd.student_course_lesson_search_page('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001','76000000-0000-4002-8000-000000000999',NULL,'','all')$$,'22023',NULL,'unknown cursor is invalid');
+SELECT throws_ok($$SELECT venture_cmd.student_course_lesson_search_page('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001',NULL,NULL,'','unknown')$$,'22023',NULL,'unknown progress filter is invalid');
+SELECT throws_ok($$SELECT venture_cmd.student_course_lesson_search_page('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000001',NULL,NULL,repeat('x',121),'all')$$,'22023',NULL,'overlong search is invalid');
+SELECT is(has_function_privilege('anon','venture_cmd.student_course_lesson_search_page(uuid,uuid,uuid,uuid,uuid,text,text)','EXECUTE'),false,'anon cannot call lesson search directly');
+SELECT is(has_function_privilege('authenticated','venture_cmd.student_course_lesson_search_page(uuid,uuid,uuid,uuid,uuid,text,text)','EXECUTE'),false,'authenticated cannot call lesson search directly');
+SELECT is(has_function_privilege('venture_gateway','venture_cmd.student_course_lesson_search_page(uuid,uuid,uuid,uuid,uuid,text,text)','EXECUTE'),true,'gateway can call restricted lesson search');
+SELECT is(has_table_privilege('venture_gateway',(SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='venture_data' AND c.relname='course_lessons'),'SELECT'),false,'gateway cannot read raw course lessons');
+SELECT throws_ok($$SELECT venture_cmd.student_course_lesson_search_page('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000003','76000000-0000-4001-8000-000000000001',NULL,NULL,'','all')$$,'42501',NULL,'another organisation has no student lesson data');
+SELECT throws_ok($$SELECT venture_cmd.student_course_lesson_search_page('76000000-0000-4000-8000-000000000011','76000000-0000-4000-8000-000000000001','76000000-0000-4001-8000-000000000002',NULL,NULL,'','all')$$,'42501',NULL,'unenrolled course is denied');
+RESET ROLE;
+SELECT * FROM finish();
+ROLLBACK;
