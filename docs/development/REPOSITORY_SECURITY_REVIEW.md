@@ -49,3 +49,13 @@ The source reorganization changes no application or database behavior. Existing 
 - [Public standard runner billing and storage boundaries](https://docs.github.com/en/billing/concepts/product-billing/github-actions)
 - [Secret scanning scope and remediation](https://docs.github.com/en/code-security/concepts/secret-security/secret-scanning)
 - [Rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)
+
+## Follow-up verification — 1 January 2027
+
+- GitHub's public `main` branch metadata reports `protected: true` and requires the `repository-safety`, `application` and `database` status checks. The authenticated branch-protection detail endpoint returned 403 to the available GitHub connector, so this follow-up does not claim a fresh read of the admin-only details (such as administrator enforcement or force-push settings); those remain documented from the earlier settings review above.
+- The active `Immutable verified checkpoints` ruleset applies update and deletion blocks to `checkpoint-v*` tags and lists no bypass actors.
+- GitHub Actions reported the v6.43 PR workflow successful for commit `57e76ae56e464fa12ad2ae2c01dcc776a913b212`.
+- Local repository safety check passed. Gitleaks v8.30.1 scanned all 40 available commits (about 3.72 MB), with zero findings. `.env.local`, `.env.preview.local`, `.env.staging-admin.local` and `.env.staging-auth.local` are ignored; `.env.example` contains blank credential placeholders.
+- The v6.43 application checkpoint remains pushed and tagged as `checkpoint-v6.43`. PR #9 remains draft and unmerged. Its description still ends at v6.42 because the GitHub connector returned 403 on the authorized description update; code and CI are not affected.
+
+This is a repository hygiene follow-up, not a full credential exposure audit of external services and not an application-security certification.
