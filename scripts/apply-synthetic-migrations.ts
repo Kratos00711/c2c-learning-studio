@@ -281,14 +281,20 @@ migrations.push({
 
 migrations.push({
   file: '20270101050000_synthetic_student_notifications.sql',
-  marker: 'venture synthetic student notification page 20270101050000',
-  query: "SELECT obj_description(to_regprocedure('venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'),'pg_proc')='venture synthetic student notification page 20270101050000' AS present,obj_description(to_regprocedure('venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'),'pg_proc') AS marker",
+  marker: 'venture synthetic student notifications read watermark 20270101050000',
+  query: "SELECT to_regclass('venture_data.student_notification_reads') IS NOT NULL AS present,obj_description(to_regclass('venture_data.student_notification_reads'),'pg_class') AS marker",
 });
 
 migrations.push({
   file: '20270101060000_synthetic_student_notification_cursor_precision.sql',
   marker: 'venture synthetic student notification cursor precision 20270101060000',
   query: "SELECT obj_description(to_regprocedure('venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'),'pg_proc')='venture synthetic student notification cursor precision 20270101060000' AS present,obj_description(to_regprocedure('venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'),'pg_proc') AS marker",
+});
+
+migrations.push({
+  file: '20270101070000_synthetic_studio_assessment_pagination.sql',
+  marker: 'venture synthetic studio quiz catalog cursor page 20270101070000',
+  query: "SELECT obj_description(to_regprocedure('venture_cmd.studio_quiz_catalog_page(uuid,uuid,uuid,text,uuid)'),'pg_proc')='venture synthetic studio quiz catalog cursor page 20270101070000' AND obj_description(to_regprocedure('venture_cmd.studio_lab_catalog_page(uuid,uuid,uuid,text,uuid)'),'pg_proc')='venture synthetic studio lab catalog cursor page 20270101070000' AS present,obj_description(to_regprocedure('venture_cmd.studio_quiz_catalog_page(uuid,uuid,uuid,text,uuid)'),'pg_proc') AS marker",
 });
 
 const db = new Client(syntheticAdminConfig());

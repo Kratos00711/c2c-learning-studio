@@ -66,6 +66,14 @@ try {
   const courses = await post('workflow/courses', { orgId: org }, 200);
   assert.ok(Array.isArray(courses.result) && courses.result.length === 1, 'Preview course missing');
   const courseId = courses.result[0].courseId;
+  const quizCatalog = await post('workflow/studioQuizCatalogPage', { orgId: org, courseId, after: null }, 200);
+  assert.ok(Array.isArray(quizCatalog.result?.quizzes) && quizCatalog.result.quizzes.length === 1, 'Cursor quiz catalog missing');
+  assert.equal(quizCatalog.result.nextAfter, null, 'Short quiz catalog should not expose a continuation cursor');
+  const labCatalog = await post('workflow/studioLabCatalogPage', { orgId: org, courseId, after: null }, 200);
+  assert.ok(Array.isArray(labCatalog.result?.labs) && labCatalog.result.labs.length === 1, 'Cursor lab catalog missing');
+  assert.equal(labCatalog.result.nextAfter, null, 'Short lab catalog should not expose a continuation cursor');
+  await post('workflow/studioQuizCatalogPage', { orgId: org, courseId, after: { title: 'incomplete' } }, 400);
+  await post('workflow/studioLabCatalogPage', { orgId: org, courseId, after: { title: 'incomplete' } }, 400);
   for (const action of ['studioLessons', 'studioQuizzes', 'studioLabs']) {
     const payload = await post(`workflow/${action}`, { orgId: org, courseId }, 200);
     assert.ok(Array.isArray(payload.result) && payload.result.length === 1, `Preview ${action} missing`);

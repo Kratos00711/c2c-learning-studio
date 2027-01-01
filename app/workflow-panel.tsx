@@ -19,6 +19,8 @@ type Lesson = { lessonId: string; title: string; content: string; courseTitle: s
 type StudioLesson = { lessonId: string; title: string; content: string };
 type StudioQuiz = { quizId: string; title: string; published: boolean; rootQuizId?: string; edition?: number };
 type StudioLab = { labId: string; title: string; instructions: string; rootLabId?: string; edition?: number };
+type StudioQuizPage = { quizzes: StudioQuiz[]; nextAfter: { title: string; quizId: string } | null };
+type StudioLabPage = { labs: StudioLab[]; nextAfter: { title: string; labId: string } | null };
 type CourseProgress = { courseId: string; courseTitle: string | null; lessonCount: number; completedCount: number };
 type Candidate = { studentId: string; status: 'available' | 'enrolled' | 'inactive' };
 type CandidateFilter = Candidate['status'] | 'all';
@@ -65,6 +67,9 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
   const [quizReleasePending, setQuizReleasePending] = useState(false);
   const [studioQuizzes, setStudioQuizzes] = useState<StudioQuiz[]>([]);
   const [studioLabs, setStudioLabs] = useState<StudioLab[]>([]);
+  const [studioAssessmentCourse, setStudioAssessmentCourse] = useState<string | null>(null);
+  const [studioQuizAfter, setStudioQuizAfter] = useState<StudioQuizPage['nextAfter']>(null);
+  const [studioLabAfter, setStudioLabAfter] = useState<StudioLabPage['nextAfter']>(null);
   const [progress, setProgress] = useState<CourseProgress[]>([]);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [quizzesAfter, setQuizzesAfter] = useState<string | null>(null);
@@ -166,6 +171,7 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
         options, correctIndex: Number(fields.get('correct')),
       });
       setStudioQuizzes([]);
+      setStudioQuizAfter(null);
       setQuizOptionCount(2);
       setQuizCorrect('');
       form.reset();
@@ -191,6 +197,7 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
       await workflow<string>(action, labCases.length ? { ...base, language, starterCode, cases: labCases } :
         action === 'createLab' ? base : { ...base, language, starterCode });
       setStudioLabs([]);
+      setStudioLabAfter(null);
       setStudioLabStarters({});
       setStudioLabCases({});
       setLabCases([]);
@@ -451,20 +458,25 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
           if (quizRevisionDirty || labRevisionDirty) return;
           setEditingQuiz(null);
           setEditingLab(null);
+          setStudioAssessmentCourse(String(courseId));
           setStudioQuizzes([]);
           setStudioLabs([]);
+          setStudioQuizAfter(null);
+          setStudioLabAfter(null);
           void run(async () => {
             const [quizzes, labs] = await Promise.all([
-              workflow<StudioQuiz[]>('studioQuizzesV2', { courseId }),
-              workflow<StudioLab[]>('studioLabsV2', { courseId }),
+              workflow<StudioQuizPage>('studioQuizCatalogPage', { courseId, after: null }),
+              workflow<StudioLabPage>('studioLabCatalogPage', { courseId, after: null }),
             ]);
-            setStudioQuizzes(quizzes);
-            setStudioLabs(labs);
-            return quizzes.length || labs.length ? 'Assessments loaded.' : 'No assessments found for this course.';
+            setStudioQuizzes(quizzes.quizzes);
+            setStudioLabs(labs.labs);
+            setStudioQuizAfter(quizzes.nextAfter);
+            setStudioLabAfter(labs.nextAfter);
+            return quizzes.quizzes.length || labs.labs.length ? 'Assessments loaded.' : 'No assessments found for this course.';
           });
         }}>
           <h3 className="text-lg font-semibold">Course assessments</h3>
-          <label>Course<select name="courseId" required disabled={busy || quizRevisionDirty || labRevisionDirty} onChange={() => { setStudioQuizzes([]); setStudioLabs([]); setEditingQuiz(null); setEditingLab(null); }}>
+          <label>Course<select name="courseId" required disabled={busy || quizRevisionDirty || labRevisionDirty} onChange={event => { setStudioAssessmentCourse(event.target.value); setStudioQuizzes([]); setStudioLabs([]); setStudioQuizAfter(null); setStudioLabAfter(null); setEditingQuiz(null); setEditingLab(null); }}>
             {courses.map(course => <option key={course.courseId} value={course.courseId}>{course.title}</option>)}
           </select></label>
           <button disabled={busy || quizRevisionDirty || labRevisionDirty} type="submit" className="secondary justify-self-start">Load quizzes and labs</button>
@@ -478,6 +490,14 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
             setEditingQuiz(current => current === root ? null : root);
           }}>Edit quiz editions</button>
         </section>)}
+        {studioQuizAfter && <button type="button" className="secondary justify-self-start" disabled={busy || quizRevisionDirty || !studioAssessmentCourse} onClick={() => void run(async () => {
+          if (!studioAssessmentCourse || !studioQuizAfter) return 'Select a course and load its quizzes first.';
+          const page = await workflow<StudioQuizPage>('studioQuizCatalogPage', { courseId: studioAssessmentCourse, after: studioQuizAfter });
+          setStudioQuizzes(current => [...current, ...page.quizzes]);
+          setStudioQuizAfter(page.nextAfter);
+          return `Loaded ${page.quizzes.length} more quizzes.`;
+        })}>Load more quizzes</button>}
+        {studioQuizzes.length > 0 && <p role="status" className="text-sm text-muted">{studioQuizzes.length} quizzes loaded · 25 per page.</p>}
         {editingQuiz && <QuizRevisionEditor key={editingQuiz} orgId={orgId} quizId={editingQuiz} onUnsavedChange={setQuizRevisionDirty} />}
         {studioLabs.map(lab => <section key={lab.labId} className="grid gap-2 border-t border-slate-200 pt-4">
           <h4 className="font-semibold">Lab: {lab.title}</h4>
@@ -506,6 +526,14 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
             </details>) : <p>No test cases were published for this lab.</p>}
           </section>}
         </section>)}
+        {studioLabAfter && <button type="button" className="secondary justify-self-start" disabled={busy || labRevisionDirty || !studioAssessmentCourse} onClick={() => void run(async () => {
+          if (!studioAssessmentCourse || !studioLabAfter) return 'Select a course and load its labs first.';
+          const page = await workflow<StudioLabPage>('studioLabCatalogPage', { courseId: studioAssessmentCourse, after: studioLabAfter });
+          setStudioLabs(current => [...current, ...page.labs]);
+          setStudioLabAfter(page.nextAfter);
+          return `Loaded ${page.labs.length} more labs.`;
+        })}>Load more labs</button>}
+        {studioLabs.length > 0 && <p role="status" className="text-sm text-muted">{studioLabs.length} labs loaded · 25 per page.</p>}
         {editingLab && <LabRevisionEditor key={editingLab} orgId={orgId} labId={editingLab} onUnsavedChange={setLabRevisionDirty} />}
         {courses.length > 0 && <form method="post" className="grid gap-3" onSubmit={createLab}>
           <h3 className="text-lg font-semibold">Publish text lab</h3>

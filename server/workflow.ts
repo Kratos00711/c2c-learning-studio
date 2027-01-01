@@ -53,6 +53,7 @@ const commands = {
   publishQuizRevision: 'SELECT venture_cmd.publish_quiz_revision($1::uuid,$2::uuid,$3::uuid,$4::int,$5::uuid) AS result',
   quizRevisionHistory: 'SELECT venture_cmd.quiz_revision_history($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
   studioQuizzesV2: 'SELECT venture_cmd.studio_quiz_catalog_v2($1::uuid,$2::uuid,$3::uuid) AS result',
+  studioQuizCatalogPage: 'SELECT venture_cmd.studio_quiz_catalog_page($1::uuid,$2::uuid,$3::uuid,$4::text,$5::uuid) AS result',
   quizzesV3: 'SELECT venture_cmd.student_quiz_attempt_status_v3($1::uuid,$2::uuid) AS result',
   labRevisionState: 'SELECT venture_cmd.lab_revision_state($1::uuid,$2::uuid,$3::uuid) AS result',
   labRevisionEdition: 'SELECT venture_cmd.lab_revision_edition($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
@@ -60,6 +61,7 @@ const commands = {
   publishLabRevision: 'SELECT venture_cmd.publish_lab_revision($1::uuid,$2::uuid,$3::uuid,$4::int,$5::uuid) AS result',
   labRevisionHistory: 'SELECT venture_cmd.lab_revision_history($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
   studioLabsV2: 'SELECT venture_cmd.studio_lab_catalog_v2($1::uuid,$2::uuid,$3::uuid) AS result',
+  studioLabCatalogPage: 'SELECT venture_cmd.studio_lab_catalog_page($1::uuid,$2::uuid,$3::uuid,$4::text,$5::uuid) AS result',
   labsV2: 'SELECT venture_cmd.enrolled_text_labs_v2($1::uuid,$2::uuid) AS result',
   reviewSearchPageV2: 'SELECT venture_cmd.lab_review_search_page_v2($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::text,$6::text) AS result',
   quizzes: 'SELECT venture_cmd.enrolled_quizzes($1::uuid,$2::uuid) AS result',
@@ -114,8 +116,8 @@ const commands = {
 } as const;
 const authorRevisionCommands = new Set<keyof typeof commands>(['lessonRevisionState', 'lessonRevisionHistory', 'lessonRevisionHistoryPage', 'saveLessonRevisionDraft', 'publishLessonRevision']);
 const completionAuthorCommands = new Set<keyof typeof commands>(['cohortTimetable','manageCohortSession','cohortPage','cohortMembers','manageCohort','completionPolicy', 'publishCompletionPolicy', 'completionPolicyHistory', 'staffCompletionLearners', 'staffCompletionStatus', 'staffCompletionRecord', 'staffCompletionHistory']);
-const authorQuizRevisionCommands = new Set<keyof typeof commands>(['quizRevisionState', 'quizRevisionEdition', 'saveQuizRevisionDraft', 'publishQuizRevision', 'quizRevisionHistory', 'studioQuizzesV2']);
-const authorLabRevisionCommands = new Set<keyof typeof commands>(['labRevisionState', 'labRevisionEdition', 'saveLabRevisionDraft', 'publishLabRevision', 'labRevisionHistory', 'studioLabsV2', 'reviewSearchPageV2']);
+const authorQuizRevisionCommands = new Set<keyof typeof commands>(['quizRevisionState', 'quizRevisionEdition', 'saveQuizRevisionDraft', 'publishQuizRevision', 'quizRevisionHistory', 'studioQuizzesV2', 'studioQuizCatalogPage']);
+const authorLabRevisionCommands = new Set<keyof typeof commands>(['labRevisionState', 'labRevisionEdition', 'saveLabRevisionDraft', 'publishLabRevision', 'labRevisionHistory', 'studioLabsV2', 'studioLabCatalogPage', 'reviewSearchPageV2']);
 const revisionCommands = new Set<keyof typeof commands>([...authorRevisionCommands, 'studentCourseLessonsV2', 'studentLessonsV2', 'courseProgressV2', 'courseProgressPageV2', 'studentCourseLessonPageV2', 'studentCourseLessonSearchPageV1', 'completeLessonRevision']);
 
 const id = (value: unknown): value is string => typeof value === 'string' && uuid.test(value);
@@ -286,6 +288,14 @@ function fields(command: keyof typeof commands, value: unknown): unknown[] | nul
       return count === 5 && id(body.courseId) && typeof body.prefix === 'string' && /^[0-9a-f]{0,32}$/.test(body.prefix)
         && (body.status === 'all' || body.status === 'available' || body.status === 'enrolled' || body.status === 'inactive')
         && (body.after === null || id(body.after)) ? [body.orgId, body.courseId, body.prefix, body.status, body.after] : null;
+    case 'studioQuizCatalogPage':
+      return count === 3 && id(body.courseId) && (body.after === null || (body.after !== undefined && typeof body.after === 'object' && !Array.isArray(body.after)
+        && Object.keys(body.after).length === 2 && label((body.after as Record<string, unknown>).title, 120) && id((body.after as Record<string, unknown>).quizId)))
+        ? [body.orgId, body.courseId, body.after === null ? null : (body.after as { title: string }).title.trim(), body.after === null ? null : (body.after as { quizId: string }).quizId] : null;
+    case 'studioLabCatalogPage':
+      return count === 3 && id(body.courseId) && (body.after === null || (body.after !== undefined && typeof body.after === 'object' && !Array.isArray(body.after)
+        && Object.keys(body.after).length === 2 && label((body.after as Record<string, unknown>).title, 120) && id((body.after as Record<string, unknown>).labId)))
+        ? [body.orgId, body.courseId, body.after === null ? null : (body.after as { title: string }).title.trim(), body.after === null ? null : (body.after as { labId: string }).labId] : null;
     case 'candidates':
     case 'studioLessons':
     case 'studentCourseLessons':

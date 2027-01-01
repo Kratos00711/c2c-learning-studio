@@ -35,8 +35,8 @@ const regressionReads = new Set([
   'workflow/lessonRevisionHistory', 'workflow/lessonRevisionHistoryPage', 'workflow/lessonRevisionState', 'workflow/lessons',
   'workflow/labRevisionState', 'workflow/labRevisionHistory', 'workflow/studioLabsV2', 'workflow/labsV2', 'workflow/reviewSearchPageV2', 'workflow/quizRevisionState', 'workflow/quizRevisionHistory', 'workflow/studioQuizzesV2', 'workflow/quizzesV3', 'workflow/quizzes', 'workflow/quizzesV2', 'workflow/reviewQueue', 'workflow/reviewPage', 'workflow/reviewSearchPage', 'workflow/studentCourseLessons',
   'workflow/studentCourseLessonsV2', 'workflow/studentLabSamples', 'workflow/studentLabStarter',
-  'workflow/studentLessonsV2', 'workflow/studioLabCases', 'workflow/studioLabStarter',
-  'workflow/studioLabs', 'workflow/studioLessons', 'workflow/studioQuizzes',
+  'workflow/studentLessonsV2', 'workflow/studioLabCases', 'workflow/studioLabStarter', 'workflow/studioLabCatalogPage',
+  'workflow/studioLabs', 'workflow/studioLessons', 'workflow/studioQuizzes', 'workflow/studioQuizCatalogPage',
 ]);
 
 async function seedWorkflow(client: Client) {
