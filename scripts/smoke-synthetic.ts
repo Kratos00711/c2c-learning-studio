@@ -22,7 +22,8 @@ const approver = { subject: randomUUID(), person: randomUUID(), email: 'workflow
 
 const regressionReads = new Set([
   'workflow/cohortPage','workflow/cohortMembers','workflow/cohortTimetable','workflow/studentCohorts','workflow/studentCohortTimetable',
-  'workflow/courseProgressPageV2','workflow/studentCourseLessonPageV2',
+  'workflow/courseProgressPageV2','workflow/studentCourseLessonPageV2','workflow/studentDashboardLessonPage',
+  'workflow/studentQuizPage','workflow/studentLabPage','workflow/studentLabGradePage',
   'workflow/staffCompletionLearners','workflow/staffCompletionStatus','workflow/staffCompletionRecord','workflow/staffCompletionHistory',
   'workflow/completionStatus','workflow/completionRecord','workflow/completionRecordHistory',
   'workflow/quizGradeReviewPage','workflow/studentQuizGradePage',
@@ -927,6 +928,19 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   await post('lesson page validates cursor syntax','workflow/studentCourseLessonPageV2',400,cookie,{orgId:ownOrg,courseId,after:'invalid',focus:null});
   await post('lesson page rejects unknown valid cursor','workflow/studentCourseLessonPageV2',400,cookie,{orgId:ownOrg,courseId,after:randomUUID(),focus:null});
   await post('lesson page rejects combined continuation and focus','workflow/studentCourseLessonPageV2',400,cookie,{orgId:ownOrg,courseId,after:lessonId,focus:lessonId});
+  const {payload:dashboardLessonPage}=await post('student dashboard lessons use the paged endpoint','workflow/studentDashboardLessonPage',200,cookie,{orgId:ownOrg,after:null});
+  assert.ok(Array.isArray(dashboardLessonPage.result.lessons));
+  const {payload:studentQuizPage}=await post('student practice quizzes use the paged endpoint','workflow/studentQuizPage',200,cookie,{orgId:ownOrg,after:null});
+  assert.ok(Array.isArray(studentQuizPage.result.quizzes));
+  assert.ok(studentQuizPage.result.quizzes.every((item:{answer?:unknown;correctIndex?:unknown})=>item.answer===undefined&&item.correctIndex===undefined));
+  const {payload:studentLabPage}=await post('student practice labs use the paged endpoint','workflow/studentLabPage',200,cookie,{orgId:ownOrg,after:null});
+  assert.ok(Array.isArray(studentLabPage.result.labs));
+  const {payload:studentLabGrades}=await post('student feedback uses the released-grade page','workflow/studentLabGradePage',200,cookie,{orgId:ownOrg,after:null});
+  assert.ok(Array.isArray(studentLabGrades.result.grades));
+  const {payload:otherTenantQuizzes}=await post('student dashboard pages return no data for another tenant','workflow/studentQuizPage',200,cookie,{orgId:otherOrg,after:null});
+  assert.deepEqual(otherTenantQuizzes.result.quizzes,[]);
+  await post('student dashboard pages reject a forged actor','workflow/studentLabPage',400,cookie,{orgId:ownOrg,after:null,subject:learner.subject});
+  await post('student dashboard page cursor must be a UUID','workflow/studentLabGradePage',400,cookie,{orgId:ownOrg,after:'invalid'});
   const group=randomUUID(),createGroup={orgId:ownOrg,courseId,cohortId:group,expectedVersion:0,requestId:randomUUID(),action:'create',title:'Synthetic cohort',learnerId:null};
   const {payload:createdGroup}=await post('assigned author creates course cohort','workflow/manageCohort',200,staffCookie,createGroup);assert.equal(createdGroup.result.version,1);
   const {payload:retryGroup}=await post('cohort create retry preserves version and audit','workflow/manageCohort',200,staffCookie,createGroup);assert.deepEqual(retryGroup.result,createdGroup.result);

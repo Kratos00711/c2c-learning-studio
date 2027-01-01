@@ -170,7 +170,7 @@ try {
   await page.unroute('**/api/workflow/courseProgress*');
   stage = 'dashboard retry';
   await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.getByText('Lists are limited to the first 100 records per category.', { exact: false })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByText('Dashboard lists load 25 items per page and can continue through the full tenant-scoped result.', { exact: false })).toBeVisible({ timeout: 20000 });
   await expect(page.getByText('Getting started with c2c').first()).toBeVisible();
   stage = 'student dashboard accessibility';
   await accessibility('student dashboard');
@@ -185,17 +185,22 @@ try {
   const searchDialog = page.getByRole('dialog', { name: 'Search workspace screens' });
   const query = searchDialog.getByRole('searchbox', { name: 'Search screens' });
   stage = 'student workspace search';
+  stage = 'workspace shortcut focus';
   await searchButton.focus();
   await page.keyboard.press('/');
   await expect(query).toBeFocused();
+  stage = 'workspace search empty state';
   await expect(searchDialog.getByRole('button', { name: 'Review', exact: true })).toHaveCount(0);
   await query.fill('no such screen');
   await expect(searchDialog.getByRole('status')).toHaveText('No matching screens.');
   await query.press('Enter');
+  stage = 'workspace search remains open on no match';
   await expect(searchDialog).toBeVisible();
+  stage = 'workspace feedback search result';
   await query.fill('submission receipt');
   await expect(searchDialog.getByRole('button', { name: 'Feedback', exact: true })).toBeVisible();
   await query.press('Enter');
+  stage = 'workspace feedback navigation';
   await expect(studentNav.getByRole('button', { name: 'Feedback', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(searchButton).toBeFocused();
   await searchButton.click();
@@ -216,27 +221,38 @@ try {
   console.log('ok - student searches permitted screens, uses keyboard focus, and can turn off the slash shortcut');
   // Empty states are simulated; the following navigation reloads real synthetic data.
   await studentNav.getByRole('button', { name: 'Learn' }).click();
-  await page.route('**/api/workflow/*', route => route.fulfill({ status: 200, contentType: 'application/json', body: '{"result":[]}' }));
+  await page.route('**/api/workflow/*', route => {
+    const action=new URL(route.request().url()).pathname.split('/').at(-1);
+    const pages:Record<string,unknown>={
+      courseProgressPageV2:{courses:[],nextAfter:null},studentDashboardLessonPage:{lessons:[],nextAfter:null},
+      studentQuizPage:{quizzes:[],nextAfter:null},studentLabPage:{labs:[],nextAfter:null},studentLabGradePage:{grades:[],nextAfter:null},
+    };
+    return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({result:pages[action??'']??[]})});
+  });
   await studentNav.getByRole('button', { name: 'Today' }).click();
+  stage='student dashboard empty states';
   await expect(page.getByText('No enrolled courses are available in this organisation.')).toBeVisible({ timeout: 20000 });
-  await expect(page.getByText('No unfinished lessons are available right now.')).toBeVisible();
+  await expect(page.getByText('No unfinished lesson in the loaded page.')).toBeVisible();
   await page.unroute('**/api/workflow/*');
   stage = 'dashboard available practice summary';
   await studentNav.getByRole('button', { name: 'Learn' }).click();
-  await page.route('**/api/workflow/quizzesV*', route => route.fulfill({ json: { result: [
-    { status: 'not_started', deadline: null, serverTime: '2026-01-01T00:00:00Z' },
-    { status: 'closed', deadline: '2026-01-01T00:00:00Z', serverTime: '2026-01-01T00:01:00Z' },
-    { status: 'submitted', deadline: null, serverTime: '2026-01-01T00:00:00Z' },
-  ] } }));
-  await page.route('**/api/workflow/labs*', route => route.fulfill({ json: { result: [{ submitted: false }, { submitted: true }] } }));
+  await page.route('**/api/workflow/studentQuizPage', route => route.fulfill({ json: { result: { quizzes: [
+    { quizId:'11111111-1111-4111-8111-111111111111',status: 'not_started', deadline: null, serverTime: '2026-01-01T00:00:00Z' },
+    { quizId:'22222222-2222-4222-8222-222222222222',status: 'closed', deadline: '2026-01-01T00:00:00Z', serverTime: '2026-01-01T00:01:00Z' },
+    { quizId:'33333333-3333-4333-8333-333333333333',status: 'submitted', deadline: null, serverTime: '2026-01-01T00:00:00Z' },
+  ],nextAfter:null } } }));
+  await page.route('**/api/workflow/studentLabPage', route => route.fulfill({ json: { result: { labs:[
+    {labId:'44444444-4444-4444-8444-444444444444',submitted:false},
+    {labId:'55555555-5555-4555-8555-555555555555',submitted:true},
+  ],nextAfter:null } } }));
   await studentNav.getByRole('button', { name: 'Today' }).click();
   const practiceSummary = page.getByRole('region', { name: 'Practice summary' });
   await expect(practiceSummary.getByText('2', { exact: true })).toBeVisible({ timeout: 20000 });
   await expect(practiceSummary.getByText('Closed quizzes: 1', { exact: true })).toBeVisible();
   await practiceSummary.getByRole('button', { name: 'Open Practice' }).click();
   await expect(studentNav.getByRole('button', { name: 'Practice', exact: true })).toHaveAttribute('aria-current', 'page');
-  await page.unroute('**/api/workflow/quizzesV*');
-  await page.unroute('**/api/workflow/labs*');
+  await page.unroute('**/api/workflow/studentQuizPage');
+  await page.unroute('**/api/workflow/studentLabPage');
   console.log('ok - dashboard counts available practice, separates closed quizzes and opens Practice (responses simulated)');
   await studentNav.getByRole('button', { name: 'Learn' }).click();
   await studentNav.getByRole('button', { name: 'Today' }).click();
@@ -322,9 +338,9 @@ try {
     await expect(page.getByText(text).first()).toBeVisible({ timeout: 20000 });
   }
   stage = 'quiz deadline behavior';
-  await page.route('**/api/workflow/quizzesV*', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ result: [
+  await page.route('**/api/workflow/studentQuizPage', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ result: { quizzes: [
     { quizId: '33333333-3333-4333-8333-000000000001', title: 'Expiry UI fixture', courseTitle: 'Synthetic', status: 'not_started', deadline: null, submittedAt: null, receipt: null, serverTime: new Date().toISOString() },
-  ] }) }));
+  ],nextAfter:null } }) }));
   await page.route('**/api/workflow/startQuizV2', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ result: {
     attemptId: '44444444-4444-4444-8444-000000000001', prompt: 'Deadline test', deadline: new Date(Date.now() + 5000).toISOString(), serverTime: new Date().toISOString(), submitted: false,
     options: [{ optionId: '55555555-5555-4555-8555-000000000001', label: 'Option one' }],
@@ -336,13 +352,13 @@ try {
   await expect(page.getByRole('button', { name: 'Submit answer' })).toHaveCount(0);
   await expect(page.getByRole('listitem').filter({ hasText: 'Expiry UI fixture' }).getByRole('button', { name: 'Closed', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Close quiz' }).click();
-  await page.unroute('**/api/workflow/quizzesV*');
+  await page.unroute('**/api/workflow/studentQuizPage');
   await page.unroute('**/api/workflow/startQuizV2');
-  await page.route('**/api/workflow/quizzesV*', route => route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"temporarily_unavailable"}' }));
+  await page.route('**/api/workflow/studentQuizPage', route => route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"temporarily_unavailable"}' }));
   await page.getByRole('button', { name: 'Load my quizzes' }).click();
   await expect(page.locator('section[aria-label="Enrolled quizzes"] > p[role="status"]')).toContainText('temporarily unavailable', { timeout: 20000 });
   await expect(page.getByRole('listitem').filter({ hasText: 'Expiry UI fixture' })).toHaveCount(0);
-  await page.unroute('**/api/workflow/quizzesV*');
+  await page.unroute('**/api/workflow/studentQuizPage');
   console.log('ok - quiz closes at deadline without submission (responses simulated)');
   stage = 'opening the authenticated lab draft';
   const lab = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Introduce your project', exact: true }) });
@@ -390,7 +406,7 @@ try {
   await expect(status).toHaveText('Choose an available organisation.');
   await page.getByRole('button', { name: 'Check access' }).click();
   await expect(page.getByRole('heading', { name: 'Your studio' })).toBeVisible();
-  await expect(page.getByText('Showing up to the first 100 assigned courses.')).toBeVisible({ timeout: 20000 });
+  await expect(page.getByText('1 assigned courses loaded · 25 per page')).toBeVisible({ timeout: 20000 });
   stage = 'organisation dashboard accessibility';
   await accessibility('organisation dashboard');
   await page.screenshot({ path: resolve('evidence/c2c-organisation-portal.png') });
@@ -519,6 +535,7 @@ try {
   console.log('ok - browser MFA, organisation studio, admin access and sign-out');
 } catch (error) {
   // Do not dump request bodies, cookies, credentials or MFA values on failure.
+  if (error instanceof Error) console.error('Browser assertion:', error.message.split('\n').slice(0, 8).join(' '));
   if (stage === 'simulated dashboard error' && error instanceof Error) console.error('Dashboard assertion:', error.message.split('\n')[0]);
   if (stage.startsWith('queue ') && error instanceof Error) console.error('Queue assertion:', error.message.split('\n').slice(0, 3).join(' '));
   console.error(`Synthetic browser verification failed during ${stage}; no credentials or browser trace recorded.`);

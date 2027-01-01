@@ -32,7 +32,10 @@ type PublishedLabCase = LabCase & { position: number };
 type SampleLabCase = Pick<LabCase, 'label' | 'input' | 'expected'>;
 type Review = { submissionId: string; labTitle: string; studentId: string; content: string; score: number | null; feedback: string | null; released: boolean; labId?: string; rootLabId?: string; edition?: number };
 type ReviewPage = { submissions: Review[]; nextAfter: string | null };
-type Grade = { labId: string; score: number; feedback: string; releasedAt: string };
+type Grade = { labId: string; title: string; courseTitle: string | null; edition: number; score: number; feedback: string; releasedAt: string };
+type StudentQuizPage = { quizzes: QuizWire[]; nextAfter: string | null };
+type StudentLabPage = { labs: Lab[]; nextAfter: string | null };
+type StudentLabGradePage = { grades: Grade[]; nextAfter: string | null };
 type Correction = { correctionId: string; proposedBy: string; score: number; feedback: string; reason: string; approvedAt: string | null; rejectedAt: string | null; rejectionReason: string | null };
 type QuizWire = { quizId: string; title: string; courseTitle: string | null; status: QuizStatus; deadline: string | null; submittedAt: string | null; receipt: string | null; serverTime: string; rootQuizId?: string; edition?: number };
 type Quiz = QuizWire & { localDeadline: number | null };
@@ -64,7 +67,9 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
   const [studioLabs, setStudioLabs] = useState<StudioLab[]>([]);
   const [progress, setProgress] = useState<CourseProgress[]>([]);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
+  const [quizzesAfter, setQuizzesAfter] = useState<string | null>(null);
   const [labs, setLabs] = useState<Lab[]>([]);
+  const [labsAfter, setLabsAfter] = useState<string | null>(null);
   const [labSubmissions, setLabSubmissions] = useState<Record<string, LabSubmission>>({});
   const [labDrafts, setLabDrafts] = useState<Record<string, LabDraft>>({});
   const [labStarters, setLabStarters] = useState<Record<string, LabStarter>>({});
@@ -82,6 +87,7 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
   const [reviewFilter, setReviewFilter] = useState<'all' | 'needs_review' | 'awaiting_release' | 'released'>('all');
   const [reviewSearch, setReviewSearch] = useState('');
   const [grades, setGrades] = useState<Grade[]>([]);
+  const [gradesAfter, setGradesAfter] = useState<string | null>(null);
   const [corrections, setCorrections] = useState<Record<string, Correction[]>>({});
   const [correctionRequests, setCorrectionRequests] = useState<Record<string, string>>({});
   const [rejectionRequests, setRejectionRequests] = useState<Record<string, string>>({});
@@ -704,15 +710,23 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
         </div>
         <div hidden={view !== 'all' && view !== 'practice'} className={view !== 'all' && view !== 'practice' ? 'hidden' : 'grid gap-4'}>
         <button className="secondary justify-self-start" disabled={busy} type="button" onClick={() => {
-          setQuizzes([]); setSelection(null);
+          setQuizzes([]); setQuizzesAfter(null); setSelection(null);
           void run(async () => {
-            const available = await workflow<QuizWire[]>('quizzesV3');
+            const available = await workflow<StudentQuizPage>('studentQuizPage', { after: null });
             const receivedAt = Date.now();
             setAttemptNow(receivedAt);
-            setQuizzes(available.map(item => ({ ...item, localDeadline: localQuizDeadline(item.deadline, item.serverTime, receivedAt) })));
-            return available.length ? 'Quizzes loaded.' : 'No published quizzes in your enrolled courses.';
+            setQuizzes(available.quizzes.map(item => ({ ...item, localDeadline: localQuizDeadline(item.deadline, item.serverTime, receivedAt) })));
+            setQuizzesAfter(available.nextAfter);
+            return available.quizzes.length ? 'Quizzes loaded.' : 'No published quizzes in your enrolled courses.';
           });
         }}>Load my quizzes</button>
+        {quizzesAfter && <button className="secondary justify-self-start" disabled={busy} type="button" onClick={() => void run(async () => {
+          const available = await workflow<StudentQuizPage>('studentQuizPage', { after: quizzesAfter });
+          const receivedAt = Date.now(); setAttemptNow(receivedAt);
+          setQuizzes(current => [...current, ...available.quizzes.filter(item => !current.some(existing => existing.quizId === item.quizId)).map(item => ({ ...item, localDeadline: localQuizDeadline(item.deadline, item.serverTime, receivedAt) }))]);
+          setQuizzesAfter(available.nextAfter);
+          return 'More quizzes loaded.';
+        })}>Load more quizzes</button>}
         <ul className="grid gap-2">
           {quizzes.map(quiz => { const phase = effectiveQuizStatus(quiz.status, quiz.localDeadline, attemptNow); return <li className="flex flex-wrap items-center justify-between gap-2" key={quiz.quizId}>
             <span>{quiz.title}<small className="block text-muted">Edition {quiz.edition ?? 1} · one attempt per edition</small>{quiz.courseTitle && <small className="block text-slate-600">{quiz.courseTitle}</small>}
@@ -731,7 +745,7 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
             })}>{phase === 'submitted' ? 'Submitted' : phase === 'closed' ? 'Closed' : phase === 'unknown' ? 'Unavailable' : 'Open quiz'}</button>
           </li>; })}
         </ul>
-        {quizzes.length > 0 && <p className="text-xs text-muted">One attempt per quiz. It closes 30 minutes after it starts; the server determines the deadline. Refresh this list to update status.</p>}
+        {quizzes.length > 0 && <p className="text-xs text-muted">{quizzes.length} quizzes loaded · 25 per page. One attempt per quiz; the server determines each attempt deadline.</p>}
         {selection && <div className="grid gap-3" key={selection.attempt.attemptId}>
           <button type="button" className="secondary justify-self-start" disabled={busy} onClick={() => setSelection(null)}>Close quiz</button>
           {selection.attempt.submitted ? <p role="status">Your answer has already been submitted.</p> :
@@ -751,10 +765,17 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
         </div>}
         <h3 className="text-lg font-semibold">Text labs</h3>
         <button className="secondary justify-self-start" disabled={busy} type="button" onClick={() => void run(async () => {
-          const available = await workflow<Lab[]>('labsV2');
-          setLabs(available);
-          return available.length ? 'Labs loaded.' : 'No labs in your enrolled courses.';
+          const available = await workflow<StudentLabPage>('studentLabPage', { after: null });
+          setLabs(available.labs); setLabsAfter(available.nextAfter);
+          return available.labs.length ? 'Labs loaded.' : 'No labs in your enrolled courses.';
         })}>Load my labs</button>
+        {labsAfter && <button className="secondary justify-self-start" disabled={busy} type="button" onClick={() => void run(async () => {
+          const available = await workflow<StudentLabPage>('studentLabPage', { after: labsAfter });
+          setLabs(current => [...current, ...available.labs.filter(item => !current.some(existing => existing.labId === item.labId))]);
+          setLabsAfter(available.nextAfter);
+          return 'More labs loaded.';
+        })}>Load more labs</button>}
+        {labs.length > 0 && <p className="text-xs text-muted">{labs.length} labs loaded · 25 per page.</p>}
         {labs.map(lab => <form key={lab.labId} method="post" className="grid gap-2 border-t border-slate-200 pt-4" onSubmit={event => submitLab(event, lab.labId)}>
           <h4 className="font-semibold">{lab.title}</h4>
           <p className="text-sm text-muted">Edition {lab.edition ?? 1} · one final submission per edition</p>
@@ -828,15 +849,22 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
         </div>
         <div hidden={view !== 'all' && view !== 'feedback'} className={view !== 'all' && view !== 'feedback' ? 'hidden' : 'grid gap-4'}>
         <button className="secondary justify-self-start" disabled={busy} type="button" onClick={() => void run(async () => {
-          const [released, availableLabs] = await Promise.all([workflow<Grade[]>('labGrades'), workflow<Lab[]>('labsV2')]);
-          setGrades(released);
-          setLabs(availableLabs);
-          return released.length ? 'Released grades loaded.' : 'No released lab grades.';
+          const released = await workflow<StudentLabGradePage>('studentLabGradePage', { after: null });
+          setGrades(released.grades); setGradesAfter(released.nextAfter);
+          return released.grades.length ? 'Released grades loaded.' : 'No released lab grades.';
         })}>Load released lab grades</button>
         {grades.map(grade => <section key={grade.labId} className="grid gap-1 border-t border-slate-200 pt-4">
-          <p className="font-semibold">{labs.find(lab => lab.labId === grade.labId)?.title ?? 'Lab grade'} — {grade.score}/100</p>
+          <p className="font-semibold">{grade.title} — {grade.score}/100</p>
+          {grade.courseTitle && <p className="text-sm text-muted">{grade.courseTitle} · edition {grade.edition}</p>}
           <p className="whitespace-pre-wrap">{grade.feedback}</p>
         </section>)}
+        {gradesAfter && <button type="button" className="secondary justify-self-start" disabled={busy} onClick={() => void run(async () => {
+          const next = await workflow<StudentLabGradePage>('studentLabGradePage', { after: gradesAfter });
+          setGrades(current => [...current, ...next.grades.filter(item => !current.some(existing => existing.labId === item.labId))]);
+          setGradesAfter(next.nextAfter);
+          return 'More released lab grades loaded.';
+        })}>Load more released lab grades</button>}
+        {grades.length > 0 && <p className="text-xs text-muted">{grades.length} released grades loaded · 25 per page.</p>}
         </div>
       </>}
       <p role="status" className="text-sm text-slate-700">{busy ? 'Working…' : status}</p>

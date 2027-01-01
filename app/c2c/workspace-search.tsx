@@ -60,7 +60,11 @@ export function WorkspaceSearch<Id extends string>({ screens, onSelect }: { scre
     </button>
     {open && <Modal title="Search workspace screens" close={close} initialFocus={input}>
       <form onSubmit={event => { event.preventDefault(); if (matches[0]) select(matches[0].id); }}>
-        <label>Search screens<input ref={input} className={field} type="search" maxLength={100} value={query} onChange={event => setQuery(event.target.value)} /></label>
+        <label>Search screens<input ref={input} className={field} type="search" maxLength={100} value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => {
+          if (event.key !== 'Enter' || !matches[0]) return;
+          event.preventDefault();
+          select(matches[0].id);
+        }} /></label>
         <p role="status" className="mt-2 text-sm text-muted">{matches.length ? `${matches.length} ${matches.length === 1 ? 'screen' : 'screens'} found.` : 'No matching screens.'}</p>
         <ul className="mt-2 grid gap-2">{matches.map(screen => <li key={screen.id}>
           <button type="button" className="secondary inline-flex min-h-11 w-full items-center gap-2 text-left" onClick={() => select(screen.id)}>

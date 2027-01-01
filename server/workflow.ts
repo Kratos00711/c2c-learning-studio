@@ -35,6 +35,10 @@ const commands = {
   adminOrganisations: 'SELECT venture_cmd.admin_organisations($1::uuid) AS result',
   adminOrganisationPage: 'SELECT venture_cmd.admin_organisation_page($1::uuid,$2::uuid) AS result',
   studioCoursePage: 'SELECT venture_cmd.studio_course_page($1::uuid,$2::uuid,$3::uuid) AS result',
+  studentDashboardLessonPage: 'SELECT venture_cmd.student_dashboard_lesson_page($1::uuid,$2::uuid,$3::uuid,$4::uuid) AS result',
+  studentQuizPage: 'SELECT venture_cmd.student_quiz_page($1::uuid,$2::uuid,$3::uuid) AS result',
+  studentLabPage: 'SELECT venture_cmd.student_lab_page($1::uuid,$2::uuid,$3::uuid) AS result',
+  studentLabGradePage: 'SELECT venture_cmd.student_lab_grade_page($1::uuid,$2::uuid,$3::uuid) AS result',
   adminStatusHistory: 'SELECT venture_cmd.admin_status_history($1::uuid,$2::uuid,$3::uuid) AS result',
   adminSetOrganisationStatus: 'SELECT venture_cmd.admin_set_organisation_status($1::uuid,$2::uuid,$3::boolean,$4::uuid,$5::text) AS result',
   courses: 'SELECT venture_cmd.studio_courses($1::uuid,$2::uuid) AS result',
@@ -126,6 +130,12 @@ function fields(command: keyof typeof commands, value: unknown): unknown[] | nul
   if (command === 'adminOrganisations') return count === 0 ? [] : null;
   if (command === 'adminOrganisationPage') return count === 1 && (body.after === null || id(body.after)) ? [body.after] : null;
   if (command === 'studioCoursePage') return count === 2 && id(body.orgId) && (body.after === null || id(body.after)) ? [body.orgId,body.after] : null;
+  if (command === 'studentDashboardLessonPage') {
+    const cursor=body.after;
+    if(count!==2||!id(body.orgId)||!(cursor===null||(cursor&&typeof cursor==='object'&&!Array.isArray(cursor)&&Object.keys(cursor).length===2&&id((cursor as Record<string,unknown>).courseId)&&id((cursor as Record<string,unknown>).lessonId))))return null;
+    return cursor===null?[body.orgId,null,null]:[body.orgId,(cursor as {courseId:string}).courseId,(cursor as {lessonId:string}).lessonId];
+  }
+  if (command === 'studentQuizPage' || command === 'studentLabPage' || command === 'studentLabGradePage') return count===2&&id(body.orgId)&&(body.after===null||id(body.after))?[body.orgId,body.after]:null;
   if (!id(body.orgId)) return null;
   switch (command) {
     case 'studentCohorts': return count===3&&id(body.courseId)&&(body.after===null||id(body.after))?[body.orgId,body.courseId,body.after]:null;

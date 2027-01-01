@@ -52,3 +52,5 @@ Thumbs.db
 
 !/evidence/v636-course-cohorts-*.log
 !/evidence/v636-course-cohorts-*.exit
+
+!/evidence/v640-summary.md
