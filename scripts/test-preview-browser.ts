@@ -392,8 +392,19 @@ try {
   stage = 'student editor accessibility';
   await accessibility('student practice editor');
   stage = 'student feedback navigation';
+  await page.route('**/api/workflow/studentLabGradePage', route => route.fulfill({ json: { result: { nextAfter: null, grades: [
+    { labId:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',title:'Unchanged grade',courseTitle:'Browser course',edition:1,score:70,feedback:'Released feedback',releasedAt:'2026-01-01T00:00:00Z',correctionStatus:'none' },
+    { labId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',title:'Pending grade',courseTitle:'Browser course',edition:1,score:70,feedback:'Current released feedback',releasedAt:'2026-01-01T00:00:00Z',correctionStatus:'pending',correctionUpdatedAt:'2026-01-02T00:00:00Z' },
+    { labId:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',title:'Approved grade',courseTitle:'Browser course',edition:1,score:85,feedback:'Corrected released feedback',releasedAt:'2026-01-03T00:00:00Z',correctionStatus:'approved',correctionUpdatedAt:'2026-01-03T00:00:00Z' },
+    { labId:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',title:'Rejected grade',courseTitle:'Browser course',edition:1,score:70,feedback:'Prior approved feedback',releasedAt:'2026-01-01T00:00:00Z',correctionStatus:'rejected',correctionUpdatedAt:'2026-01-04T00:00:00Z' },
+  ] } } }));
   await studentNav.getByRole('button', { name: 'Feedback' }).click();
   await expect(page.getByRole('region', { name: 'Released lab feedback' })).toBeVisible();
+  await expect(page.getByText('Correction: Pending independent review')).toBeVisible();
+  await expect(page.getByText('Correction: Approved', { exact: true })).toBeVisible();
+  await expect(page.getByText('Correction: Rejected', { exact: true })).toBeVisible();
+  await expect(page.getByText('Correction: none', { exact: true })).toHaveCount(0);
+  await page.unroute('**/api/workflow/studentLabGradePage');
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'Mobile student portal overflows horizontally');
   stage = 'mobile feedback accessibility';

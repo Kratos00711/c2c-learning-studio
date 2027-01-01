@@ -668,6 +668,12 @@ async function runWorkflow(owner: Client, staffCookie: string) {
     { orgId: ownOrg, submissionId: labReceipt.result, correctionId: correction.correctionId });
   const { payload: pendingGrade } = await post('pending correction remains invisible to student', 'workflow/labGrades', 200, cookie, { orgId: ownOrg });
   assert.equal(pendingGrade.result[0].score, 85);
+  const { payload: pendingCorrectionPage } = await post('student feedback shows pending correction state', 'workflow/studentLabGradePage', 200, cookie, { orgId: ownOrg, after: null });
+  const pendingCorrectionGrade = pendingCorrectionPage.result.grades.find((item: { labId: string }) => item.labId === labId);
+  assert.equal(pendingCorrectionGrade?.correctionStatus, 'pending');
+  assert.equal(pendingCorrectionGrade?.score, 85);
+  assert.equal(pendingCorrectionGrade?.correctionReason, undefined);
+  assert.equal(pendingCorrectionGrade?.proposedScore, undefined);
   const authClient = createClient(syntheticAuthOrigin, process.env.VENTURE_SUPABASE_PUBLISHABLE_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: { fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(12000) }) },
@@ -695,6 +701,11 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   const { payload: corrected } = await post('student sees corrected grade only after approval', 'workflow/labGrades', 200, cookie, { orgId: ownOrg });
   assert.equal(corrected.result[0].score, 92);
   assert.equal(corrected.result[0].feedback, correction.feedback);
+  const { payload: approvedCorrectionPage } = await post('student feedback shows approved correction state', 'workflow/studentLabGradePage', 200, cookie, { orgId: ownOrg, after: null });
+  const approvedCorrectionGrade = approvedCorrectionPage.result.grades.find((item: { labId: string }) => item.labId === labId);
+  assert.equal(approvedCorrectionGrade?.correctionStatus, 'approved');
+  assert.equal(approvedCorrectionGrade?.score, 92);
+  assert.equal(approvedCorrectionGrade?.feedback, correction.feedback);
   const correctionAudit = await owner.query('SELECT action FROM venture_audit.lab_correction_events WHERE org_id=$1 AND correction_id=$2 ORDER BY action', [ownOrg, correction.correctionId]);
   assert.deepEqual(correctionAudit.rows.map(row => row.action), ['approved', 'proposed']);
   await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject IN ($1,$2)", [approver.subject, (await owner.query('SELECT auth_subject FROM venture_data.people WHERE person_id=$1', [person])).rows[0].auth_subject]);
@@ -707,6 +718,11 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   await post('rejected correction cannot be approved', 'workflow/approveCorrection', 409, login.cookie, { orgId: ownOrg, submissionId: labReceipt.result, correctionId: rejected.correctionId });
   const { payload: unchanged } = await post('rejection preserves prior approved grade', 'workflow/labGrades', 200, cookie, { orgId: ownOrg });
   assert.equal(unchanged.result[0].score, 92);
+  const { payload: rejectedCorrectionPage } = await post('student feedback shows rejected correction state', 'workflow/studentLabGradePage', 200, cookie, { orgId: ownOrg, after: null });
+  const rejectedCorrectionGrade = rejectedCorrectionPage.result.grades.find((item: { labId: string }) => item.labId === labId);
+  assert.equal(rejectedCorrectionGrade?.correctionStatus, 'rejected');
+  assert.equal(rejectedCorrectionGrade?.score, 92);
+  assert.equal(rejectedCorrectionGrade?.rejectionReason, undefined);
   const { payload: history } = await post('reviewers see the rejection reason', 'workflow/corrections', 200, login.cookie, { orgId: ownOrg, submissionId: labReceipt.result });
   assert.equal(history.result.find((item: { correctionId: string }) => item.correctionId === rejected.correctionId).rejectionReason, rejection.reason);
   const raceId = randomUUID();
@@ -942,6 +958,8 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   assert.ok(Array.isArray(studentLabPage.result.labs));
   const {payload:studentLabGrades}=await post('student feedback uses the released-grade page','workflow/studentLabGradePage',200,cookie,{orgId:ownOrg,after:null});
   assert.ok(Array.isArray(studentLabGrades.result.grades));
+  assert.ok(studentLabGrades.result.grades.every((item:{correctionStatus?:string;score?:number;feedback?:string})=>['none','pending','approved','rejected'].includes(item.correctionStatus??'')));
+  assert.ok(studentLabGrades.result.grades.every((item:{proposedScore?:unknown;correctionReason?:unknown})=>item.proposedScore===undefined&&item.correctionReason===undefined));
   const {payload:otherTenantQuizzes}=await post('student dashboard pages return no data for another tenant','workflow/studentQuizPage',200,cookie,{orgId:otherOrg,after:null});
   assert.deepEqual(otherTenantQuizzes.result.quizzes,[]);
   await post('student dashboard pages reject a forged actor','workflow/studentLabPage',400,cookie,{orgId:ownOrg,after:null,subject:learner.subject});

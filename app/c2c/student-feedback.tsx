@@ -3,7 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { sendWorkflow } from '../workflow-http';
 
-type Grade = { labId: string; title: string; courseTitle: string | null; edition: number; score: number; feedback: string; releasedAt: string };
+type Grade = { labId: string; title: string; courseTitle: string | null; edition: number; score: number; feedback: string; releasedAt: string; correctionStatus?: 'none' | 'pending' | 'approved' | 'rejected'; correctionUpdatedAt?: string | null };
 type Submission = { submissionId: string; submittedAt: string | null; content: string };
 type GradePage = { grades: Grade[]; nextAfter: string | null };
 type FeedbackState = GradePage;
@@ -51,6 +51,11 @@ function FeedbackCard({ orgId, grade }: { orgId: string; grade: Grade }) {
     <h4 className="break-words font-display text-lg font-bold">{grade.title}</h4>
     <p className="text-sm text-muted">Edition {grade.edition}</p>
     {grade.courseTitle && <p className="break-words text-sm text-muted">{grade.courseTitle}</p>}
+    {grade.correctionStatus && grade.correctionStatus !== 'none' && <div className="rounded-md border border-line bg-bg p-3" aria-label="Grade correction status">
+      <p className="font-semibold">Correction: {grade.correctionStatus === 'pending' ? 'Pending independent review' : grade.correctionStatus === 'approved' ? 'Approved' : 'Rejected'}</p>
+      {grade.correctionUpdatedAt && <p className="mt-1 text-sm text-muted">Updated <DisplayTime value={grade.correctionUpdatedAt} /></p>}
+      <p className="mt-1 text-sm text-muted">{grade.correctionStatus === 'pending' ? 'Your currently released grade stays in effect until the request is decided.' : grade.correctionStatus === 'rejected' ? 'The most recently approved grade remains in effect.' : 'This released grade includes the approved correction.'}</p>
+    </div>}
     <p className="font-semibold">Score {grade.score}/100</p>
     <p className="text-sm text-muted">Last updated <DisplayTime value={grade.releasedAt} /></p>
     <p className="whitespace-pre-wrap break-words">{grade.feedback}</p>
