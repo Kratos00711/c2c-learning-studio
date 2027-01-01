@@ -279,6 +279,18 @@ migrations.push({
   query: "SELECT obj_description(to_regprocedure('venture_cmd.student_lab_grade_page(uuid,uuid,uuid)'),'pg_proc')='venture synthetic student lab correction status page 20270101040000' AS present,obj_description(to_regprocedure('venture_cmd.student_lab_grade_page(uuid,uuid,uuid)'),'pg_proc') AS marker",
 });
 
+migrations.push({
+  file: '20270101050000_synthetic_student_notifications.sql',
+  marker: 'venture synthetic student notification page 20270101050000',
+  query: "SELECT obj_description(to_regprocedure('venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'),'pg_proc')='venture synthetic student notification page 20270101050000' AS present,obj_description(to_regprocedure('venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'),'pg_proc') AS marker",
+});
+
+migrations.push({
+  file: '20270101060000_synthetic_student_notification_cursor_precision.sql',
+  marker: 'venture synthetic student notification cursor precision 20270101060000',
+  query: "SELECT obj_description(to_regprocedure('venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'),'pg_proc')='venture synthetic student notification cursor precision 20270101060000' AS present,obj_description(to_regprocedure('venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'),'pg_proc') AS marker",
+});
+
 const db = new Client(syntheticAdminConfig());
 try {
   await db.connect();

@@ -303,3 +303,14 @@ awk '
  /^Bail out!/ {failed++}
  END {if (plans!=1 || plan!=17 || passed!=plan || failed>0) {print "FAIL: student correction status plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " student correction status pgTAP assertions"}
 ' "$out"
+
+"${psql[@]}" -f supabase/migrations/20270101050000_synthetic_student_notifications.sql
+"${psql[@]}" -f supabase/migrations/20270101060000_synthetic_student_notification_cursor_precision.sql
+"${psql[@]}" -f tests/030_student_notifications.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=26 || passed!=plan || failed>0) {print "FAIL: student notification plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " student notification pgTAP assertions"}
+' "$out"

@@ -40,6 +40,8 @@ const commands = {
   studentQuizPage: 'SELECT venture_cmd.student_quiz_page($1::uuid,$2::uuid,$3::uuid) AS result',
   studentLabPage: 'SELECT venture_cmd.student_lab_page($1::uuid,$2::uuid,$3::uuid) AS result',
   studentLabGradePage: 'SELECT venture_cmd.student_lab_grade_page($1::uuid,$2::uuid,$3::uuid) AS result',
+  studentNotificationsPage: 'SELECT venture_cmd.student_notifications_page($1::uuid,$2::uuid,$3::timestamptz,$4::uuid,$5::text) AS result',
+  markStudentNotificationsRead: 'SELECT venture_cmd.mark_student_notifications_read($1::uuid,$2::uuid) AS result',
   adminStatusHistory: 'SELECT venture_cmd.admin_status_history($1::uuid,$2::uuid,$3::uuid) AS result',
   adminSetOrganisationStatus: 'SELECT venture_cmd.admin_set_organisation_status($1::uuid,$2::uuid,$3::boolean,$4::uuid,$5::text) AS result',
   courses: 'SELECT venture_cmd.studio_courses($1::uuid,$2::uuid) AS result',
@@ -123,12 +125,19 @@ const version = (value: unknown, min: number): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value < 2147483647;
 
 const utcTime=(value:unknown):value is string=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)&&value>='2000-01-01T00:00:00.000Z'&&value<'2100-01-01T00:00:00.000Z'&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value;
+const notificationCursorTime=(value:unknown):value is string=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(value)&&value>='2000-01-01T00:00:00.000000Z'&&value<'2100-01-01T00:00:00.000000Z'&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,23)===value.slice(0,23);
 
 function fields(command: keyof typeof commands, value: unknown): unknown[] | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const body = value as Record<string, unknown>;
   const count = Object.keys(body).length;
   if (command === 'adminOrganisations') return count === 0 ? [] : null;
+  if (command === 'studentNotificationsPage') {
+    const cursor=body.after;
+    if(count!==2||!id(body.orgId)||!(cursor===null||(cursor&&typeof cursor==='object'&&!Array.isArray(cursor)&&Object.keys(cursor).length===3&&notificationCursorTime((cursor as Record<string,unknown>).occurredAt)&&id((cursor as Record<string,unknown>).id)&&['lab_grade_released','lab_grade_corrected'].includes(String((cursor as Record<string,unknown>).type)))))return null;
+    return cursor===null?[body.orgId,null,null,null]:[body.orgId,(cursor as {occurredAt:string}).occurredAt,(cursor as {id:string}).id,(cursor as {type:string}).type];
+  }
+  if (command === 'markStudentNotificationsRead') return count===1&&id(body.orgId)?[body.orgId]:null;
   if (command === 'adminOrganisationPage') return count === 1 && (body.after === null || id(body.after)) ? [body.after] : null;
   if (command === 'studioCoursePage') return count === 2 && id(body.orgId) && (body.after === null || id(body.after)) ? [body.orgId,body.after] : null;
   if (command === 'studentDashboardLessonPage') {
@@ -405,7 +414,7 @@ export async function workflow(request: Request, action: string) {
     const authorCommand = command === 'adminOrganisations' || command === 'adminOrganisationPage' || command === 'studioCoursePage' || command === 'adminSetOrganisationStatus' || command === 'courses' || command === 'createCourse' || command === 'createQuiz' || command === 'enroll' || command === 'candidates' || command === 'createLab' || command === 'createLesson' || command === 'studioLessons' || command === 'studioQuizzes' || command === 'studioLabs' || command === 'reviewQueue' || command === 'reviewPage' || command === 'reviewSearchPage' || command === 'reviewLab' || command === 'releaseLab' || command === 'corrections' || command === 'proposeCorrection' || command === 'approveCorrection' || command === 'rejectCorrection';
     if ((command === 'quizGradeReviewPage' || command === 'releaseQuizGrade' || completionAuthorCommands.has(command) || authorCommand || command === 'candidatePage' || command === 'adminStatusHistory' || command === 'swapCourseLessons' || command === 'createCodeLab' || command === 'createCodeLabWithCases' || command === 'studioLabStarter' || command === 'studioLabCases' || authorRevisionCommands.has(command) || authorQuizRevisionCommands.has(command) || authorLabRevisionCommands.has(command)) && !actor.mfa) return reply(403, { error: 'mfa_required' });
     // Attempt start uses the read budget so starting a quiz cannot consume its last submission slot.
-    const budget = command === 'adminSetOrganisationStatus' || command === 'createCourse' || command === 'createQuiz' || command === 'enroll' || command === 'createLab' || command === 'createLesson' || command === 'completeLesson' || command === 'submitLab' || command === 'submitVersionedLab' || command === 'saveLabDraft' || command === 'discardLabDraft' || command === 'reviewLab' || command === 'releaseLab' || command === 'proposeCorrection' || command === 'approveCorrection' || command === 'rejectCorrection' ? 'submit' : 'read';
+    const budget = command === 'adminSetOrganisationStatus' || command === 'createCourse' || command === 'createQuiz' || command === 'enroll' || command === 'createLab' || command === 'createLesson' || command === 'completeLesson' || command === 'submitLab' || command === 'submitVersionedLab' || command === 'saveLabDraft' || command === 'discardLabDraft' || command === 'reviewLab' || command === 'releaseLab' || command === 'proposeCorrection' || command === 'approveCorrection' || command === 'rejectCorrection' || command === 'markStudentNotificationsRead' ? 'submit' : 'read';
     const revisionWrite = command === 'saveLabRevisionDraft' || command === 'publishLabRevision' || command === 'saveQuizRevisionDraft' || command === 'publishQuizRevision' || command === 'swapCourseLessons' || command === 'createCodeLab' || command === 'createCodeLabWithCases' || command === 'saveLessonRevisionDraft' || command === 'publishLessonRevision' || command === 'completeLessonRevision';
     if (!await quizCommands.takeBudget(revisionWrite || command === 'manageCohortSession' || command === 'manageCohort' || command === 'issueCompletion' || command === 'releaseQuizGrade' || command === 'publishCompletionPolicy' ? 'submit' : budget, actor.subject)) return reply(429, { error: 'rate_limited' });
     const { rows } = await query(commands[command], [actor.subject, ...params]);

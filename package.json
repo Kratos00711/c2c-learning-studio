@@ -14,7 +14,7 @@
     "smoke:synthetic": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.staging-auth.local --experimental-strip-types scripts/smoke-synthetic.ts",
     "preview:code": "node --env-file=.env.preview.local --experimental-strip-types scripts/show-preview-code.ts",
     "preview:verify": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/verify-synthetic-preview.ts",
-    "preview:browser": "node --env-file=.env.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-browser.ts",
+    "preview:browser": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-browser.ts",
     "preview:lab-browser": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-lab-browser.ts",
     "preview:revision-browser": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-revisions-browser.ts",
     "preview:quiz-revision-browser": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-quiz-revisions-browser.ts",

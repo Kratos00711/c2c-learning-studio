@@ -23,7 +23,7 @@ const approver = { subject: randomUUID(), person: randomUUID(), email: 'workflow
 const regressionReads = new Set([
   'workflow/cohortPage','workflow/cohortMembers','workflow/cohortTimetable','workflow/studentCohorts','workflow/studentCohortTimetable',
   'workflow/courseProgressPageV2','workflow/studentCourseLessonPageV2','workflow/studentCourseLessonSearchPageV1','workflow/studentDashboardLessonPage',
-  'workflow/studentQuizPage','workflow/studentLabPage','workflow/studentLabGradePage',
+  'workflow/studentQuizPage','workflow/studentLabPage','workflow/studentLabGradePage','workflow/studentNotificationsPage',
   'workflow/staffCompletionLearners','workflow/staffCompletionStatus','workflow/staffCompletionRecord','workflow/staffCompletionHistory',
   'workflow/completionStatus','workflow/completionRecord','workflow/completionRecordHistory',
   'workflow/quizGradeReviewPage','workflow/studentQuizGradePage',
@@ -145,6 +145,7 @@ async function cleanup(client: Client, subject: string) {
     for (const table of [
       'venture_audit.organisation_status_events',
       ...(workflow ? ['venture_audit.cohort_session_events','venture_data.cohort_sessions','venture_audit.cohort_events','venture_data.cohort_members','venture_data.course_cohorts','venture_audit.completion_issue_events','venture_data.course_completion_records','venture_audit.quiz_release_events','venture_data.quiz_grade_releases','venture_data.completion_quiz_requirements','venture_data.completion_lab_requirements','venture_data.course_completion_policies','venture_data.lab_published_revisions', 'venture_data.lab_revision_drafts', 'venture_data.lab_test_cases', 'venture_data.lab_starters', 'venture_data.quiz_published_revisions', 'venture_data.quiz_revision_drafts', 'venture_audit.lesson_events', 'venture_audit.lesson_publication_events', 'venture_data.lesson_progress', 'venture_data.course_lessons', 'venture_audit.lab_correction_events', 'venture_data.lab_correction_rejections', 'venture_data.lab_correction_approvals', 'venture_data.lab_corrections', 'venture_audit.lab_review_events', 'venture_data.lab_grade_releases', 'venture_data.lab_reviews', 'venture_audit.text_lab_events', 'venture_data.text_lab_submissions', 'venture_data.lab_drafts', 'venture_data.text_labs', 'venture_audit.onboarding_events', 'venture_audit.enrollment_events'] : []),
+      ...(workflow ? ['venture_data.student_notification_reads'] : []),
       'venture_audit.submission_events', 'venture_secret.graded_answers', 'venture_data.attempts',
       ...(workflow ? ['venture_data.studio_quizzes', 'venture_data.course_staff'] : []),
       'venture_secret.answer_keys', 'venture_data.options', 'venture_data.questions', 'venture_data.quizzes',
@@ -964,6 +965,17 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   assert.deepEqual(otherTenantQuizzes.result.quizzes,[]);
   await post('student dashboard pages reject a forged actor','workflow/studentLabPage',400,cookie,{orgId:ownOrg,after:null,subject:learner.subject});
   await post('student dashboard page cursor must be a UUID','workflow/studentLabGradePage',400,cookie,{orgId:ownOrg,after:'invalid'});
+  const {payload:notificationPage}=await post('student sees own released-grade activity','workflow/studentNotificationsPage',200,cookie,{orgId:ownOrg,after:null});
+  assert.ok(notificationPage.result.notifications.some((item:{id:string;type:string})=>item.id===labReceipt.result&&item.type==='lab_grade_released'));
+  assert.ok(notificationPage.result.notifications.some((item:{type:string})=>item.type==='lab_grade_corrected'));
+  assert.ok(notificationPage.result.notifications.every((item:{score?:unknown;feedback?:unknown;reason?:unknown;proposedScore?:unknown})=>item.score===undefined&&item.feedback===undefined&&item.reason===undefined&&item.proposedScore===undefined));
+  await post('notification cursor rejects malformed timestamp','workflow/studentNotificationsPage',400,cookie,{orgId:ownOrg,after:{occurredAt:'bad',id:randomUUID(),type:'lab_grade_released'}});
+  await post('notification cursor rejects invalid calendar date','workflow/studentNotificationsPage',400,cookie,{orgId:ownOrg,after:{occurredAt:'2027-02-31T12:00:00.000000Z',id:randomUUID(),type:'lab_grade_released'}});
+  await post('notification feed denies unlinked tenant','workflow/studentNotificationsPage',403,cookie,{orgId:otherOrg,after:null});
+  await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject=(SELECT auth_subject FROM venture_data.people WHERE person_id=$1)",[person]);
+  await post('student marks notification feed read','workflow/markStudentNotificationsRead',200,cookie,{orgId:ownOrg});
+  const {payload:readNotificationPage}=await post('student read watermark clears prior events','workflow/studentNotificationsPage',200,cookie,{orgId:ownOrg,after:null});
+  assert.equal(readNotificationPage.result.unreadCount,0);
   const group=randomUUID(),createGroup={orgId:ownOrg,courseId,cohortId:group,expectedVersion:0,requestId:randomUUID(),action:'create',title:'Synthetic cohort',learnerId:null};
   const {payload:createdGroup}=await post('assigned author creates course cohort','workflow/manageCohort',200,staffCookie,createGroup);assert.equal(createdGroup.result.version,1);
   const {payload:retryGroup}=await post('cohort create retry preserves version and audit','workflow/manageCohort',200,staffCookie,createGroup);assert.deepEqual(retryGroup.result,createdGroup.result);

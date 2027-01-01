@@ -34,6 +34,7 @@ const writePaths = new Set([
   'workflow/startQuizV2',
   'workflow/reviewLab', 'workflow/releaseLab', 'workflow/proposeCorrection', 'workflow/approveCorrection', 'workflow/rejectCorrection', 'workflow/adminSetOrganisationStatus',
   'workflow/saveLessonRevisionDraft', 'workflow/publishLessonRevision', 'workflow/completeLessonRevision',
+  'workflow/markStudentNotificationsRead',
   'workflow/createCodeLab',
   'workflow/createCodeLabWithCases', 'workflow/swapCourseLessons',
 ]);

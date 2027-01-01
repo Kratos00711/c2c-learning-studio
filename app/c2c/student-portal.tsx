@@ -6,6 +6,7 @@ import { sendWorkflow } from '../workflow-http';
 import { Icon } from './ui';
 import { StudentLearn } from './student-learn';
 import { StudentFeedback } from './student-feedback';
+import { StudentNotifications } from './student-notifications';
 import { WorkspaceSearch } from './workspace-search';
 import { summarizePractice, type PracticeQuiz } from '../practice-summary';
 
@@ -22,13 +23,14 @@ type GradePage = { grades: Grade[]; nextAfter: string | null };
 type DashboardValues = { courses: CoursePage; lessons: LessonPage; quizzes: QuizPage; labs: LabPage; grades: GradePage };
 type Remote<T> = { status: 'loading' } | { status: 'ready'; value: T; receivedAt: number } | { status: 'error'; message: string };
 type Dashboard = { [K in keyof DashboardValues]: Remote<DashboardValues[K]> };
-type Page = 'today' | Exclude<StudentWorkflowView, 'all'>;
+type Page = 'today' | 'notifications' | Exclude<StudentWorkflowView, 'all'>;
 
 const pages: { id: Page; label: string; icon: string; keywords: string }[] = [
   { id: 'today', label: 'Today', icon: 'home', keywords: 'dashboard progress overview' },
   { id: 'learn', label: 'Learn', icon: 'teach', keywords: 'courses lessons' },
   { id: 'practice', label: 'Practice', icon: 'works', keywords: 'quiz quizzes labs drafts assignment' },
   { id: 'feedback', label: 'Feedback', icon: 'contact', keywords: 'released grades score receipt submission history' },
+  { id: 'notifications', label: 'Notifications', icon: 'bell', keywords: 'unread grade released correction activity' },
 ];
 
 export function StudentPortal({ orgId, onUnsavedChange }: { orgId: string; onUnsavedChange?: (unsaved: boolean) => void }) {
@@ -168,6 +170,7 @@ export function StudentPortal({ orgId, onUnsavedChange }: { orgId: string; onUns
     {completionPending && <p role="status" className="text-sm text-muted">Resolve the unconfirmed completion request in Learn before leaving this screen.</p>}
     {page === 'learn' && <StudentLearn orgId={orgId} initialLesson={initialLesson} onUnsavedChange={setCompletionPending} />}
     {page === 'feedback' && <StudentFeedback orgId={orgId} />}
+    {page === 'notifications' && <StudentNotifications orgId={orgId} />}
     <div hidden={page !== 'practice'} className={page !== 'practice' ? 'hidden' : ''}>
       <WorkflowPanel orgId={orgId} author={false} view="practice" onUnsavedChange={setPracticeDirty} />
     </div>

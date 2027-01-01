@@ -4,9 +4,10 @@ import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium, expect, type Browser, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import { Client } from 'pg';
 import { previewTotp } from './preview-totp.ts';
 import { attachSafeDiagnostics } from './safe-test-server-diagnostics.ts';
-import { syntheticAuthOrigin, syntheticGatewayPassword } from './synthetic-config.ts';
+import { syntheticAdminConfig, syntheticAuthOrigin, syntheticGatewayPassword } from './synthetic-config.ts';
 
 const origin = 'http://127.0.0.1:54814';
 const email = process.env.VENTURE_PREVIEW_EMAIL;
@@ -18,6 +19,16 @@ syntheticGatewayPassword(process.env.VENTURE_DATABASE_URL ?? '');
 assert.ok(email && email.startsWith('preview-') && email.endsWith('@example.test') && password && secret && previewOrg && /^[0-9a-f-]{36}$/i.test(previewOrg), 'Missing synthetic preview credentials');
 const previewEmail: string = email;
 const previewPassword: string = password;
+
+async function resetPreviewRateLimits() {
+  const limits = new Client(syntheticAdminConfig());
+  try {
+    await limits.connect();
+    await limits.query('DELETE FROM venture_limits.buckets WHERE subject=(SELECT id FROM auth.users WHERE email=$1)', [previewEmail]);
+  } finally { await limits.end(); }
+}
+await resetPreviewRateLimits();
+console.log('ok - cleared only the synthetic preview account test rate buckets');
 
 let server: ChildProcess | undefined;
 let browser: Browser | undefined;
@@ -347,6 +358,7 @@ try {
   await expect(page.getByText('Welcome to the synthetic development preview.', { exact: false })).toBeVisible();
   stage = 'student learn accessibility';
   await accessibility('student learn');
+  await resetPreviewRateLimits();
   await studentNav.getByRole('button', { name: 'Practice' }).click();
   for (const [button, text] of [['Load my quizzes', 'Check your understanding'], ['Load my labs', 'Introduce your project']]) {
     stage = button;
@@ -376,6 +388,7 @@ try {
   await expect(page.getByRole('listitem').filter({ hasText: 'Expiry UI fixture' })).toHaveCount(0);
   await page.unroute('**/api/workflow/studentQuizPage');
   console.log('ok - quiz closes at deadline without submission (responses simulated)');
+  await resetPreviewRateLimits();
   stage = 'opening the authenticated lab draft';
   const lab = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Introduce your project', exact: true }) });
   await lab.getByRole('button', { name: 'Open editor / load draft' }).click();
@@ -410,6 +423,28 @@ try {
   stage = 'mobile feedback accessibility';
   await accessibility('student feedback at mobile width');
   await page.setViewportSize({ width: 1280, height: 800 });
+  await resetPreviewRateLimits();
+  stage = 'student notifications and mark-read workflow';
+  let notificationsRead=false;
+  await page.route('**/api/workflow/studentNotificationsPage',route=>route.fulfill({json:{result:{notifications:[
+    {id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',type:'lab_grade_released',courseId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',courseTitle:'Browser course',labTitle:'Released lab',occurredAt:'2026-01-01T00:00:00.000Z',read:notificationsRead},
+    {id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',type:'lab_grade_corrected',courseId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',courseTitle:'Browser course',labTitle:'Corrected lab',occurredAt:'2026-01-02T00:00:00.000Z',read:notificationsRead},
+  ],nextAfter:null,unreadCount:notificationsRead?0:2}}}));
+  await page.route('**/api/workflow/markStudentNotificationsRead',route=>{notificationsRead=true;return route.fulfill({json:{result:{markedAt:'2026-01-03T00:00:00.000Z'}}});});
+  await studentNav.getByRole('button',{name:'Notifications',exact:true}).click();
+  const notificationPanel=page.getByRole('region',{name:'Student notifications'});
+  await expect(notificationPanel.getByText('Lab grade released')).toBeVisible();
+  await expect(notificationPanel.getByText('Lab grade correction approved')).toBeVisible();
+  await expect(notificationPanel.getByText('2 unread')).toBeVisible();
+  await notificationPanel.getByRole('button',{name:'Mark all read'}).click();
+  await expect(notificationPanel.getByText('0 unread')).toBeVisible();
+  await expect(notificationPanel.getByRole('listitem').first()).toContainText('Read');
+  await page.setViewportSize({width:390,height:844});
+  await accessibility('student notifications at mobile width');
+  await page.setViewportSize({width:1280,height:800});
+  await page.unroute('**/api/workflow/studentNotificationsPage');
+  await page.unroute('**/api/workflow/markStudentNotificationsRead');
+  console.log('ok - student notification feed, unread state and mark-all-read UI');
   console.log('ok - browser student login, admin MFA denial, enrolled content and lab editor');
   await page.getByRole('button', { name: 'Account and workspace' }).click();
   stage = 'unsaved lab navigation guard';
