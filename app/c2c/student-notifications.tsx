@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { sendWorkflow } from '../workflow-http';
 
-type Notification = { id: string; type: 'lab_grade_released' | 'lab_grade_corrected'; courseId: string; courseTitle: string; labTitle: string; occurredAt: string; read: boolean };
+type Notification = { id: string; type: 'lab_grade_released' | 'lab_grade_corrected' | 'quiz_grade_released'; courseId: string; courseTitle: string; labTitle: string | null; quizTitle: string | null; occurredAt: string; read: boolean };
 type Cursor = { occurredAt: string; id: string; type: Notification['type'] } | null;
 type Page = { notifications: Notification[]; nextAfter: Cursor; unreadCount: number };
 
@@ -42,12 +42,12 @@ export function StudentNotifications({ orgId }: { orgId: string }) {
   }
 
   return <section aria-label="Student notifications" className="grid gap-4">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-display text-xl font-bold">Notifications</h3><p className="text-sm text-muted">Lab grades and approved grade corrections in this organisation.</p></div><div className="flex items-center gap-2"><span aria-live="polite" className="text-sm text-muted">{data ? `${data.unreadCount} unread` : 'Loading unread count…'}</span><button type="button" className="secondary" disabled={busy || !data?.unreadCount} onClick={() => void markAllRead()}>Mark all read</button></div></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><h3 className="font-display text-xl font-bold">Notifications</h3><p className="text-sm text-muted">Released quiz and lab grades, plus approved lab grade corrections in this organisation.</p></div><div className="flex items-center gap-2"><span aria-live="polite" className="text-sm text-muted">{data ? `${data.unreadCount} unread` : 'Loading unread count…'}</span><button type="button" className="secondary" disabled={busy || !data?.unreadCount} onClick={() => void markAllRead()}>Mark all read</button></div></div>
     {!data && !error && <p role="status">Loading notifications…</p>}
     {error && <div role="alert" className="rounded-[10px] border border-line bg-bg p-4"><p>{error}</p><button className="secondary mt-2" type="button" onClick={() => { setError(''); setGeneration(value => value + 1); }}>Try again</button></div>}
     {data && !data.notifications.length && <p>No grade activity yet.</p>}
     {data && data.notifications.length > 0 && <ul className="grid gap-3">{data.notifications.map(item => <li key={`${item.type}:${item.id}`} className={`rounded-[10px] border border-line p-4 ${item.read ? 'bg-surface' : 'bg-bg'}`}>
-      <p className="font-semibold">{item.type === 'lab_grade_released' ? 'Lab grade released' : 'Lab grade correction approved'}</p><p className="mt-1">{item.labTitle}</p><p className="text-sm text-muted">{item.courseTitle}</p><p className="mt-2 text-xs text-muted"><Time value={item.occurredAt} /> · {item.read ? 'Read' : 'Unread'}</p>
+      <p className="font-semibold">{item.type === 'quiz_grade_released' ? 'Quiz grade released' : item.type === 'lab_grade_released' ? 'Lab grade released' : 'Lab grade correction approved'}</p><p className="mt-1">{item.quizTitle ?? item.labTitle}</p><p className="text-sm text-muted">{item.courseTitle}</p><p className="mt-2 text-xs text-muted"><Time value={item.occurredAt} /> · {item.read ? 'Read' : 'Unread'}</p>
     </li>)}</ul>}
     {data?.nextAfter && <button type="button" className="secondary justify-self-start" disabled={busy} onClick={() => void loadMore()}>{busy ? 'Loading…' : 'Load more notifications'}</button>}
   </section>;

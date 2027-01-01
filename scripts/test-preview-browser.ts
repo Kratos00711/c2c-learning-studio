@@ -479,13 +479,16 @@ try {
   await page.route('**/api/workflow/studentNotificationsPage',route=>route.fulfill({json:{result:{notifications:[
     {id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',type:'lab_grade_released',courseId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',courseTitle:'Browser course',labTitle:'Released lab',occurredAt:'2026-01-01T00:00:00.000Z',read:notificationsRead},
     {id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',type:'lab_grade_corrected',courseId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',courseTitle:'Browser course',labTitle:'Corrected lab',occurredAt:'2026-01-02T00:00:00.000Z',read:notificationsRead},
-  ],nextAfter:null,unreadCount:notificationsRead?0:2}}}));
+    {id:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',type:'quiz_grade_released',courseId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',courseTitle:'Browser course',quizTitle:'Released quiz',occurredAt:'2026-01-03T00:00:00.000Z',read:notificationsRead},
+  ],nextAfter:null,unreadCount:notificationsRead?0:3}}}));
   await page.route('**/api/workflow/markStudentNotificationsRead',route=>{notificationsRead=true;return route.fulfill({json:{result:{markedAt:'2026-01-03T00:00:00.000Z'}}});});
   await studentNav.getByRole('button',{name:'Notifications',exact:true}).click();
   const notificationPanel=page.getByRole('region',{name:'Student notifications'});
   await expect(notificationPanel.getByText('Lab grade released')).toBeVisible();
   await expect(notificationPanel.getByText('Lab grade correction approved')).toBeVisible();
-  await expect(notificationPanel.getByText('2 unread')).toBeVisible();
+  await expect(notificationPanel.getByText('Quiz grade released')).toBeVisible();
+  await expect(notificationPanel.getByText('Released quiz',{exact:true})).toBeVisible();
+  await expect(notificationPanel.getByText('3 unread')).toBeVisible();
   await notificationPanel.getByRole('button',{name:'Mark all read'}).click();
   await expect(notificationPanel.getByText('0 unread')).toBeVisible();
   await expect(notificationPanel.getByRole('listitem').first()).toContainText('Read');

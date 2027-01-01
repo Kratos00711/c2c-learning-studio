@@ -334,3 +334,13 @@ awk '
  /^Bail out!/ {failed++}
  END {if (plans!=1 || plan!=26 || passed!=plan || failed>0) {print "FAIL: studio lesson pages plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " studio lesson page pgTAP assertions"}
 ' "$out"
+
+"${psql[@]}" -f supabase/migrations/20270101090000_synthetic_quiz_grade_notifications.sql
+"${psql[@]}" -f tests/033_student_quiz_notifications.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=25 || passed!=plan || failed>0) {print "FAIL: student quiz notifications plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " student quiz notification pgTAP assertions"}
+' "$out"

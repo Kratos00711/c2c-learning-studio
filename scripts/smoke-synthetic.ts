@@ -968,9 +968,11 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   const {payload:notificationPage}=await post('student sees own released-grade activity','workflow/studentNotificationsPage',200,cookie,{orgId:ownOrg,after:null});
   assert.ok(notificationPage.result.notifications.some((item:{id:string;type:string})=>item.id===labReceipt.result&&item.type==='lab_grade_released'));
   assert.ok(notificationPage.result.notifications.some((item:{type:string})=>item.type==='lab_grade_corrected'));
+  assert.ok(notificationPage.result.notifications.some((item:{id:string;type:string;quizTitle?:string})=>item.id===originalReceipt&&item.type==='quiz_grade_released'&&item.quizTitle));
   assert.ok(notificationPage.result.notifications.every((item:{score?:unknown;feedback?:unknown;reason?:unknown;proposedScore?:unknown})=>item.score===undefined&&item.feedback===undefined&&item.reason===undefined&&item.proposedScore===undefined));
   await post('notification cursor rejects malformed timestamp','workflow/studentNotificationsPage',400,cookie,{orgId:ownOrg,after:{occurredAt:'bad',id:randomUUID(),type:'lab_grade_released'}});
   await post('notification cursor rejects invalid calendar date','workflow/studentNotificationsPage',400,cookie,{orgId:ownOrg,after:{occurredAt:'2027-02-31T12:00:00.000000Z',id:randomUUID(),type:'lab_grade_released'}});
+  await post('notification cursor rejects unknown grade event','workflow/studentNotificationsPage',400,cookie,{orgId:ownOrg,after:{occurredAt:'2027-01-01T12:00:00.000000Z',id:randomUUID(),type:'quiz_grade_withheld'}});
   await post('notification feed denies unlinked tenant','workflow/studentNotificationsPage',403,cookie,{orgId:otherOrg,after:null});
   await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject=(SELECT auth_subject FROM venture_data.people WHERE person_id=$1)",[person]);
   await post('student marks notification feed read','workflow/markStudentNotificationsRead',200,cookie,{orgId:ownOrg});
