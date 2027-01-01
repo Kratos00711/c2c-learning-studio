@@ -122,6 +122,45 @@ try {
   await expect(homeTheme).toHaveAttribute('aria-pressed', beforeWave ?? 'false', { timeout: 5000 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   console.log('ok - dark-theme contrast and animated theme transition');
+  stage = 'account recovery request and reset form';
+  await page.goto(origin + '/access');
+  let recoveryRequests = 0;
+  let recoveryCompletions = 0;
+  await page.route('**/api/auth/recover', async route => {
+    const request = route.request().postDataJSON();
+    if (request.action === 'request') {
+      recoveryRequests++;
+      assert.deepEqual(request, { action: 'request', email: 'preview-recovery@example.test' });
+      return route.fulfill({ json: { requested: true } });
+    }
+    recoveryCompletions++;
+    assert.equal(request.action, 'complete');
+    assert.equal(request.password, 'a sufficiently long new password');
+    assert.equal(request.refreshToken, 'abcdefghijklmnopqrstuvwxyz0123456789');
+    return route.fulfill({ json: { updated: true } });
+  });
+  const accessEmail = page.getByLabel('Email', { exact: true });
+  await accessEmail.fill('preview-recovery@example.test');
+  await page.getByRole('button', { name: 'Forgot password?' }).click();
+  await page.getByRole('button', { name: 'Send recovery link' }).click();
+  await expect(page.getByText('If an invited account matches that email, a recovery link has been sent.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toHaveCount(0);
+  await page.goto(`${origin}/reset-password#access_token=header.payload.signature&refresh_token=abcdefghijklmnopqrstuvwxyz0123456789&type=recovery`);
+  await expect(page.getByLabel('New password', { exact: true })).toBeVisible();
+  await page.getByLabel('New password', { exact: true }).fill('a sufficiently long new password');
+  await page.getByLabel('Confirm new password', { exact: true }).fill('different password');
+  await page.getByRole('button', { name: 'Update password' }).click();
+  await expect(page.getByText('The passwords do not match.', { exact: true })).toBeVisible();
+  assert.equal(recoveryCompletions, 0);
+  await page.getByLabel('Confirm new password', { exact: true }).fill('a sufficiently long new password');
+  await page.getByRole('button', { name: 'Update password' }).click();
+  await expect(page.getByRole('status')).toHaveText('Password updated. All sessions were signed out; sign in again with the new password.');
+  await expect(page).toHaveURL(origin + '/reset-password');
+  assert.equal(recoveryRequests, 1);
+  assert.equal(recoveryCompletions, 1);
+  await page.unroute('**/api/auth/recover');
+  console.log('ok - account recovery hides account existence, removes recovery tokens from the address, and requires password confirmation (API responses simulated)');
+  await page.goto(origin);
   const homeNav = page.getByRole('navigation', { name: 'Home sections' });
   await homeNav.getByRole('button', { name: 'How it works' }).click();
   await expect(page.getByRole('heading', { name: 'Three roles. One workflow.' })).toBeVisible();

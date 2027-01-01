@@ -63,6 +63,8 @@ try {
   await post(`workspaces/student/${org}`, undefined, 200);
   await post(`workspaces/organisation/${org}`, undefined, 200);
   await post('workspaces/admin', undefined, 200);
+  await post('auth/recover', { action: 'request', email: 'not-an-email' }, 400);
+  await post('auth/recover', { action: 'complete', accessToken: 'bad', refreshToken: 'bad', password: 'too short' }, 400);
   const courses = await post('workflow/courses', { orgId: org }, 200);
   assert.ok(Array.isArray(courses.result) && courses.result.length === 1, 'Preview course missing');
   const courseId = courses.result[0].courseId;

@@ -2,7 +2,7 @@
 
 Versioned development records, newest first. Each document states its own verification scope; historical checkpoints are not claims about current launch readiness.
 
-Latest verified product checkpoint on the development branch: [v6.47](CHECKPOINT_v6_47.md). The immutable v6.32 tag preserves the initial public baseline.
+Latest fully verified product checkpoint on the development branch: [v6.47](CHECKPOINT_v6_47.md). [v6.48 account recovery](CHECKPOINT_v6_48.md) is implemented locally; its synthetic email/link flow awaits hosted redirect and mailbox verification. The immutable v6.32 tag preserves the initial public baseline.
 
 | Checkpoint | Record |
 | --- | --- |

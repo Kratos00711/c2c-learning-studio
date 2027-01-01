@@ -27,6 +27,8 @@ export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boo
   const [active, setActive] = useState<ActiveWorkspace | null>(null);
   const [account, setAccount] = useState<AccountState | null>(null);
   const [accountOpen, setAccountOpen] = useState(true);
+  const [recoveryMode, setRecoveryMode] = useState(false);
+  const [email, setEmail] = useState('');
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [organisations, setOrganisations] = useState<{ organisationId: string }[]>([]);
 
@@ -72,6 +74,12 @@ export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boo
     await post('/api/auth/sign-in', 'Signed in.', body);
   }
 
+  async function submitRecovery(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!email.trim()) return;
+    await post('/api/auth/recover', 'If an invited account matches that email, a recovery link has been sent.', { action: 'request', email: email.trim() });
+  }
+
   async function checkWorkspace(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!allowLeavingWorkspace()) return;
@@ -102,13 +110,22 @@ export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boo
         </dl>}
         <p className="mt-3 text-xs text-muted">These details came from the verified workspace access check. They do not grant workspace access; each action still checks permissions on the server.</p>
       </section>}
-      <form method="post" action="/api/auth/sign-in" onSubmit={submitLogin} className="grid gap-3">
+      {recoveryMode ? <form method="post" action="/api/auth/recover" onSubmit={submitRecovery} className="grid gap-3">
+        <h2 className="mb-1 text-xl font-semibold">Recover your account</h2>
+        <p className="text-sm text-muted">Enter the email used for your invited account. We will show the same confirmation either way.</p>
+        <label>Email<input name="email" type="email" required maxLength={254} autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} /></label>
+        <div className="mt-1 flex flex-wrap gap-3">
+          <button type="submit" disabled={busy}>Send recovery link</button>
+          <button type="button" className="secondary" disabled={busy} onClick={() => { setRecoveryMode(false); setStatus(''); }}>Back to sign in</button>
+        </div>
+      </form> : <form method="post" action="/api/auth/sign-in" onSubmit={submitLogin} className="grid gap-3">
         <h2 className="mb-1 text-xl font-semibold">Sign in</h2>
-        <label>Email<input name="email" type="email" required maxLength={254} autoComplete="username" /></label>
-        <label>Password<input name="password" type="password" required autoComplete="current-password" /></label>
+        <label>Email<input name="email" type="email" required maxLength={254} autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} /></label>
+        <label>Password<input name="password" type="password" required maxLength={1024} autoComplete="current-password" /></label>
         <label>Authenticator code for staff and admins<input name="code" inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" /></label>
         <div className="mt-1 flex flex-wrap gap-3">
           <button type="submit" disabled={busy}>Sign in</button>
+          <button type="button" className="secondary" disabled={busy} onClick={() => { setStatus(''); setRecoveryMode(true); }}>Forgot password?</button>
           <button type="button" className="secondary" disabled={busy} onClick={() => {
             if (!allowLeavingWorkspace()) return;
             updateActive(null);
@@ -116,7 +133,7 @@ export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boo
             void post('/api/auth/sign-out', 'Signed out.');
           }}>Sign out</button>
         </div>
-      </form>
+      </form>}
       <form onSubmit={checkWorkspace} className="mt-7 grid gap-3 border-t border-slate-200 pt-6">
         <h2 className="text-xl font-semibold">Check workspace access</h2>
         <label>Workspace

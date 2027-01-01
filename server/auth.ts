@@ -1,6 +1,6 @@
 import 'server-only';
 import { createClient } from '@supabase/supabase-js';
-import { accessToken, loopback, uuid } from './config.ts';
+import { accessToken, appOrigin, loopback, uuid } from './config.ts';
 import { retryAuthRead } from './auth-retry.ts';
 
 export const sessionCookie = 'venture-session';
@@ -78,6 +78,29 @@ export async function signIn(email: string, password: string, code?: string) {
   }
   if (token.length > 3700 || !accessToken.test(token)) return null;
   return { token, expiresAt };
+}
+
+export async function requestPasswordRecovery(email: string) {
+  const { auth } = authProvider();
+  const origin = appOrigin();
+  if (!origin) throw new Error('Invalid app origin');
+  const { error } = await auth.resetPasswordForEmail(email, { redirectTo: origin + '/reset-password' });
+  if (error) throw error;
+}
+
+export async function completePasswordRecovery(access: string, refresh: string, password: string) {
+  const { auth } = authProvider();
+  const established = await auth.setSession({ access_token: access, refresh_token: refresh });
+  if (established.error?.status === 429 || (established.error?.status && established.error.status >= 500)) throw established.error;
+  if (established.error || !established.data.session) return { ok: false as const, reason: 'link' as const };
+  const changed = await auth.updateUser({ password });
+  if (changed.error) {
+    if (changed.error.status === 429 || (changed.error.status && changed.error.status >= 500)) throw changed.error;
+    return { ok: false as const, reason: 'password' as const };
+  }
+  const revoked = await auth.signOut({ scope: 'global' });
+  if (revoked.error) throw revoked.error;
+  return { ok: true as const };
 }
 
 export async function revokeSession(token: string) {
