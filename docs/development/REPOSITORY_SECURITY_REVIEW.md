@@ -56,6 +56,6 @@ The source reorganization changes no application or database behavior. Existing 
 - The active `Immutable verified checkpoints` ruleset applies update and deletion blocks to `checkpoint-v*` tags and lists no bypass actors.
 - GitHub Actions reported the v6.43 PR workflow successful for commit `57e76ae56e464fa12ad2ae2c01dcc776a913b212`.
 - Local repository safety check passed. Gitleaks v8.30.1 scanned all 40 available commits (about 3.72 MB), with zero findings. `.env.local`, `.env.preview.local`, `.env.staging-admin.local` and `.env.staging-auth.local` are ignored; `.env.example` contains blank credential placeholders.
-- The v6.43 application checkpoint remains pushed and tagged as `checkpoint-v6.43`. PR #9 remains draft and unmerged. Its description still ends at v6.42 because the GitHub connector returned 403 on the authorized description update; code and CI are not affected.
+- The v6.43 application checkpoint remains pushed and tagged as `checkpoint-v6.43`. At this check's recorded time, PR #9 remained draft/unmerged and its description was stale because the GitHub connector returned 403. After the user reconnected GitHub, PR #9's title and description were updated and read back at 21:23 UTC to reflect v6.44; the PR remains draft and unmerged.
 
 This is a repository hygiene follow-up, not a full credential exposure audit of external services and not an application-security certification.
