@@ -8,6 +8,10 @@ import { normalizeLabRevision } from '../app/lab-revision-content';
 import { normalizeCompletionRules } from '../app/completion-rules';
 
 const commands = {
+  cohortTimetable: 'SELECT venture_cmd.cohort_timetable($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6::int,$7::text) AS result',
+  manageCohortSession: 'SELECT venture_cmd.manage_cohort_session($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6::int,$7::int,$8::uuid,$9::text,$10::text,$11::text,$12::timestamptz,$13::timestamptz) AS result',
+  studentCohorts: 'SELECT venture_cmd.student_course_cohorts($1::uuid,$2::uuid,$3::uuid,$4::uuid) AS result',
+  studentCohortTimetable: 'SELECT venture_cmd.student_cohort_timetable($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6::int,$7::text) AS result',
   cohortPage: 'SELECT venture_cmd.course_cohort_page($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::text) AS result',
   cohortMembers: 'SELECT venture_cmd.course_cohort_members($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid) AS result',
   manageCohort: 'SELECT venture_cmd.manage_course_cohort($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::int,$6::uuid,$7::text,$8::text,$9::uuid) AS result',
@@ -100,7 +104,7 @@ const commands = {
   rejectCorrection: 'SELECT venture_cmd.reject_lab_correction($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::text) AS result',
 } as const;
 const authorRevisionCommands = new Set<keyof typeof commands>(['lessonRevisionState', 'lessonRevisionHistory', 'lessonRevisionHistoryPage', 'saveLessonRevisionDraft', 'publishLessonRevision']);
-const completionAuthorCommands = new Set<keyof typeof commands>(['cohortPage','cohortMembers','manageCohort','completionPolicy', 'publishCompletionPolicy', 'completionPolicyHistory', 'staffCompletionLearners', 'staffCompletionStatus', 'staffCompletionRecord', 'staffCompletionHistory']);
+const completionAuthorCommands = new Set<keyof typeof commands>(['cohortTimetable','manageCohortSession','cohortPage','cohortMembers','manageCohort','completionPolicy', 'publishCompletionPolicy', 'completionPolicyHistory', 'staffCompletionLearners', 'staffCompletionStatus', 'staffCompletionRecord', 'staffCompletionHistory']);
 const authorQuizRevisionCommands = new Set<keyof typeof commands>(['quizRevisionState', 'quizRevisionEdition', 'saveQuizRevisionDraft', 'publishQuizRevision', 'quizRevisionHistory', 'studioQuizzesV2']);
 const authorLabRevisionCommands = new Set<keyof typeof commands>(['labRevisionState', 'labRevisionEdition', 'saveLabRevisionDraft', 'publishLabRevision', 'labRevisionHistory', 'studioLabsV2', 'reviewSearchPageV2']);
 const revisionCommands = new Set<keyof typeof commands>([...authorRevisionCommands, 'studentCourseLessonsV2', 'studentLessonsV2', 'courseProgressV2', 'courseProgressPageV2', 'studentCourseLessonPageV2', 'completeLessonRevision']);
@@ -111,6 +115,8 @@ const label = (value: unknown, max: number): value is string =>
 const version = (value: unknown, min: number): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value < 2147483647;
 
+const utcTime=(value:unknown):value is string=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)&&value>='2000-01-01T00:00:00.000Z'&&value<'2100-01-01T00:00:00.000Z'&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value;
+
 function fields(command: keyof typeof commands, value: unknown): unknown[] | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const body = value as Record<string, unknown>;
@@ -118,6 +124,19 @@ function fields(command: keyof typeof commands, value: unknown): unknown[] | nul
   if (command === 'adminOrganisations') return count === 0 ? [] : null;
   if (!id(body.orgId)) return null;
   switch (command) {
+    case 'studentCohorts': return count===3&&id(body.courseId)&&(body.after===null||id(body.after))?[body.orgId,body.courseId,body.after]:null;
+    case 'cohortTimetable':
+    case 'studentCohortTimetable': {
+      const statuses=command==='cohortTimetable'?['all','scheduled','cancelled']:['all','upcoming'];
+      return count===6&&id(body.courseId)&&id(body.cohortId)&&(body.after===null?body.expectedCohortVersion===null:id(body.after)&&version(body.expectedCohortVersion,1))&&typeof body.status==='string'&&statuses.includes(body.status)?[body.orgId,body.courseId,body.cohortId,body.after,body.expectedCohortVersion,body.status]:null;
+    }
+    case 'manageCohortSession': {
+      if(count!==12||!id(body.courseId)||!id(body.cohortId)||!id(body.sessionId)||!version(body.expectedVersion,0)||!version(body.expectedCohortVersion,1)||!id(body.requestId)||typeof body.action!=='string')return null;
+      const details=['create','update'].includes(body.action);
+      if(!details&&!['cancel','restore'].includes(body.action))return null;
+      if(details?(!label(body.title,120)||typeof body.notes!=='string'||body.notes.length>2000||body.notes.includes('\u0000')||!utcTime(body.startsAt)||!utcTime(body.endsAt)):(body.title!==null||body.notes!==null||body.startsAt!==null||body.endsAt!==null))return null;
+      return [body.orgId,body.courseId,body.cohortId,body.sessionId,body.expectedVersion,body.expectedCohortVersion,body.requestId,body.action,details?(body.title as string).trim():null,body.notes,body.startsAt,body.endsAt];
+    }
     case 'cohortPage': return count===4 && id(body.courseId) && (body.after===null||id(body.after)) && typeof body.status==='string' && ['all','active','archived'].includes(body.status) ? [body.orgId,body.courseId,body.after,body.status] : null;
     case 'cohortMembers': return count===4 && id(body.courseId) && id(body.cohortId) && (body.after===null||id(body.after)) ? [body.orgId,body.courseId,body.cohortId,body.after] : null;
     case 'manageCohort': {
@@ -359,7 +378,7 @@ export async function workflow(request: Request, action: string) {
     // Never allow publication while the deployed learner views still use v1.
     if (revisionCommands.has(command) && !lessonRevisionsEnabled) return reply(404, { error: 'not_found' });
     const params = fields(command, await boundedJson(request, command === 'saveLabRevisionDraft' || command === 'createCodeLabWithCases' ? 640000 : command === 'submitLab' || command === 'submitVersionedLab' || command === 'saveLabDraft' || command === 'createCodeLab' ? 397312 : command === 'publishCompletionPolicy' || command === 'createLesson' || command === 'saveLessonRevisionDraft' ? 32768 : 4096));
-    if (!params) return reply(400, { error: 'invalid_input' });
+    if (!params) return reply(400, { error: command==='manageCohortSession'?'session_invalid':'invalid_input' });
     const token = (await authorization(request))?.match(/^Bearer ([A-Za-z0-9._-]{1,8192})$/)?.[1];
     if (!token) return reply(401, { error: 'unauthorized' });
     if (!await quizCommands.takeBudget('preauth', null)) return reply(429, { error: 'rate_limited' });
@@ -370,15 +389,17 @@ export async function workflow(request: Request, action: string) {
     // Attempt start uses the read budget so starting a quiz cannot consume its last submission slot.
     const budget = command === 'adminSetOrganisationStatus' || command === 'createCourse' || command === 'createQuiz' || command === 'enroll' || command === 'createLab' || command === 'createLesson' || command === 'completeLesson' || command === 'submitLab' || command === 'submitVersionedLab' || command === 'saveLabDraft' || command === 'discardLabDraft' || command === 'reviewLab' || command === 'releaseLab' || command === 'proposeCorrection' || command === 'approveCorrection' || command === 'rejectCorrection' ? 'submit' : 'read';
     const revisionWrite = command === 'saveLabRevisionDraft' || command === 'publishLabRevision' || command === 'saveQuizRevisionDraft' || command === 'publishQuizRevision' || command === 'swapCourseLessons' || command === 'createCodeLab' || command === 'createCodeLabWithCases' || command === 'saveLessonRevisionDraft' || command === 'publishLessonRevision' || command === 'completeLessonRevision';
-    if (!await quizCommands.takeBudget(revisionWrite || command === 'manageCohort' || command === 'issueCompletion' || command === 'releaseQuizGrade' || command === 'publishCompletionPolicy' ? 'submit' : budget, actor.subject)) return reply(429, { error: 'rate_limited' });
+    if (!await quizCommands.takeBudget(revisionWrite || command === 'manageCohortSession' || command === 'manageCohort' || command === 'issueCompletion' || command === 'releaseQuizGrade' || command === 'publishCompletionPolicy' ? 'submit' : budget, actor.subject)) return reply(429, { error: 'rate_limited' });
     const { rows } = await query(commands[command], [actor.subject, ...params]);
     return reply(200, { result: rows[0].result });
   } catch (error) {
     const code = (error as { code?: string } | null)?.code;
     if (code === '42501') return reply(403, { error: 'not_permitted' });
-    if (code === '22023') return reply(400, { error: 'invalid_input' });
+    if (code === '22023') return reply(400, { error: action==='manageCohortSession'?'session_invalid':'invalid_input' });
     if (code === 'P6321') return reply(409, { error: 'completion_policy_changed' });
     if (code === 'P6322') return reply(409, { error: 'completion_requirements_unmet' });
+    if (code === 'P6371') return reply(409, {error:'timetable_changed'});
+    if ((code === '55000'||code==='23505') && action==='manageCohortSession') return reply(409,{error:'session_conflict'});
     if ((code === '55000' || code === '23505') && action === 'manageCohort') return reply(409, { error: 'cohort_conflict' });
     if (code === '55000' && action === 'publishCompletionPolicy') return reply(409, { error: 'completion_policy_conflict' });
     if (code === '55000' && action === 'releaseQuizGrade') return reply(409, { error: 'quiz_grade_unavailable' });

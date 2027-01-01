@@ -1,0 +1,15 @@
+# Cohort timetable and student groups
+
+Timetable sessions are operational course/cohort metadata, not assessment deadlines, availability gates, attendance or completion evidence. Existing attempts, grades and immutable learning-content editions remain unchanged. Author edits are explicit versioned actions with immutable audit outcomes; students see the current timetable and cancellation state.
+
+Assigned eligible authors with MFA create/update/cancel/restore sessions. Title/notes and canonical UTC start/end values are validated; a session must end after it starts and last at most 24 hours. Authors can cancel a session after its group is archived, but create/update/restore require an active group. No hard delete or external URL fetching is provided.
+
+A session mutation checks both its own version and the cohort version, uses an idempotent UUID request and increments both versions. Cohort version therefore also coordinates timetable changes. Existing cohort commands/response shapes remain compatible; their optimistic checks now detect intervening session changes too. The same course coordination lock (seed 636) protects group membership and timetable state.
+
+Session pages are ordered by UTC start and UUID. The cursor carries only a session UUID; the server resolves its timestamp. A continuation must supply the first page cohort version. If any group/membership/session change intervenes, a conflict clears the continued list and requires reload, preventing silent skips or mixed rescheduled pages. Time-based upcoming filtering is evaluated at each response's server time and is not a cross-request time snapshot.
+
+Student group reads require active eligible identity, organisation/member status and course enrollment, then return only active groups with that person's association. Student timetable reads additionally require the exact active group association; staff authority alone does not broaden the student view. Staff timetable reads use the existing assigned-author helper. Readers coordinate with lifecycle changes, and recheck eligibility after waits. No member roster, other learner identities, audit details or author credentials are exposed to students.
+
+The student view lives inside Learn; the author editor lives alongside cohort management in Studio People. Device-local date inputs are converted to canonical UTC and previewed before save; displays identify the device timezone and expose UTC timestamps. Default upcoming view includes in-progress, non-cancelled sessions; All includes past/cancelled sessions. Dirty/pending state participates in existing workspace guards and supports explicit identical-request recovery.
+
+The existing restricted enroller/student roles, forced RLS, fixed search paths and gateway-only entry points are retained. New internal projections/helpers are not callable by anon/authenticated/gateway. Scheduling does not provision accounts, enroll people, assign deadlines or execute code. Independent review, production-scale validation, notifications and assessment scheduling policies remain open.

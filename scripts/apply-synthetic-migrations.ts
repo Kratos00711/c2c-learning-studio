@@ -237,6 +237,18 @@ migrations.push({
   query: "SELECT to_regclass('venture_data.course_cohorts') IS NOT NULL AS present, obj_description(to_regclass('venture_data.course_cohorts'),'pg_class') AS marker",
 });
 
+migrations.push({
+  file: '20261230030000_synthetic_cohort_timetable.sql',
+  marker: 'venture synthetic cohort timetable 20261230030000',
+  query: "SELECT to_regclass('venture_data.cohort_sessions') IS NOT NULL AS present, obj_description(to_regclass('venture_data.cohort_sessions'),'pg_class') AS marker",
+});
+
+migrations.push({
+  file: '20261230033000_synthetic_timetable_indexes.sql',
+  marker: 'venture synthetic timetable indexes 20261230033000',
+  query: "SELECT to_regclass('venture_data.cohort_sessions_chronological') IS NOT NULL AS present, obj_description(to_regclass('venture_data.cohort_sessions_chronological'),'pg_class') AS marker",
+});
+
 const db = new Client(syntheticAdminConfig());
 try {
   await db.connect();

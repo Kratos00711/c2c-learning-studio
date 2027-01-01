@@ -238,3 +238,14 @@ awk '
  /^Bail out!/ {failed++}
  END {if (plans!=1 || plan!=51 || passed!=plan || failed>0) {print "FAIL: cohorts plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " cohort pgTAP assertions"}
 ' "$out"
+
+"${psql[@]}" -f supabase/migrations/20261230030000_synthetic_cohort_timetable.sql
+"${psql[@]}" -f supabase/migrations/20261230033000_synthetic_timetable_indexes.sql
+"${psql[@]}" -f tests/024_cohort_timetable.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=62 || passed!=plan || failed>0) {print "FAIL: timetable plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " timetable pgTAP assertions"}
+' "$out"

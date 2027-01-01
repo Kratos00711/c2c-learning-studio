@@ -5,6 +5,7 @@ import { sendWorkflow, WorkflowHttpError } from '../workflow-http';
 import { lessonRevisionsEnabled } from '../lesson-revisions';
 import { StudentCompletionPolicy } from '../completion-policy';
 import { StudentQuizGrades } from '../quiz-grade-results';
+import { StudentCohortTimetable } from '../cohort-timetable';
 
 type Course = { courseId: string; courseTitle: string | null; lessonCount: number; completedCount: number };
 type CoursePage = { courses: Course[]; nextAfter: string | null };
@@ -149,6 +150,7 @@ export function StudentLearn({ orgId, initialLesson, onUnsavedChange }: { orgId:
     {!loading && !error && courseId && !lessonId && lessons && <>
       <StudentCompletionPolicy key={courseId} orgId={orgId} courseId={courseId} onUnsavedChange={setCompletionPending} />
       <StudentQuizGrades key={'grades-'+courseId} orgId={orgId} courseId={courseId} />
+      <StudentCohortTimetable key={courseId} orgId={orgId} courseId={courseId}/>
       {lessons.length > 0 && <div className="grid gap-2 sm:grid-cols-2">
         <label>Search loaded lessons<input type="search" maxLength={120} value={lessonQuery} onChange={event => setLessonQuery(event.target.value)} /></label>
         <label>Lesson progress<select aria-label="Lesson progress" value={progressFilter} onChange={event => setProgressFilter(event.target.value)}>

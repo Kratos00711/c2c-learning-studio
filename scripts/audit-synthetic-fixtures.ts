@@ -333,6 +333,16 @@ try {
   assert.deepEqual(cohortPrivacy,{direct_groups:false,direct_audit:false,internal_execute:false,audit_update:false});console.log(JSON.stringify({cohort_privacy:cohortPrivacy}));
   const {rows:[cohortRole]}=await client.query(`SELECT rolcanlogin,rolsuper,rolbypassrls,(SELECT bool_and(c.relrowsecurity AND c.relforcerowsecurity) FROM pg_class c WHERE c.oid IN ('venture_data.course_cohorts'::regclass,'venture_data.cohort_members'::regclass,'venture_audit.cohort_events'::regclass)) AS forced_rls FROM pg_roles WHERE rolname='venture_enroller'`);
   assert.deepEqual(cohortRole,{rolcanlogin:false,rolsuper:false,rolbypassrls:false,forced_rls:true});console.log(JSON.stringify({cohort_role:cohortRole}));
+  const {rows:timetableFunctions}=await client.query(`SELECT p.proname,r.rolname AS owner,p.prosecdef,p.proconfig,
+    has_function_privilege('anon',p.oid,'EXECUTE') AS anon_execute,has_function_privilege('authenticated',p.oid,'EXECUTE') AS authenticated_execute,has_function_privilege('venture_gateway',p.oid,'EXECUTE') AS gateway_execute
+    FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_roles r ON r.oid=p.proowner WHERE n.nspname='venture_cmd' AND p.proname IN ('cohort_timetable','manage_cohort_session','student_course_cohorts','student_cohort_timetable','cohort_timetable_projection','lock_cohort_student')`);
+  assert.equal(timetableFunctions.length,6);
+  for(const row of timetableFunctions){const internal=['cohort_timetable_projection','lock_cohort_student'].includes(row.proname);assert.equal(row.owner,row.proname.startsWith('student_')||row.proname==='lock_cohort_student'?'venture_lab_student':'venture_enroller');assert.equal(row.prosecdef,!internal);assert.deepEqual(row.proconfig,['search_path=pg_catalog, pg_temp']);assert.equal(row.anon_execute,false);assert.equal(row.authenticated_execute,false);assert.equal(row.gateway_execute,!internal);}
+  console.log(JSON.stringify({timetable_permissions:timetableFunctions}));
+  const {rows:[timetableFixtures]}=await client.query(`SELECT (SELECT count(*)::int FROM venture_data.cohort_sessions) AS sessions,(SELECT count(*)::int FROM venture_audit.cohort_session_events) AS events,
+    (SELECT bool_and(relrowsecurity AND relforcerowsecurity) FROM pg_class WHERE oid IN ('venture_data.cohort_sessions'::regclass,'venture_audit.cohort_session_events'::regclass)) AS forced_rls,
+    has_table_privilege('venture_gateway','venture_data.cohort_sessions','SELECT') AS gateway_direct,has_table_privilege('venture_enroller','venture_audit.cohort_session_events','UPDATE') AS mutable_audit`);
+  assert.deepEqual(timetableFixtures,{sessions:0,events:0,forced_rls:true,gateway_direct:false,mutable_audit:false});console.log(JSON.stringify({timetable_fixtures:timetableFixtures}));
   await client.query('ROLLBACK');
 } finally {
   await client.end();

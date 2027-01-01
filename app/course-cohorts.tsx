@@ -2,6 +2,7 @@
 
 import {useEffect,useRef,useState} from 'react';
 import {sendWorkflow,WorkflowHttpError} from './workflow-http';
+import {CohortTimetable} from './cohort-timetable';
 type Course={courseId:string;title:string};
 type Cohort={cohortId:string;title:string;active:boolean;version:number};
 type Page={cohorts:Cohort[];nextAfter:string|null};
@@ -17,8 +18,9 @@ export function CourseCohorts({orgId,onUnsavedChange,onPendingChange}:{orgId:str
  const [prefix,setPrefix]=useState(''),[appliedPrefix,setAppliedPrefix]=useState(''),[newTitle,setNewTitle]=useState(''),[title,setTitle]=useState('');
  const [pending,setPending]=useState<Command|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState('');const flight=useRef(false);
  const nameDirty=!!selected&&title.trim()!==selected.title,createDirty=!!newTitle.trim();
+ const [timetableDirty,setTimetableDirty]=useState(false),[timetablePending,setTimetablePending]=useState(false);
  const dirty=!!pending||createDirty||nameDirty;
- useEffect(()=>{onUnsavedChange(dirty);},[dirty,onUnsavedChange]);useEffect(()=>{onPendingChange(!!pending);},[pending,onPendingChange]);
+ useEffect(()=>{onUnsavedChange(dirty||timetableDirty);},[dirty,timetableDirty,onUnsavedChange]);useEffect(()=>{onPendingChange(!!pending||timetablePending);},[pending,timetablePending,onPendingChange]);
  useEffect(()=>()=>{onUnsavedChange(false);onPendingChange(false);},[onUnsavedChange,onPendingChange]);
  function denied(reason:unknown){return reason instanceof WorkflowHttpError&&[401,403].includes(reason.status);}
  function clearProtected(){setCourseId('');setCourses(null);setPage(null);setSelected(null);setMembers(null);setCandidates(null);setTitle('');setNewTitle('');}
@@ -56,6 +58,7 @@ export function CourseCohorts({orgId,onUnsavedChange,onPendingChange}:{orgId:str
  }
  return <section aria-label="Course cohorts" className="mt-6 grid gap-4 border-t border-line pt-5">
   <div><p className="font-mono text-xs uppercase text-accent-text">Studio / people / cohorts</p><h3 className="font-display text-xl font-bold">Course cohorts</h3><p className="mt-2 text-sm text-muted">Group currently enrolled organisation members. Cohorts do not grant course access or change completion rules.</p></div>
+  <fieldset disabled={timetableDirty||timetablePending} className="grid min-w-0 gap-4">
   <button type="button" className="secondary justify-self-start" disabled={busy||!!pending||dirty} onClick={()=>void read<Course[]>('courses',{orgId},setCourses)}>Load cohort courses</button>
   {courses&&<label>Cohort course<select aria-label="Cohort course" value={courseId} disabled={busy||!!pending} onChange={event=>{if(!discard())return;setCourseId(event.target.value);setPage(null);setSelected(null);setTitle('');setMembers(null);setCandidates(null);}}><option value="">Choose assigned course</option>{courses.map(course=><option key={course.courseId} value={course.courseId}>{course.title} · {course.courseId}</option>)}</select></label>}
   {courseId&&<>
@@ -76,5 +79,7 @@ export function CourseCohorts({orgId,onUnsavedChange,onPendingChange}:{orgId:str
   {dirty&&!pending&&<button type="button" className="secondary justify-self-start" disabled={busy} onClick={()=>{if(discard())setTitle(selected?.title??'');}}>Discard cohort form changes</button>}
   {pending&&<div role="alert" className="rounded-[10px] border border-line p-3"><p>The cohort change is unconfirmed. Other cohort actions are disabled.</p><button type="button" className="secondary mt-2" disabled={busy} onClick={()=>void send(pending)}>Retry same cohort change</button></div>}
   {busy&&<p role="status">Loading cohort data…</p>}<p role="status" className="text-sm text-muted">{message}</p>
+  </fieldset>
+  {selected&&<CohortTimetable key={selected.cohortId} orgId={orgId} courseId={courseId} cohort={selected} staff blocked={busy||createDirty||nameDirty} onDirty={setTimetableDirty} onPending={setTimetablePending} onDenied={clearProtected} onSync={value=>{if(value.version!==selected.version)setMembers(null);if(value.title!==selected.title){setSelected(value);setTitle(value.title);}else if(value.version!==selected.version||value.active!==selected.active)setSelected(value);}}/>}
  </section>;
 }

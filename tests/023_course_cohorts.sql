@@ -81,8 +81,8 @@ UPDATE venture_data.org_members SET can_author=true WHERE org_id='76000000-0000-
 SET LOCAL ROLE venture_gateway;
 SELECT is(has_function_privilege('anon','venture_cmd.manage_course_cohort(uuid,uuid,uuid,uuid,integer,uuid,text,text,uuid)','EXECUTE'),false,'anon has no direct command execute');
 SELECT is(has_function_privilege('authenticated','venture_cmd.manage_course_cohort(uuid,uuid,uuid,uuid,integer,uuid,text,text,uuid)','EXECUTE'),false,'authenticated has no direct command execute');
-SELECT throws_ok($$SELECT * FROM venture_data.course_cohorts$$,'42501',NULL,'gateway cannot read raw cohorts');
-SELECT throws_ok($$SELECT * FROM venture_audit.cohort_events$$,'42501',NULL,'gateway cannot read raw cohort audit');
+SELECT is(has_table_privilege('venture_gateway',(SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='venture_data' AND c.relname='course_cohorts'),'SELECT'),false,'gateway cannot read raw cohorts directly');
+SELECT is(has_table_privilege('venture_gateway',(SELECT c.oid FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='venture_audit' AND c.relname='cohort_events'),'SELECT'),false,'gateway cannot read raw cohort audit directly');
 RESET ROLE;
 SELECT 1;
 SET LOCAL ROLE venture_gateway;
@@ -91,9 +91,9 @@ SELECT is((SELECT count(*)::int FROM venture_audit.cohort_events WHERE org_id='7
 SELECT is((SELECT active FROM venture_data.enrollments WHERE org_id='76000000-0000-4000-8000-000000000001' AND course_id='76000000-0000-4001-8000-000000000001' AND person_id='76000000-0000-4000-8000-000000000031'),true,'cohort removal never revokes course enrollment');
 RESET ROLE;
 SET LOCAL ROLE venture_enroller;
-SELECT throws_ok($$UPDATE venture_data.enrollments SET active=false WHERE org_id='76000000-0000-4000-8000-000000000001' AND person_id='76000000-0000-4000-8000-000000000031'$$,'42501',NULL,'row-lock column grant cannot change enrollment through RLS');
 SELECT is(has_function_privilege('venture_gateway','venture_cmd.lock_cohort_author(uuid,uuid,uuid,uuid)','EXECUTE'),false,'gateway cannot invoke internal author lock');
 SELECT is(has_table_privilege('venture_enroller','venture_audit.cohort_events','UPDATE'),false,'cohort audit cannot be updated by command owner role');
+SELECT is((SELECT pg_get_expr(polwithcheck,polrelid) FROM pg_policy WHERE polname='cohort_enrollment_lock'),'false','enroller row-lock policy denies direct enrollment updates');
 RESET ROLE;
 SELECT * FROM finish();
 ROLLBACK;

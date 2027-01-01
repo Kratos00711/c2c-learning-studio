@@ -1,4 +1,7 @@
 const errors: Record<string, string> = {
+  session_invalid: 'Check the session title, notes and times. End must follow start, within 24 hours.',
+  timetable_changed: 'The cohort or timetable changed. Reload the timetable before continuing.',
+  session_conflict: 'The session or request changed. Reload the timetable before making another change.',
   cohort_conflict: 'Cohort changed or this request conflicts with an earlier change. Reload the cohort before trying again.',
   completion_policy_changed: 'Completion criteria changed. Reload the published criteria before checking or issuing a record.',
   completion_requirements_unmet: 'The requirements are not currently satisfied. Refresh completion status to see what is missing.',
@@ -19,6 +22,7 @@ const errors: Record<string, string> = {
   lesson_order_conflict: 'The lesson order changed. Load published lessons again before moving anything.',
 };
 const writePaths = new Set([
+  'workflow/manageCohortSession',
   'workflow/manageCohort',
   'workflow/issueCompletion',
   'workflow/releaseQuizGrade',
