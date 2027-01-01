@@ -24,6 +24,8 @@ for suite in 001_security:59 002_rate_limit:14 003_workspace_access:16; do
  /^Bail out!/ {failed++}
  END {if (plans!=1 || plan!=expected || passed!=plan || failed>0) {print "FAIL: plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " pgTAP assertions"}
 ' "$out"
+
+
 done
 # Apply the synthetic workflow upgrades to the disposable cluster.
 "${psql[@]}" -f supabase/migrations/20261216201653_synthetic_course_quiz_workflow.sql
@@ -67,6 +69,7 @@ awk '
  /^Bail out!/ {failed++}
  END {if (plans!=1 || plan!=85 || passed!=plan || failed>0) {print "FAIL: workflow plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " workflow pgTAP assertions"}
 ' "$out"
+
 "${psql[@]}" -f tests/005_admin_status.sql | tee "$out"
 awk '
  /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
@@ -259,4 +262,14 @@ awk '
  /^not ok [0-9]+/ {failed++}
  /^Bail out!/ {failed++}
  END {if (plans!=1 || plan!=14 || passed!=plan || failed>0) {print "FAIL: admin organisation page plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " admin organisation page pgTAP assertions"}
+' "$out"
+
+"${psql[@]}" -f supabase/migrations/20270101010000_synthetic_studio_course_pages.sql
+"${psql[@]}" -f tests/026_studio_course_pages.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=14 || passed!=plan || failed>0) {print "FAIL: studio course page plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " studio course page pgTAP assertions"}
 ' "$out"

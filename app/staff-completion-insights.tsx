@@ -8,9 +8,10 @@ type Learner = { learnerId: string; latestIssuedVersion: number | null; latestIs
 type Roster = { learners: Learner[]; nextAfter: string | null; currentPolicyVersion: number | null };
 type History = { records: { recordId: string; policyVersion: number; issuedAt: string }[]; nextBeforeVersion: number | null };
 type Scope = { prefix: string; status: string };
+type CoursePage = { courses: { courseId: string; title: string }[]; nextAfter: string | null };
 
 export function StaffCompletionInsights({ orgId }: { orgId: string }) {
-  const [courses,setCourses]=useState<{courseId:string;title:string}[]|null>(null),[courseId,setCourseId]=useState('');
+  const [courses,setCourses]=useState<{courseId:string;title:string}[]|null>(null),[coursesAfter,setCoursesAfter]=useState<string|null>(null),[courseId,setCourseId]=useState('');
   const [roster,setRoster]=useState<Roster|null>(null),[learnerId,setLearnerId]=useState<string|null>(null);
   const [history,setHistory]=useState<History|null>(null),[detail,setDetail]=useState<Check|null>(null);
   const [prefix,setPrefix]=useState(''),[status,setStatus]=useState('all'),[applied,setApplied]=useState<Scope>({prefix:'',status:'all'});
@@ -47,7 +48,8 @@ export function StaffCompletionInsights({ orgId }: { orgId: string }) {
   return <section aria-label="Staff completion insights" aria-busy={busy} className="grid gap-4">
     <h3 className="font-display text-2xl font-bold">Completion insights</h3>
     <p className="text-sm text-muted">Assigned graders can inspect active enrolled learners. Record existence is separate from current satisfaction; check each learner's released evidence. This screen cannot issue or edit a student's record.</p>
-    <button className="secondary justify-self-start" type="button" disabled={busy} onClick={()=>void run(async()=>{setCourses(await call('courses'));})}>Load insight courses</button>
+    <button className="secondary justify-self-start" type="button" disabled={busy} onClick={()=>void run(async()=>{const result=await call<CoursePage>('studioCoursePage',{after:null});setCourses(result.courses);setCoursesAfter(result.nextAfter);setCourseId('');setRoster(null);setLearnerId(null);setHistory(null);setDetail(null);})}>Load insight courses</button>
+    {coursesAfter&&<button className="secondary justify-self-start" type="button" disabled={busy} onClick={()=>void run(async()=>{const result=await call<CoursePage>('studioCoursePage',{after:coursesAfter});setCourses(current=>current?[...current,...result.courses.filter(item=>!current.some(old=>old.courseId===item.courseId))]:result.courses);setCoursesAfter(result.nextAfter);})}>Load more insight courses</button>}
     {courses&&<>
       <label>Insights course<select aria-label="Insights course" disabled={busy} value={courseId} onChange={event=>{if(flight.current)return;setCourseId(event.target.value);setRoster(null);setLearnerId(null);setHistory(null);setDetail(null);setMessage('');}}><option value="">Choose a course</option>{courses.map(course=><option key={course.courseId} value={course.courseId}>{course.title}</option>)}</select></label>
       {!courses.length&&<p>No assigned courses are available.</p>}
@@ -56,7 +58,7 @@ export function StaffCompletionInsights({ orgId }: { orgId: string }) {
         <label>Record filter<select aria-label="Record filter" value={status} onChange={event=>setStatus(event.target.value)}><option value="all">All active learners</option><option value="current">Has current-rule record</option><option value="older">Has older-rule record only</option><option value="none">No issued record</option></select></label>
         <button type="submit" disabled={busy||!courseId} className="secondary justify-self-start">Load completion learners</button>
       </form>
-      <p className="text-xs text-muted">Course choices show up to 100 assignments. Filters apply on the server before learner pagination; Load more keeps the applied filters.</p>
+      <p className="text-xs text-muted">{courses.length} assigned course choices loaded · 25 per page. Filters apply on the server before learner pagination; Load more keeps the applied filters.</p>
     </>}
     {roster&&<>
       <p>Current rules: {roster.currentPolicyVersion??'none published'} · {roster.learners.length} learners loaded.</p>

@@ -231,7 +231,7 @@ try {
   await page.getByRole('navigation', { name: 'Organisation workspace navigation' }).getByRole('button', { name: 'Build' }).click();
   await expect(page.getByRole('heading', { name: 'Course studio' })).toBeVisible();
   stage = 'loading assigned organisation courses';
-  await workspaceRead('Load my courses', '/api/workflow/courses');
+  await workspaceRead('Load my courses', '/api/workflow/studioCoursePage');
   await expect(page.getByLabel('Lab title', { exact: true })).toBeVisible({ timeout: 20000 });
   stage = 'filling the disposable quiz';
   await page.getByLabel('Quiz title').fill(quizTitle);

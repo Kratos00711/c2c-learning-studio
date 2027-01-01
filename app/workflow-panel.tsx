@@ -14,6 +14,7 @@ import type { LabLanguage } from './lab-syntax';
 import { effectiveQuizStatus, localQuizDeadline, type QuizStatus } from './quiz-clock';
 
 type Course = { courseId: string; title: string };
+type StudioCoursePage = { courses: Course[]; nextAfter: string | null };
 type Lesson = { lessonId: string; title: string; content: string; courseTitle: string | null; completed: boolean; version?: number };
 type StudioLesson = { lessonId: string; title: string; content: string };
 type StudioQuiz = { quizId: string; title: string; published: boolean; rootQuizId?: string; edition?: number };
@@ -45,6 +46,7 @@ export type StudioWorkflowView = 'all' | 'build' | 'people' | 'review';
 
 export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: { orgId: string; author: boolean; view?: StudentWorkflowView | StudioWorkflowView; onUnsavedChange?: (unsaved: boolean) => void }) {
   const [courses, setCourses] = useState<Course[]>([]);
+  const [coursesAfter, setCoursesAfter] = useState<string | null>(null);
   const [quizOptionCount, setQuizOptionCount] = useState(2);
   const [quizCorrect, setQuizCorrect] = useState('');
   const [lessons, setLessons] = useState<Lesson[]>([]);
@@ -314,10 +316,17 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
         </form>
         </div>
         <button className="secondary justify-self-start" disabled={busy} type="button" onClick={() => void run(async () => {
-          const available = await workflow<Course[]>('courses');
-          setCourses(available);
-          return available.length ? 'Courses loaded.' : 'No courses assigned to you.';
+          const available = await workflow<StudioCoursePage>('studioCoursePage', { after: null });
+          setCourses(available.courses);
+          setCoursesAfter(available.nextAfter);
+          return available.courses.length ? 'Courses loaded.' : 'No courses assigned to you.';
         })}>Load my courses</button>
+        {coursesAfter && <button className="secondary justify-self-start" disabled={busy} type="button" onClick={() => void run(async () => {
+          const next = await workflow<StudioCoursePage>('studioCoursePage', { after: coursesAfter });
+          setCourses(current => [...current, ...next.courses.filter(course => !current.some(item => item.courseId === course.courseId))]);
+          setCoursesAfter(next.nextAfter);
+          return 'More assigned courses loaded.';
+        })}>Load more assigned courses</button>}
         {courses.length === 0 && <p className="text-sm text-slate-600">Load assigned courses to manage people, content and reviews.</p>}
         <div hidden={view !== 'all' && view !== 'people'} className={view !== 'all' && view !== 'people' ? 'hidden' : 'grid gap-4'}>
         {courses.length > 0 && <form method="post" className="grid gap-3" onSubmit={enroll}>

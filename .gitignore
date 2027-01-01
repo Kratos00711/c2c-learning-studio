@@ -22,6 +22,7 @@ supabase/.temp/
 /evidence/*
 !/evidence/v637-summary.md
 !/evidence/v638-summary.md
+!/evidence/v639-summary.md
 !/evidence/v632-private-completion-*.log
 !/evidence/v632-private-completion-*.exit
 

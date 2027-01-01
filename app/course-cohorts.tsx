@@ -4,6 +4,7 @@ import {useEffect,useRef,useState} from 'react';
 import {sendWorkflow,WorkflowHttpError} from './workflow-http';
 import {CohortTimetable} from './cohort-timetable';
 type Course={courseId:string;title:string};
+type CoursePage={courses:Course[];nextAfter:string|null};
 type Cohort={cohortId:string;title:string;active:boolean;version:number};
 type Page={cohorts:Cohort[];nextAfter:string|null};
 type Members={cohort:Cohort;members:{learnerId:string}[];nextAfter:string|null};
@@ -12,7 +13,7 @@ type Action='create'|'rename'|'archive'|'restore'|'add'|'remove';
 type Command={orgId:string;courseId:string;cohortId:string;expectedVersion:number;requestId:string;action:Action;title:string|null;learnerId:string|null};
 
 export function CourseCohorts({orgId,onUnsavedChange,onPendingChange}:{orgId:string;onUnsavedChange:(value:boolean)=>void;onPendingChange:(value:boolean)=>void}){
- const [courses,setCourses]=useState<Course[]|null>(null),[courseId,setCourseId]=useState('');
+ const [courses,setCourses]=useState<Course[]|null>(null),[coursesAfter,setCoursesAfter]=useState<string|null>(null),[courseId,setCourseId]=useState('');
  const [page,setPage]=useState<Page|null>(null),[status,setStatus]=useState('active'),[appliedStatus,setAppliedStatus]=useState('active');
  const [selected,setSelected]=useState<Cohort|null>(null),[members,setMembers]=useState<Members|null>(null),[candidates,setCandidates]=useState<Candidates|null>(null);
  const [prefix,setPrefix]=useState(''),[appliedPrefix,setAppliedPrefix]=useState(''),[newTitle,setNewTitle]=useState(''),[title,setTitle]=useState('');
@@ -23,7 +24,7 @@ export function CourseCohorts({orgId,onUnsavedChange,onPendingChange}:{orgId:str
  useEffect(()=>{onUnsavedChange(dirty||timetableDirty);},[dirty,timetableDirty,onUnsavedChange]);useEffect(()=>{onPendingChange(!!pending||timetablePending);},[pending,timetablePending,onPendingChange]);
  useEffect(()=>()=>{onUnsavedChange(false);onPendingChange(false);},[onUnsavedChange,onPendingChange]);
  function denied(reason:unknown){return reason instanceof WorkflowHttpError&&[401,403].includes(reason.status);}
- function clearProtected(){setCourseId('');setCourses(null);setPage(null);setSelected(null);setMembers(null);setCandidates(null);setTitle('');setNewTitle('');}
+ function clearProtected(){setCourseId('');setCourses(null);setCoursesAfter(null);setPage(null);setSelected(null);setMembers(null);setCandidates(null);setTitle('');setNewTitle('');}
  async function read<T>(action:string,body:object,apply:(value:T)=>void){
   if(flight.current||pending)return;flight.current=true;setBusy(true);setMessage('');
   try{const value=await sendWorkflow<{result:T}>('workflow/'+action,body);apply(value.result);}
@@ -59,7 +60,8 @@ export function CourseCohorts({orgId,onUnsavedChange,onPendingChange}:{orgId:str
  return <section aria-label="Course cohorts" className="mt-6 grid gap-4 border-t border-line pt-5">
   <div><p className="font-mono text-xs uppercase text-accent-text">Studio / people / cohorts</p><h3 className="font-display text-xl font-bold">Course cohorts</h3><p className="mt-2 text-sm text-muted">Group currently enrolled organisation members. Cohorts do not grant course access or change completion rules.</p></div>
   <fieldset disabled={timetableDirty||timetablePending} className="grid min-w-0 gap-4">
-  <button type="button" className="secondary justify-self-start" disabled={busy||!!pending||dirty} onClick={()=>void read<Course[]>('courses',{orgId},setCourses)}>Load cohort courses</button>
+  <button type="button" className="secondary justify-self-start" disabled={busy||!!pending||dirty} onClick={()=>void read<CoursePage>('studioCoursePage',{orgId,after:null},value=>{setCourses(value.courses);setCoursesAfter(value.nextAfter);setCourseId('');setPage(null);setSelected(null);setMembers(null);setCandidates(null);})}>Load cohort courses</button>
+  {coursesAfter&&<button type="button" className="secondary justify-self-start" disabled={busy||!!pending||dirty} onClick={()=>void read<CoursePage>('studioCoursePage',{orgId,after:coursesAfter},value=>{setCourses(current=>current?[...current,...value.courses.filter(item=>!current.some(old=>old.courseId===item.courseId))]:value.courses);setCoursesAfter(value.nextAfter);})}>Load more assigned courses</button>}
   {courses&&<label>Cohort course<select aria-label="Cohort course" value={courseId} disabled={busy||!!pending} onChange={event=>{if(!discard())return;setCourseId(event.target.value);setPage(null);setSelected(null);setTitle('');setMembers(null);setCandidates(null);}}><option value="">Choose assigned course</option>{courses.map(course=><option key={course.courseId} value={course.courseId}>{course.title} · {course.courseId}</option>)}</select></label>}
   {courseId&&<>
    <form className="grid gap-2 sm:grid-cols-[1fr_auto]" onSubmit={event=>{event.preventDefault();change('create');}}><label>New cohort name<input value={newTitle} maxLength={120} required disabled={busy||!!pending} onChange={event=>setNewTitle(event.target.value)}/></label><button className="secondary self-end" disabled={busy||!!pending||!newTitle.trim()||nameDirty}>Create cohort</button></form>

@@ -28,7 +28,7 @@ const regressionReads = new Set([
   'workflow/quizGradeReviewPage','workflow/studentQuizGradePage',
   'workflow/completionPolicy','workflow/completionPolicyHistory','workflow/studentCompletionPolicy',
   'workflow/quizRevisionEdition', 'workflow/labRevisionEdition',
-  'quiz/options', 'workspaces/list', 'workflow/adminOrganisations', 'workflow/adminOrganisationPage', 'workflow/adminStatusHistory', 'workflow/candidates', 'workflow/candidatePage',
+  'quiz/options', 'workspaces/list', 'workflow/adminOrganisations', 'workflow/adminOrganisationPage', 'workflow/adminStatusHistory', 'workflow/studioCoursePage', 'workflow/candidates', 'workflow/candidatePage',
   'workflow/corrections', 'workflow/courseProgress', 'workflow/courseProgressV2', 'workflow/courses',
   'workflow/labDraft', 'workflow/labGrades', 'workflow/labSubmission', 'workflow/labs',
   'workflow/lessonRevisionHistory', 'workflow/lessonRevisionHistoryPage', 'workflow/lessonRevisionState', 'workflow/lessons',
@@ -398,6 +398,10 @@ async function runWorkflow(owner: Client, staffCookie: string) {
     'quiz publication waits for author permission revocation');
   const { payload: courses } = await post('author can find their assigned course', 'workflow/courses', 200, staffCookie, { orgId: ownOrg });
   assert.deepEqual(courses.result, [{ courseId, title: 'Synthetic course' }]);
+  const { payload: studioCoursesPage } = await post('author can page assigned Studio courses', 'workflow/studioCoursePage', 200, staffCookie, { orgId: ownOrg, after: null });
+  assert.deepEqual(studioCoursesPage.result.courses, [{ courseId, title: 'Synthetic course' }]);
+  assert.equal(studioCoursesPage.result.nextAfter, null);
+  await post('Studio course page rejects forged actor input', 'workflow/studioCoursePage', 400, staffCookie, { orgId: ownOrg, after: null, subject: authorSubject });
   await post('an author cannot publish to an unassigned course', 'workflow/createQuiz', 403, staffCookie,
     { orgId: ownOrg, courseId: course, title: 'Denied', prompt: 'Denied', options: ['A','B'], correctIndex: 0 });
   const { payload: published } = await post('organisation author publishes a single-question quiz', 'workflow/createQuiz', 200, staffCookie,
@@ -1047,6 +1051,7 @@ async function smoke() {
     await post('workspace discovery requires authentication', 'workspaces/list', 401, undefined, { workspace: 'student' });
     await post('admin overview requires authentication', 'workflow/adminOrganisations', 401, undefined, {});
     await post('admin organisation page requires authentication', 'workflow/adminOrganisationPage', 401, undefined, { after: null });
+    await post('Studio course page requires authentication', 'workflow/studioCoursePage', 401, undefined, { orgId: ownOrg, after: null });
     await post('organisation status history requires authentication', 'workflow/adminStatusHistory', 401, undefined, { orgId: ownOrg, beforeRequest: null });
     const directory = { orgId: ownOrg, courseId: course, prefix: '', status: 'all', after: null };
     await post('enrollment directory requires authentication', 'workflow/candidatePage', 401, undefined, directory);
@@ -1077,6 +1082,8 @@ async function smoke() {
     assert.equal(noMfaAdmin.payload.error, 'mfa_required');
     const noMfaAdminPage = await post('admin organisation page requires MFA', 'workflow/adminOrganisationPage', 403, studentCookie, { after: null });
     assert.equal(noMfaAdminPage.payload.error, 'mfa_required');
+    const noMfaStudioPage = await post('Studio course page requires MFA', 'workflow/studioCoursePage', 403, studentCookie, { orgId: ownOrg, after: null });
+    assert.equal(noMfaStudioPage.payload.error, 'mfa_required');
     const deniedHistory = await post('organisation status history requires MFA', 'workflow/adminStatusHistory', 403, studentCookie, { orgId: ownOrg, beforeRequest: null });
     assert.equal(deniedHistory.payload.error, 'mfa_required');
     for(const [action,body] of [['cohortPage',{orgId:ownOrg,courseId:course,after:null,status:'all'}],['cohortMembers',{orgId:ownOrg,courseId:course,cohortId:randomUUID(),after:null}],['manageCohort',{orgId:ownOrg,courseId:course,cohortId:randomUUID(),expectedVersion:0,requestId:randomUUID(),action:'create',title:'Denied',learnerId:null}]] as const){const denied=await post(action+' requires MFA','workflow/'+action,403,studentCookie,body);assert.equal(denied.payload.error,'mfa_required');}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { WorkflowPanel, type StudioWorkflowView } from '../workflow-panel';
 import { sendWorkflow } from '../workflow-http';
 import { Icon } from './ui';
@@ -9,6 +9,7 @@ import {CourseCohorts} from '../course-cohorts';
 import { StaffCompletionInsights } from '../staff-completion-insights';
 
 type Course = { courseId: string; title: string };
+type CoursePage = { courses: Course[]; nextAfter: string | null };
 type Page = 'overview' | 'insights' | Exclude<StudioWorkflowView, 'all'>;
 const pages: { id: Page; label: string; icon: string; keywords: string }[] = [
   { id: 'overview', label: 'Overview', icon: 'home', keywords: 'dashboard assigned courses' },
@@ -25,20 +26,40 @@ export function OrganisationPortal({ orgId, onUnsavedChange }: { orgId: string; 
   useEffect(()=>()=>onUnsavedChange?.(false),[onUnsavedChange]);
   function openPage(next:Page){if(cohortPending&&next!=='people')return;setPage(next);}
   const [courses, setCourses] = useState<Course[] | null>(null);
+  const [coursesAfter, setCoursesAfter] = useState<string | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const courseRequest = useRef(0);
   const [error, setError] = useState('');
   const [reload, setReload] = useState(0);
   useEffect(() => {
     if (page !== 'overview') return;
     let current = true;
+    const request = ++courseRequest.current;
     setCourses(null);
+    setCoursesAfter(null);
     setError('');
-    sendWorkflow<{ result: Course[] }>('workflow/courses', { orgId }).then(value => {
-      if (current) setCourses(value.result);
+    sendWorkflow<{ result: CoursePage }>('workflow/studioCoursePage', { orgId, after: null }).then(value => {
+      if (current) { setCourses(value.result.courses); setCoursesAfter(value.result.nextAfter); }
     }).catch((reason: unknown) => {
       if (current) setError(reason instanceof Error ? reason.message : 'Course Studio is temporarily unavailable.');
     });
-    return () => { current = false; };
+    return () => { current = false; if (courseRequest.current === request) courseRequest.current++; };
   }, [orgId, page, reload]);
+
+  async function loadMoreCourses() {
+    if (!coursesAfter || loadingMore) return;
+    const request = courseRequest.current;
+    const cursor = coursesAfter;
+    setLoadingMore(true);
+    setError('');
+    try {
+      const value = await sendWorkflow<{ result: CoursePage }>('workflow/studioCoursePage', { orgId, after: cursor });
+      if (courseRequest.current !== request) return;
+      setCourses(current => current ? [...current, ...value.result.courses.filter(course => !current.some(item => item.courseId === course.courseId))] : value.result.courses);
+      setCoursesAfter(value.result.nextAfter);
+    } catch (reason) { if (courseRequest.current === request) setError(reason instanceof Error ? reason.message : 'Course Studio is temporarily unavailable.'); }
+    finally { if (courseRequest.current === request) setLoadingMore(false); }
+  }
 
   return <section aria-label="Organisation portal" className="mt-7 border-t border-line pt-6">
     <div className="flex flex-wrap items-end justify-between gap-3">
@@ -60,7 +81,8 @@ export function OrganisationPortal({ orgId, onUnsavedChange }: { orgId: string; 
       {courses && <div className="rounded-[10px] border border-line bg-surface p-4">
         <h4 className="font-display text-lg font-bold">Assigned courses</h4>
         {courses.length ? <ul className="mt-2 divide-y divide-line">{courses.map(course => <li key={course.courseId} className="py-3 font-semibold">{course.title}</li>)}</ul> : <p className="mt-2 text-sm text-muted">No courses are assigned to you yet.</p>}
-        <p className="mt-2 text-xs text-muted">Showing up to the first 100 assigned courses.</p>
+        <p className="mt-2 text-xs text-muted">{courses.length} assigned courses loaded · 25 per page</p>
+        {coursesAfter && <button className="secondary mt-3" type="button" disabled={loadingMore} onClick={() => void loadMoreCourses()}>{loadingMore ? 'Loading courses…' : 'Load more assigned courses'}</button>}
         <button className="secondary mt-3" type="button" onClick={() => setPage('build')}>Open Build</button>
       </div>}
     </div>}
