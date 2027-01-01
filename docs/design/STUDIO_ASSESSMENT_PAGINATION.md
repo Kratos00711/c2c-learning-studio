@@ -4,7 +4,7 @@ Status: implemented for the synthetic development environment in v6.45.
 
 ## User behavior
 
-Course Studio loads the selected course's quizzes and labs in separate, stable pages of up to 25 records. A “Load more” button appears only when the database reports another page. Switching course clears both lists and cursors. Creating a new quiz or lab clears that catalog's loaded state so its next reload sees the new record.
+Course Studio and the completion criteria editor load a selected course's quizzes and labs in separate, stable pages of up to 25 records. A “Load more” button appears only when the database reports another page. Switching course clears both lists and cursors. Creating a new quiz or lab clears that catalog's loaded state so its next reload sees the new record. The completion criteria editor filters unpublished quizzes but keeps the database cursor, displays loaded counts, and preserves checkbox selections as another page is appended.
 
 Quiz entries keep their published state, root quiz ID, and edition. Lab entries keep instructions, root lab ID, and edition. Existing revision editors and starter/test-case inspection continue to receive the same item-level IDs.
 
