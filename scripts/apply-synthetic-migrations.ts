@@ -297,6 +297,12 @@ migrations.push({
   query: "SELECT obj_description(to_regprocedure('venture_cmd.studio_quiz_catalog_page(uuid,uuid,uuid,text,uuid)'),'pg_proc')='venture synthetic studio quiz catalog cursor page 20270101070000' AND obj_description(to_regprocedure('venture_cmd.studio_lab_catalog_page(uuid,uuid,uuid,text,uuid)'),'pg_proc')='venture synthetic studio lab catalog cursor page 20270101070000' AS present,obj_description(to_regprocedure('venture_cmd.studio_quiz_catalog_page(uuid,uuid,uuid,text,uuid)'),'pg_proc') AS marker",
 });
 
+migrations.push({
+  file: '20270101080000_synthetic_studio_lesson_pagination.sql',
+  marker: 'venture synthetic studio lesson cursor page 20270101080000',
+  query: "SELECT to_regprocedure('venture_cmd.studio_lesson_page(uuid,uuid,uuid,boolean,integer,timestamptz,uuid)') IS NOT NULL AS present,obj_description(to_regprocedure('venture_cmd.studio_lesson_page(uuid,uuid,uuid,boolean,integer,timestamptz,uuid)'),'pg_proc') AS marker",
+});
+
 const db = new Client(syntheticAdminConfig());
 try {
   await db.connect();

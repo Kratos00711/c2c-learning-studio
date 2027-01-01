@@ -488,6 +488,47 @@ try {
   await expect(page.getByRole('heading', { name: 'Course studio' })).toBeVisible();
   await page.getByRole('button', { name: 'Load my courses' }).click();
   await expect(page.locator('section[aria-label="Course studio"] select option').filter({ hasText: 'Getting started with c2c' }).first()).toHaveCount(1);
+  stage = 'studio lesson catalog pagination and ordering';
+  const lessonForm = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Published lessons', exact: true }) });
+  const lessonId = (n: number) => `00000000-0000-4000-8000-${String(n + 400).padStart(12, '0')}`;
+  const lessonCursor = { unpositioned: false, outlinePosition: 25, createdAt: '2027-01-01T00:00:25.000000Z', lessonId: lessonId(25) };
+  let lessonPageCalls = 0;
+  let lessonSwapCalls = 0;
+  await page.route('**/api/workflow/studioLessonPage', async route => {
+    const request = route.request().postDataJSON();
+    lessonPageCalls++;
+    if (request.after === null) return route.fulfill({ json: { result: {
+      lessons: Array.from({ length: 25 }, (_, i) => ({ lessonId: lessonId(i + 1), title: `Paged lesson ${String(i + 1).padStart(2, '0')}`, content: 'Synthetic browser lesson' })),
+      nextAfter: lessonCursor,
+    } } });
+    assert.deepEqual(request.after, lessonCursor);
+    return route.fulfill({ json: { result: { lessons: [{ lessonId: lessonId(26), title: 'Paged lesson 26', content: 'Synthetic browser lesson' }], nextAfter: null } } });
+  });
+  await page.route('**/api/workflow/swapCourseLessonPair', async route => {
+    const request = route.request().postDataJSON();
+    lessonSwapCalls++;
+    assert.equal(request.earlierLessonId, lessonId(25));
+    assert.equal(request.laterLessonId, lessonId(26));
+    return route.fulfill({ json: { result: {
+      lessons: Array.from({ length: 25 }, (_, i) => ({ lessonId: lessonId(i + 1), title: `Paged lesson ${String(i + 1).padStart(2, '0')}`, content: 'Synthetic browser lesson' })),
+      nextAfter: lessonCursor,
+    } } });
+  });
+  await lessonForm.getByRole('button', { name: 'Load published lessons' }).click();
+  await expect(page.getByRole('heading', { name: 'Paged lesson 25' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Load more lessons', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Move down for Paged lesson 25' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Load more lessons', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Paged lesson 26' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Move down for Paged lesson 25' })).toBeEnabled();
+  await page.getByRole('button', { name: 'Move down for Paged lesson 25' }).click();
+  await expect(page.getByText('Student lesson order updated. The list returned to its first page.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Paged lesson 26' })).toHaveCount(0);
+  assert.equal(lessonPageCalls, 2);
+  assert.equal(lessonSwapCalls, 1);
+  await page.unroute('**/api/workflow/studioLessonPage');
+  await page.unroute('**/api/workflow/swapCourseLessonPair');
+  console.log('ok - Course Studio lesson pagination exposes complete page boundaries and resets safely after reorder (API responses simulated)');
   stage = 'studio assessment catalog pagination';
   const assessmentForm = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Course assessments', exact: true }) });
   const assessmentId = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;

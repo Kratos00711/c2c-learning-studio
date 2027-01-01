@@ -17,6 +17,8 @@ type Course = { courseId: string; title: string };
 type StudioCoursePage = { courses: Course[]; nextAfter: string | null };
 type Lesson = { lessonId: string; title: string; content: string; courseTitle: string | null; completed: boolean; version?: number };
 type StudioLesson = { lessonId: string; title: string; content: string };
+type StudioLessonCursor = { unpositioned: boolean; outlinePosition: number | null; createdAt: string; lessonId: string };
+type StudioLessonPage = { lessons: StudioLesson[]; nextAfter: StudioLessonCursor | null };
 type StudioQuiz = { quizId: string; title: string; published: boolean; rootQuizId?: string; edition?: number };
 type StudioLab = { labId: string; title: string; instructions: string; rootLabId?: string; edition?: number };
 type StudioQuizPage = { quizzes: StudioQuiz[]; nextAfter: { title: string; quizId: string } | null };
@@ -56,6 +58,7 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
   const [quizCorrect, setQuizCorrect] = useState('');
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [studioLessons, setStudioLessons] = useState<StudioLesson[]>([]);
+  const [studioLessonsAfter, setStudioLessonsAfter] = useState<StudioLessonCursor | null>(null);
   const [lessonOrderCourse, setLessonOrderCourse] = useState<string | null>(null);
   const [editingLesson, setEditingLesson] = useState<string | null>(null);
   const [revisionDirty, setRevisionDirty] = useState(false);
@@ -392,6 +395,7 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
           void run(async () => {
             await workflow<string>('createLesson', { courseId: fields.get('courseId'), title: fields.get('title'), content: fields.get('content') });
             setStudioLessons([]);
+            setStudioLessonsAfter(null);
             form.reset();
             return 'Lesson published.';
           });
@@ -406,15 +410,16 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
           event.preventDefault();
           const courseId = new FormData(event.currentTarget).get('courseId');
           void run(async () => {
-            const items = await workflow<StudioLesson[]>('studioLessons', { courseId });
+            const page = await workflow<StudioLessonPage>('studioLessonPage', { courseId, after: null });
             setEditingLesson(null);
-            setStudioLessons(items);
+            setStudioLessons(page.lessons);
+            setStudioLessonsAfter(page.nextAfter);
             setLessonOrderCourse(String(courseId));
-            return items.length ? 'Published lessons loaded.' : 'No lessons found for this course.';
+            return page.lessons.length ? 'Published lessons loaded.' : 'No lessons found for this course.';
           });
         }}>
           <h3 className="text-lg font-semibold">Published lessons</h3>
-          <label>Course<select name="courseId" required disabled={busy || revisionDirty} onChange={() => { setEditingLesson(null); setStudioLessons([]); setLessonOrderCourse(null); }}>
+          <label>Course<select name="courseId" required disabled={busy || revisionDirty} onChange={() => { setEditingLesson(null); setStudioLessons([]); setStudioLessonsAfter(null); setLessonOrderCourse(null); }}>
             {courses.map(course => <option key={course.courseId} value={course.courseId}>{course.title}</option>)}
           </select></label>
           <button disabled={busy || revisionDirty} type="submit" className="secondary justify-self-start">Load published lessons</button>
@@ -425,18 +430,19 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
             {([-1, 1] as const).map(offset => {
               const neighbor = studioLessons[index + offset];
               const direction = offset === -1 ? 'up' : 'down';
-              return <button key={offset} type="button" className="secondary" aria-label={`Move ${lesson.title} ${direction}`}
+              return <button key={offset} type="button" className="secondary" aria-label={`Move ${direction} for ${lesson.title}`}
                 disabled={!neighbor || !lessonOrderCourse || busy || revisionDirty} onClick={() => {
                   if (!neighbor || !lessonOrderCourse) return;
                   void run(async () => {
                     try {
-                      const items = await workflow<StudioLesson[]>('swapCourseLessons', {
+                      const page = await workflow<StudioLessonPage>('swapCourseLessonPair', {
                         courseId: lessonOrderCourse,
                         earlierLessonId: offset === -1 ? neighbor.lessonId : lesson.lessonId,
                         laterLessonId: offset === -1 ? lesson.lessonId : neighbor.lessonId,
                       });
-                      setStudioLessons(items);
-                      return 'Student lesson order updated.';
+                      setStudioLessons(page.lessons);
+                      setStudioLessonsAfter(page.nextAfter);
+                      return 'Student lesson order updated. The list returned to its first page.';
                     } catch (error) {
                       setLessonOrderCourse(null);
                       throw error;
@@ -452,6 +458,13 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
           }}>{editingLesson === lesson.lessonId ? 'Close revision editor' : 'Edit new version'}</button>}
           {lessonRevisionsEnabled && editingLesson === lesson.lessonId && <LessonRevisionEditor orgId={orgId} lessonId={lesson.lessonId} onUnsavedChange={setRevisionDirty} />}
         </section>)}
+        {studioLessonsAfter && <button type="button" className="secondary justify-self-start" disabled={busy || revisionDirty || !lessonOrderCourse} onClick={() => void run(async () => {
+          if (!lessonOrderCourse || !studioLessonsAfter) return 'Load a course lesson list first.';
+          const page = await workflow<StudioLessonPage>('studioLessonPage', { courseId: lessonOrderCourse, after: studioLessonsAfter });
+          setStudioLessons(items => [...items, ...page.lessons]);
+          setStudioLessonsAfter(page.nextAfter);
+          return 'More published lessons loaded.';
+        })}>Load more lessons</button>}
         {courses.length > 0 && <form className="grid gap-3" onSubmit={event => {
           event.preventDefault();
           const courseId = new FormData(event.currentTarget).get('courseId');

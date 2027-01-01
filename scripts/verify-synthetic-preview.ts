@@ -74,6 +74,10 @@ try {
   assert.equal(labCatalog.result.nextAfter, null, 'Short lab catalog should not expose a continuation cursor');
   await post('workflow/studioQuizCatalogPage', { orgId: org, courseId, after: { title: 'incomplete' } }, 400);
   await post('workflow/studioLabCatalogPage', { orgId: org, courseId, after: { title: 'incomplete' } }, 400);
+  const lessonCatalog = await post('workflow/studioLessonPage', { orgId: org, courseId, after: null }, 200);
+  assert.ok(Array.isArray(lessonCatalog.result?.lessons) && lessonCatalog.result.lessons.length === 1, 'Cursor lesson catalog missing');
+  assert.equal(lessonCatalog.result.nextAfter, null, 'Short lesson catalog should not expose a continuation cursor');
+  await post('workflow/studioLessonPage', { orgId: org, courseId, after: { unpositioned: true } }, 400);
   for (const action of ['studioLessons', 'studioQuizzes', 'studioLabs']) {
     const payload = await post(`workflow/${action}`, { orgId: org, courseId }, 200);
     assert.ok(Array.isArray(payload.result) && payload.result.length === 1, `Preview ${action} missing`);
