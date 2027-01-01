@@ -52,7 +52,7 @@ export async function verifyIdentity(token: string) {
       typeof claims.session_id !== 'string' || !uuid.test(claims.session_id) ||
       claims.session_id === '00000000-0000-0000-0000-000000000000' ||
       typeof claims.exp !== 'number' || claims.exp <= Date.now() / 1000) return null;
-  return { subject: data.user.id, mfa: claims.aal === 'aal2' };
+  return { subject: data.user.id, email: data.user.email ?? null, mfa: claims.aal === 'aal2' };
 }
 
 export async function signIn(email: string, password: string, code?: string) {

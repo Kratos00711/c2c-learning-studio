@@ -38,7 +38,7 @@ export async function workspaceRequest(request: Request, workspace: 'student' | 
     if (workspace !== 'student' && !actor.mfa) return reply(403, { error: 'mfa_required' });
     if (!await hasWorkspaceAccess(actor.subject, workspace, org)) return reply(403, { error: 'not_permitted' });
     if (!await quizCommands.takeBudget('read', actor.subject)) return reply(429, { error: 'rate_limited' });
-    return reply(200, { workspace, organisationId: org });
+    return reply(200, { workspace, organisationId: org, email: actor.email, mfaVerified: actor.mfa });
   } catch {
     return reply(503, { error: 'temporarily_unavailable' });
   }

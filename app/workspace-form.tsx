@@ -17,12 +17,15 @@ const messages: Record<string, string> = {
 };
 
 type ActiveWorkspace = { orgId: string; author: boolean } | { admin: true };
+type AccountSummary = { email: string | null; mfaVerified: boolean };
+type AccountState = { status: 'ready'; value: AccountSummary } | { status: 'error' };
 
 export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boolean; onActiveChange?: (active: ActiveWorkspace | null) => void } = {}) {
   const [workspace, setWorkspace] = useState('student');
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const [active, setActive] = useState<ActiveWorkspace | null>(null);
+  const [account, setAccount] = useState<AccountState | null>(null);
   const [accountOpen, setAccountOpen] = useState(true);
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [organisations, setOrganisations] = useState<{ organisationId: string }[]>([]);
@@ -30,6 +33,7 @@ export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boo
   function updateActive(value: ActiveWorkspace | null) {
     setActive(value);
     setAccountOpen(!value);
+    if (!value) setAccount(null);
     onActiveChange?.(value);
   }
   function allowLeavingWorkspace() {
@@ -41,12 +45,13 @@ export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boo
     setBusy(true);
     try {
       const response = await fetch(path, { method: 'POST', headers, body: body && JSON.stringify(body) });
-      const payload = await response.json();
-      setStatus(response.ok ? success : (messages[payload.error] ?? messages.temporarily_unavailable));
-      return response.ok;
+      const payload: unknown = await response.json();
+      const details = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {};
+      setStatus(response.ok ? success : (typeof details.error === 'string' ? messages[details.error] : undefined) ?? messages.temporarily_unavailable);
+      return response.ok ? details : null;
     } catch {
       setStatus(messages.temporarily_unavailable);
-      return false;
+      return null;
     } finally {
       setBusy(false);
     }
@@ -73,7 +78,12 @@ export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boo
     updateActive(null);
     const org = new FormData(event.currentTarget).get('organisation');
     const path = '/api/workspaces/' + workspace + (workspace === 'admin' ? '' : '/' + encodeURIComponent(String(org)));
-    if (await post(path, 'Workspace access confirmed.')) {
+    const result = await post(path, 'Workspace access confirmed.');
+    if (result) {
+      const validAccount = (typeof result.email === 'string' || result.email === null) && typeof result.mfaVerified === 'boolean';
+      setAccount(validAccount
+        ? { status: 'ready', value: { email: typeof result.email === 'string' ? result.email : null, mfaVerified: result.mfaVerified as boolean } }
+        : { status: 'error' });
       if (workspace !== 'admin') updateActive({ orgId: String(org), author: workspace === 'organisation' });
       else if (portal) updateActive({ admin: true });
     }
@@ -83,6 +93,15 @@ export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boo
     <section className={`rounded-2xl border p-6 shadow-sm sm:p-8 ${portal ? 'border-line bg-surface text-ink' : 'border-slate-200 bg-white'}`} aria-label="Workspace access">
       {portal && active && <button type="button" className="secondary" aria-expanded={accountOpen} aria-controls="workspace-account-controls" onClick={() => setAccountOpen(open => !open)}>Account and workspace</button>}
       <div id="workspace-account-controls" hidden={portal && !!active && !accountOpen} className={portal && active && !accountOpen ? 'hidden' : ''}>
+      {active && <section aria-label="Signed-in account details" className="mb-5 rounded-[10px] border border-line bg-bg p-4">
+        <h2 className="font-display text-lg font-bold">Signed-in account</h2>
+        {!account ? <p role="status" className="mt-2 text-sm text-muted">Confirm a workspace to load verified account details.</p> : account.status === 'error' ? <p role="alert" className="mt-2 text-sm text-muted">Verified account details were not returned. Check workspace access again.</p> : <dl className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
+          <div><dt className="text-muted">Email</dt><dd className="break-all font-medium">{account.value.email ?? 'No email address is recorded for this account.'}</dd></div>
+          <div><dt className="text-muted">Current workspace</dt><dd className="font-medium">{'admin' in active ? 'Platform admin' : active.author ? 'Organisation staff' : 'Student'}</dd></div>
+          <div className="sm:col-span-2"><dt className="text-muted">Multi-factor authentication</dt><dd className="font-medium">{account.value.mfaVerified ? 'Verified for this session' : 'Not verified for this session'}</dd></div>
+        </dl>}
+        <p className="mt-3 text-xs text-muted">These details came from the verified workspace access check. They do not grant workspace access; each action still checks permissions on the server.</p>
+      </section>}
       <form method="post" action="/api/auth/sign-in" onSubmit={submitLogin} className="grid gap-3">
         <h2 className="mb-1 text-xl font-semibold">Sign in</h2>
         <label>Email<input name="email" type="email" required maxLength={254} autoComplete="username" /></label>

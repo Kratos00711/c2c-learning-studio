@@ -8,6 +8,7 @@
 | Course cohorts | [Cohort design](design/COURSE_COHORTS.md) |
 | Course completion | [Completion design](design/COURSE_COMPLETION.md) |
 | Immutable lesson revisions | [Lesson design](design/LESSON_REVISIONS.md) |
+| Signed-in account summary | [Account profile design](design/ACCOUNT_PROFILE.md) |
 | Local synthetic preview | [Preview instructions](development/SYNTHETIC_PREVIEW.md) |
 | Repository hardening review | [Security review](development/REPOSITORY_SECURITY_REVIEW.md) |
 | Source publication/version control | [Publication workflow](development/PUBLICATION.md) |
