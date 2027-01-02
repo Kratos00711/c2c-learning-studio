@@ -4,7 +4,7 @@ Status: living implementation and gap record; reviewed through checkpoint v6.73.
 
 ## 1. What was inspected
 
-- Figma Make browser preview, project brief and source export. The user-provided `code.zip` passed an archive integrity/path/symlink check and was extracted to `design-reference/figma-make-original` without overwriting existing application code. The source includes `App.tsx`, `portal.tsx`, `public.tsx`, `story.tsx`, `theme.tsx`, `ui.tsx`, `index.css` and Vite configuration. A targeted source review identified simulated login and in-memory portal data; the entire export, dependency licenses and build tooling have not been independently audited.
+- Figma Make browser preview, project brief and source export. The user-provided `code.zip` passed an archive integrity/path/symlink check and was extracted to `design-reference/figma-make-original` without overwriting existing application code. The main source modules and package manifest received a scoped source audit; findings and limitations are in `docs/design/FIGMA_EXPORT_AUDIT.md`. This is not a full transitive dependency-license or asset-rights audit, and the export build was not rerun.
 - The prototype identifies its portal data and login as simulated; changes reset on refresh. Its generated build/test claims have not been independently rerun here.
 - Local repository: v5.9 checkpoint, v6.0 work-in-progress notes, Next.js package manifest, workflow command routing, workspace routes and migration inventory. This was a targeted review, not an exhaustive audit of every file.
 
