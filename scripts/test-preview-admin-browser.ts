@@ -323,7 +323,7 @@ try {
   await expect(portal.getByRole('button', { name: 'Confirm reactivation', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(row.getByText('Active', { exact: true })).toBeVisible({ timeout: 20000 });
-  await expect(reactivateButton).toBeFocused();
+  await expect(row.getByRole('button', { name: 'Suspend', exact: true })).toBeFocused();
   await page.setViewportSize({ width: 1280, height: 800 });
   const inspector = new Client(config);
   try {

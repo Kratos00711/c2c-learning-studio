@@ -43,25 +43,27 @@ export function AdminPortal() {
   const organisationsHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (target) {
+      if (saving) return;
       statusReasonControl.current?.focus();
       return;
     }
-    if (restoreStatusFocus.current) {
+    if (restoreStatusFocus.current && !saving) {
       restoreStatusFocus.current = false;
       (statusTrigger.current?.isConnected ? statusTrigger.current : organisationsHeading.current)?.focus();
     }
-  }, [target]);
+  }, [target, saving]);
   useEffect(() => {
     if (approvalOrg) {
+      if (saving) return;
       if (approvalTarget) approvalReasonControl.current?.focus();
       else approvalPanelHeading.current?.focus();
       return;
     }
-    if (restoreApprovalFocus.current) {
+    if (restoreApprovalFocus.current && !saving) {
       restoreApprovalFocus.current = false;
       (approvalTrigger.current?.isConnected ? approvalTrigger.current : organisationsHeading.current)?.focus();
     }
-  }, [approvalOrg, approvalTarget]);
+  }, [approvalOrg, approvalTarget, saving]);
   useEffect(() => {
     let current = true;
     const generation = ++pageGeneration.current;
@@ -130,7 +132,7 @@ export function AdminPortal() {
     if(!request.reason){setStatus('Enter a reason for this approval decision.');return;}
     setApprovalRequest(request);inFlight.current=true;setSaving(true);setStatus('');
     try {const {result}=await sendWorkflow<{result:{organisationId:string;state:'pending'|'approved'|'rejected';changed:boolean}}>('workflow/adminSetOrganisationApproval',request);
-      setOrganisations(old=>old?.map(item=>item.organisationId===result.organisationId?{...item,approvalState:result.state}:item)??old);setApprovalRequest(null);setApprovalOrg(null);setApprovalTarget(null);setApprovalReason('');setStatus(result.changed?'Organisation approval state updated.':'Organisation approval state was already current.');
+      setOrganisations(old=>old?.map(item=>item.organisationId===result.organisationId?{...item,approvalState:result.state}:item)??old);setApprovalRequest(null);restoreApprovalFocus.current=true;setApprovalOrg(null);setApprovalTarget(null);setApprovalReason('');setStatus(result.changed?'Organisation approval state updated.':'Organisation approval state was already current.');
     } catch(failure){setStatus(failure instanceof Error?failure.message:'Approval decision could not be confirmed.');} finally{inFlight.current=false;setSaving(false);}
   }
 
