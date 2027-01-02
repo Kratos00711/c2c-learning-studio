@@ -90,6 +90,15 @@ try {
   await editor.getByLabel('Revision lab title',{exact:true}).fill(revisedTitle);
   await editor.getByLabel('Revision instructions',{exact:true}).fill('Revised instructions');
   await editor.getByLabel('Revision starter code',{exact:true}).fill('print("revision")\n');
+  await editor.getByRole('button',{name:'Add rubric criterion',exact:true}).click();
+  await editor.getByRole('button',{name:'Add rubric criterion',exact:true}).click();
+  await editor.getByLabel('Criterion 1 name',{exact:true}).fill('Correctness');
+  await editor.getByLabel('Criterion 1 maximum points',{exact:true}).fill('70');
+  await editor.getByLabel('Criterion 1 description',{exact:true}).fill('Meets the requirements.');
+  await editor.getByLabel('Criterion 2 name',{exact:true}).fill('Clarity');
+  await editor.getByLabel('Criterion 2 maximum points',{exact:true}).fill('30');
+  await editor.getByLabel('Criterion 2 description',{exact:true}).fill('Readable and explained.');
+  await expect(editor.getByText('100 / 100 maximum points',{exact:true})).toBeVisible();
   await expect(editor.getByLabel('Revision case 2 expected output',{exact:true})).toHaveValue('ORIGINAL_PRIVATE');
   await editor.getByLabel('Revision case 1 expected output',{exact:true}).fill('new-output');
   await editor.getByLabel('Revision case 2 expected output',{exact:true}).fill('NEW_PRIVATE');
@@ -148,12 +157,14 @@ try {
   await expect(editor.getByLabel('Revision instructions',{exact:true})).toHaveValue('Unpublished local instructions');
   await page.route('**/api/workflow/labRevisionEdition',route=>route.fulfill({status:503,json:{error:'temporarily_unavailable'}}),{times:1});
   await editor.getByRole('button',{name:'Inspect lab edition 2',exact:true}).click();
-  await expect(editor.getByRole('status')).toHaveText('The development service is temporarily unavailable.');
+  await expect(editor.locator('[aria-live="polite"]')).toHaveText('The development service is temporarily unavailable.');
   await expect(preview).toHaveCount(0);
   await expect(editor.getByLabel('Revision instructions',{exact:true})).toHaveValue('Unpublished local instructions');
   await editor.getByRole('button',{name:'Inspect lab edition 2',exact:true}).click();
   await expect(preview.getByText('Revised instructions',{exact:true})).toBeVisible();
   await expect(preview.getByText('NEW_PRIVATE',{exact:true})).toBeVisible();
+  await expect(preview.getByText('Correctness · 70 points',{exact:true})).toBeVisible();
+  await expect(preview.getByText('Clarity · 30 points',{exact:true})).toBeVisible();
   await expect(editor.getByLabel('Revision instructions',{exact:true})).toHaveValue('Unpublished local instructions');
   await editor.getByLabel('Revision instructions',{exact:true}).fill('Revised instructions');
   await expect(editor.getByLabel('Revision case 2 expected output',{exact:true})).toHaveValue('NEW_PRIVATE');
@@ -173,7 +184,7 @@ try {
   stage = 'clearing protected lab inspection after denied read';
   await page.route('**/api/workflow/labRevisionEdition',route=>route.fulfill({status:403,json:{error:'not_permitted'}}),{times:1});
   await editor.getByRole('button',{name:'Inspect lab edition 1',exact:true}).click();
-  await expect(editor.getByRole('status')).toHaveText('You do not have permission for this action.');
+  await expect(editor.locator('[aria-live="polite"]')).toHaveText('You do not have permission for this action.');
   await expect(editor.getByRole('region',{name:'Lab edition preview'})).toHaveCount(0);
   await expect(editor.getByLabel('Revision lab title',{exact:true})).toHaveCount(0);
   console.log('ok - real lab publication/retry and historical inspection preserve private cases, draft instructions and request IDs; temporary preview errors clear stale content; guards and mobile accessibility passed');
@@ -182,7 +193,7 @@ try {
   await expect(status).toHaveText('Signed out.');
 } catch (error) {
   console.error('Synthetic lab revision browser failed during '+stage+'; credentials and traces omitted.');
-  if (error instanceof Error && !stage.includes('sign-in')) console.error(error.message.split('\n').slice(0,3).join(' '));
+  if (error instanceof Error && !stage.includes('sign-in')) console.error(error.message.split('\n').slice(0,8).join(' '));
   process.exitCode=1;
 } finally {
   await browser?.close().catch(()=>{}); server?.kill();
@@ -200,8 +211,8 @@ try {
     assert.equal((await owner.query('SELECT count(*)::int AS n FROM venture_data.text_lab_submissions WHERE org_id=$1',[org])).rows[0].n,0);
     assert.equal((await owner.query('SELECT count(*)::int AS n FROM venture_data.enrollments WHERE org_id=$1',[org])).rows[0].n,0);
     assert.equal((await owner.query('SELECT count(*)::int AS n FROM venture_data.text_labs q WHERE q.org_id=$1 AND q.lab_id IS DISTINCT FROM $2::uuid AND NOT EXISTS(SELECT FROM venture_data.lab_published_revisions r WHERE r.org_id=q.org_id AND r.edition_lab_id=q.lab_id)',[org,lab??null])).rows[0].n,0);
-    for (const table of ['venture_data.lab_published_revisions','venture_data.lab_revision_drafts','venture_data.lab_test_cases','venture_data.lab_starters','venture_data.text_labs','venture_data.course_staff','venture_data.courses','venture_data.org_members','venture_data.organizations']) await owner.query('DELETE FROM '+table+' WHERE org_id=$1',[org]);
+    for (const table of ['venture_data.lab_published_revisions','venture_data.lab_revision_drafts','venture_data.lab_test_cases','venture_data.lab_starters','venture_data.lab_rubric_criteria','venture_data.text_labs','venture_data.course_staff','venture_data.courses','venture_data.org_members','venture_data.organizations']) await owner.query('DELETE FROM '+table+' WHERE org_id=$1',[org]);
     await owner.query('COMMIT'); console.log('ok - exact disposable lab revision organisation, course, drafts and editions removed');
-  } catch { await owner.query('ROLLBACK').catch(()=>{});console.error('Targeted lab revision fixture cleanup failed; inspect before rerun.');process.exitCode=1; }
+  } catch (error) { await owner.query('ROLLBACK').catch(()=>{});console.error('Targeted lab revision fixture cleanup failed; inspect before rerun.');if(error instanceof Error)console.error(error.message.split('\n').slice(0,5).join(' '));process.exitCode=1; }
   await owner.end().catch(()=>{});
 }

@@ -67,6 +67,8 @@ export function LabRevisionEditor({ orgId, labId, onUnsavedChange }: { orgId: st
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!state || !form || locked || inFlight.current) return;
+    const rubricPoints=form.rubric.reduce((sum,item)=>sum+item.maxPoints,0);
+    if(form.rubric.length&&rubricPoints!==100){setMessage(`Rubric maximums total ${rubricPoints}; set them to exactly 100 points.`);return;}
     const content = normalizeLabRevision(form);
     if (!content) { setMessage('Check the lab fields, Unicode text and UTF-8 byte limits.'); return; }
     const request = { expectedVersion: state.draftVersion, content };
@@ -112,6 +114,19 @@ export function LabRevisionEditor({ orgId, labId, onUnsavedChange }: { orgId: st
           <button type="button" className="secondary justify-self-start" onClick={()=>setForm({...form,cases:form.cases.filter((_,i)=>i!==index)})}>Remove revision case {index+1}</button>
         </fieldset>)}
         <button type="button" className="secondary justify-self-start" disabled={locked||form.cases.length>=20} onClick={()=>setForm({...form,cases:[...form.cases,{label:'',input:'',expected:'',visibility:'sample'}]})}>Add revision case</button>
+        <fieldset className="grid gap-3 rounded border border-line p-3" disabled={locked}>
+          <legend>Structured review rubric</legend>
+          <p className="text-sm text-muted">Optional. Add up to 10 criteria. Their maximum points must total exactly 100. Published editions keep their rubric; changing it requires another lab edition.</p>
+          {form.rubric.map((item,index)=><fieldset key={item.id} className="grid gap-2 rounded border border-line p-3" disabled={locked}>
+            <legend>Criterion {index+1}</legend>
+            <label>Criterion name<input aria-label={`Criterion ${index+1} name`} required maxLength={80} value={item.label} onChange={event=>setForm({...form,rubric:form.rubric.map(old=>old.id===item.id?{...old,label:event.target.value}:old)})}/></label>
+            <label>What the reviewer checks<textarea aria-label={`Criterion ${index+1} description`} maxLength={500} value={item.description} onChange={event=>setForm({...form,rubric:form.rubric.map(old=>old.id===item.id?{...old,description:event.target.value}:old)})}/></label>
+            <label>Maximum points<input aria-label={`Criterion ${index+1} maximum points`} type="number" min={1} max={100} step={1} required value={item.maxPoints} onChange={event=>setForm({...form,rubric:form.rubric.map(old=>old.id===item.id?{...old,maxPoints:Number(event.target.value)}:old)})}/></label>
+            <button type="button" className="secondary justify-self-start" onClick={()=>setForm({...form,rubric:form.rubric.filter(old=>old.id!==item.id)})}>Remove criterion {index+1}</button>
+          </fieldset>)}
+          <p role="status" className="text-sm text-muted">{form.rubric.length ? `${form.rubric.reduce((sum,item)=>sum+item.maxPoints,0)} / 100 maximum points` : 'No rubric; reviewers use the existing score and feedback fields.'}</p>
+          <button type="button" className="secondary justify-self-start" disabled={locked||form.rubric.length>=10} onClick={()=>setForm({...form,rubric:[...form.rubric,{id:crypto.randomUUID(),label:'',description:'',maxPoints:Math.max(1,100-form.rubric.reduce((sum,item)=>sum+item.maxPoints,0))}]})}>Add rubric criterion</button>
+        </fieldset>
         {pendingSave ? <button type="button" disabled={busy} className="justify-self-start" onClick={() => void run(() => save(pendingSave))}>Retry same lab draft</button> : <button type="submit" disabled={locked || !edited} className="justify-self-start">Save lab draft</button>}
       </form>
       <button type="button" disabled={busy || !!pendingSave || edited || (!state.draft && !pendingPublish)} className="justify-self-start" onClick={publish}>{pendingPublish ? 'Retry same lab publish' : 'Publish new lab edition'}</button>
@@ -132,6 +147,7 @@ export function LabRevisionEditor({ orgId, labId, onUnsavedChange }: { orgId: st
           <p>Input</p><pre tabIndex={0} className="max-h-48 overflow-auto whitespace-pre-wrap break-words">{item.input}</pre>
           <p>Expected output</p><pre tabIndex={0} className="max-h-48 overflow-auto whitespace-pre-wrap break-words">{item.expected}</pre>
         </div>):<p>No published test cases.</p>}
+        {inspection.content.rubric.length>0&&<section aria-label="Published review rubric" className="grid gap-2 border-t border-line pt-3"><h6 className="font-semibold">Published review rubric · 100 points</h6>{inspection.content.rubric.map(item=><div key={item.id} className="rounded border border-line p-2"><p className="font-semibold">{item.label} · {item.maxPoints} points</p><p className="whitespace-pre-wrap text-sm">{item.description}</p></div>)}</section>}
         <button type="button" className="secondary justify-self-start" disabled={busy} onClick={()=>setInspection(null)}>Close lab preview</button>
       </section>}
     </>}

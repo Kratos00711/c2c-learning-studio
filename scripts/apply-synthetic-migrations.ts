@@ -276,7 +276,7 @@ migrations.push({
 migrations.push({
   file: '20270101040000_synthetic_student_correction_status.sql',
   marker: 'venture synthetic student lab correction status page 20270101040000',
-  query: "SELECT obj_description(to_regprocedure('venture_cmd.student_lab_grade_page(uuid,uuid,uuid)'),'pg_proc')='venture synthetic student lab correction status page 20270101040000' AS present,obj_description(to_regprocedure('venture_cmd.student_lab_grade_page(uuid,uuid,uuid)'),'pg_proc') AS marker",
+  query: "SELECT obj_description(to_regprocedure('venture_cmd.student_lab_grade_page(uuid,uuid,uuid)'),'pg_proc') IN ('venture synthetic student lab correction status page 20270101040000','venture synthetic student rubric grade projection 20270101100000') AS present,CASE WHEN obj_description(to_regprocedure('venture_cmd.student_lab_grade_page(uuid,uuid,uuid)'),'pg_proc')='venture synthetic student rubric grade projection 20270101100000' THEN 'venture synthetic student lab correction status page 20270101040000' ELSE obj_description(to_regprocedure('venture_cmd.student_lab_grade_page(uuid,uuid,uuid)'),'pg_proc') END AS marker",
 });
 
 migrations.push({
@@ -307,6 +307,12 @@ migrations.push({
   file: '20270101090000_synthetic_quiz_grade_notifications.sql',
   marker: 'venture synthetic student quiz grade notifications 20270101090000',
   query: "SELECT obj_description(to_regprocedure('venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'),'pg_proc')='venture synthetic student quiz grade notifications 20270101090000' AS present,obj_description(to_regprocedure('venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'),'pg_proc') AS marker",
+});
+
+migrations.push({
+  file: '20270101100000_synthetic_lab_rubrics.sql',
+  marker: 'venture synthetic student rubric grade projection 20270101100000',
+  query: "SELECT obj_description(to_regprocedure('venture_cmd.student_lab_grade_page(uuid,uuid,uuid)'),'pg_proc')='venture synthetic student rubric grade projection 20270101100000' AND to_regclass('venture_data.lab_rubric_criteria') IS NOT NULL AS present,obj_description(to_regprocedure('venture_cmd.student_lab_grade_page(uuid,uuid,uuid)'),'pg_proc') AS marker",
 });
 
 const db = new Client(syntheticAdminConfig());

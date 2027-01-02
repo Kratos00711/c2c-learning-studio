@@ -109,6 +109,7 @@ const commands = {
   reviewPage: 'SELECT venture_cmd.lab_review_page($1::uuid,$2::uuid,$3::uuid,$4::uuid) AS result',
   reviewSearchPage: 'SELECT venture_cmd.lab_review_search_page($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::text,$6::text) AS result',
   reviewLab: 'SELECT venture_cmd.review_text_lab($1::uuid,$2::uuid,$3::uuid,$4::int,$5::text) AS result',
+  reviewLabWithRubric: 'SELECT venture_cmd.review_text_lab_with_rubric($1::uuid,$2::uuid,$3::uuid,$4::jsonb,$5::text) AS result',
   releaseLab: 'SELECT venture_cmd.release_lab_grade($1::uuid,$2::uuid,$3::uuid) AS result',
   labGrades: 'SELECT venture_cmd.released_lab_grades($1::uuid,$2::uuid) AS result',
   corrections: 'SELECT venture_cmd.lab_correction_queue($1::uuid,$2::uuid,$3::uuid) AS result',
@@ -340,6 +341,20 @@ function fields(command: keyof typeof commands, value: unknown): unknown[] | nul
         typeof body.score === 'number' && body.score >= 0 && body.score <= 100 &&
         typeof body.feedback === 'string' && body.feedback.length <= 2000 && !body.feedback.includes('\u0000')
         ? [body.orgId, body.submissionId, body.score, body.feedback] : null;
+    case 'reviewLabWithRubric': {
+      if (count !== 4 || !id(body.submissionId) || !Array.isArray(body.rubricScores) || body.rubricScores.length < 1 || body.rubricScores.length > 10 ||
+          typeof body.feedback !== 'string' || body.feedback.length > 2000 || body.feedback.includes('\u0000')) return null;
+      const scores: { criterionId: string; score: number }[] = [];
+      const seen = new Set<string>();
+      for (const value of body.rubricScores) {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+        const item = value as Record<string, unknown>;
+        if (Object.keys(item).length !== 2 || !id(item.criterionId) || !Number.isInteger(item.score) || typeof item.score !== 'number' || item.score < 0 || item.score > 100 || seen.has(item.criterionId)) return null;
+        seen.add(item.criterionId);
+        scores.push({ criterionId: item.criterionId, score: item.score });
+      }
+      return [body.orgId, body.submissionId, JSON.stringify(scores), body.feedback];
+    }
     case 'releaseLab':
     case 'corrections':
       return count === 2 && id(body.submissionId) ? [body.orgId, body.submissionId] : null;
@@ -441,10 +456,10 @@ export async function workflow(request: Request, action: string) {
     if (!await quizCommands.takeBudget('preauth', null)) return reply(429, { error: 'rate_limited' });
     const actor = await verifyIdentity(token);
     if (!actor) return reply(401, { error: 'unauthorized' });
-    const authorCommand = command === 'adminOrganisations' || command === 'adminOrganisationPage' || command === 'studioCoursePage' || command === 'adminSetOrganisationStatus' || command === 'courses' || command === 'createCourse' || command === 'createQuiz' || command === 'enroll' || command === 'candidates' || command === 'createLab' || command === 'createLesson' || command === 'studioLessons' || command === 'studioLessonPage' || command === 'studioQuizzes' || command === 'studioLabs' || command === 'reviewQueue' || command === 'reviewPage' || command === 'reviewSearchPage' || command === 'reviewLab' || command === 'releaseLab' || command === 'corrections' || command === 'proposeCorrection' || command === 'approveCorrection' || command === 'rejectCorrection';
+    const authorCommand = command === 'adminOrganisations' || command === 'adminOrganisationPage' || command === 'studioCoursePage' || command === 'adminSetOrganisationStatus' || command === 'courses' || command === 'createCourse' || command === 'createQuiz' || command === 'enroll' || command === 'candidates' || command === 'createLab' || command === 'createLesson' || command === 'studioLessons' || command === 'studioLessonPage' || command === 'studioQuizzes' || command === 'studioLabs' || command === 'reviewQueue' || command === 'reviewPage' || command === 'reviewSearchPage' || command === 'reviewLab' || command === 'reviewLabWithRubric' || command === 'releaseLab' || command === 'corrections' || command === 'proposeCorrection' || command === 'approveCorrection' || command === 'rejectCorrection';
     if ((command === 'quizGradeReviewPage' || command === 'releaseQuizGrade' || completionAuthorCommands.has(command) || authorCommand || command === 'candidatePage' || command === 'adminStatusHistory' || command === 'swapCourseLessons' || command === 'swapCourseLessonPair' || command === 'createCodeLab' || command === 'createCodeLabWithCases' || command === 'studioLabStarter' || command === 'studioLabCases' || authorRevisionCommands.has(command) || authorQuizRevisionCommands.has(command) || authorLabRevisionCommands.has(command)) && !actor.mfa) return reply(403, { error: 'mfa_required' });
     // Attempt start uses the read budget so starting a quiz cannot consume its last submission slot.
-    const budget = command === 'adminSetOrganisationStatus' || command === 'createCourse' || command === 'createQuiz' || command === 'enroll' || command === 'createLab' || command === 'createLesson' || command === 'completeLesson' || command === 'submitLab' || command === 'submitVersionedLab' || command === 'saveLabDraft' || command === 'discardLabDraft' || command === 'reviewLab' || command === 'releaseLab' || command === 'proposeCorrection' || command === 'approveCorrection' || command === 'rejectCorrection' || command === 'markStudentNotificationsRead' ? 'submit' : 'read';
+    const budget = command === 'adminSetOrganisationStatus' || command === 'createCourse' || command === 'createQuiz' || command === 'enroll' || command === 'createLab' || command === 'createLesson' || command === 'completeLesson' || command === 'submitLab' || command === 'submitVersionedLab' || command === 'saveLabDraft' || command === 'discardLabDraft' || command === 'reviewLab' || command === 'reviewLabWithRubric' || command === 'releaseLab' || command === 'proposeCorrection' || command === 'approveCorrection' || command === 'rejectCorrection' || command === 'markStudentNotificationsRead' ? 'submit' : 'read';
     const revisionWrite = command === 'saveLabRevisionDraft' || command === 'publishLabRevision' || command === 'saveQuizRevisionDraft' || command === 'publishQuizRevision' || command === 'swapCourseLessons' || command === 'swapCourseLessonPair' || command === 'createCodeLab' || command === 'createCodeLabWithCases' || command === 'saveLessonRevisionDraft' || command === 'publishLessonRevision' || command === 'completeLessonRevision';
     if (!await quizCommands.takeBudget(revisionWrite || command === 'manageCohortSession' || command === 'manageCohort' || command === 'issueCompletion' || command === 'releaseQuizGrade' || command === 'publishCompletionPolicy' ? 'submit' : budget, actor.subject)) return reply(429, { error: 'rate_limited' });
     const { rows } = await query(commands[command], [actor.subject, ...params]);
@@ -458,6 +473,7 @@ export async function workflow(request: Request, action: string) {
     if (code === 'P6371') return reply(409, {error:'timetable_changed'});
     if ((code === '55000'||code==='23505') && action==='manageCohortSession') return reply(409,{error:'session_conflict'});
     if ((code === '55000' || code === '23505') && action === 'manageCohort') return reply(409, { error: 'cohort_conflict' });
+    if (code === '55000' && (action === 'reviewLab' || action === 'reviewLabWithRubric')) return reply(409, { error: 'review_conflict' });
     if (code === '55000' && action === 'publishCompletionPolicy') return reply(409, { error: 'completion_policy_conflict' });
     if (code === '55000' && action === 'releaseQuizGrade') return reply(409, { error: 'quiz_grade_unavailable' });
     if (code === '55000' && (action === 'saveLabRevisionDraft' || action === 'publishLabRevision')) return reply(409, { error: 'lab_revision_conflict' });

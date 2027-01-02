@@ -5,12 +5,15 @@ SET LOCAL search_path=pg_catalog,pg_temp;
 -- needed for notification labels; it never receives answer or score access.
 GRANT SELECT(org_id,course_id,quiz_id,attempt_id,person_id,workflow_attempt,submitted_at)
  ON venture_data.attempts TO venture_lab_student;
+DROP POLICY IF EXISTS student_notification_attempt_read ON venture_data.attempts;
 CREATE POLICY student_notification_attempt_read ON venture_data.attempts
  FOR SELECT TO venture_lab_student USING(true);
 GRANT SELECT(org_id,attempt_id,released_at) ON venture_data.quiz_grade_releases TO venture_lab_student;
+DROP POLICY IF EXISTS student_notification_quiz_release_read ON venture_data.quiz_grade_releases;
 CREATE POLICY student_notification_quiz_release_read ON venture_data.quiz_grade_releases
  FOR SELECT TO venture_lab_student USING(true);
 GRANT SELECT(org_id,quiz_id,title) ON venture_data.studio_quizzes TO venture_lab_student;
+DROP POLICY IF EXISTS student_notification_quiz_title_read ON venture_data.studio_quizzes;
 CREATE POLICY student_notification_quiz_title_read ON venture_data.studio_quizzes
  FOR SELECT TO venture_lab_student USING(true);
 

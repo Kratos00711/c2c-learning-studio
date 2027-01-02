@@ -3,7 +3,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { sendWorkflow } from '../workflow-http';
 
-type Grade = { labId: string; title: string; courseTitle: string | null; edition: number; score: number; feedback: string; releasedAt: string; correctionStatus?: 'none' | 'pending' | 'approved' | 'rejected'; correctionUpdatedAt?: string | null };
+type RubricScore = { id: string; label: string; description: string; maxPoints: number; score: number };
+type Grade = { labId: string; title: string; courseTitle: string | null; edition: number; score: number; feedback: string; releasedAt: string; rubricScores?: RubricScore[]; correctionStatus?: 'none' | 'pending' | 'approved' | 'rejected'; correctionUpdatedAt?: string | null };
 type Submission = { submissionId: string; submittedAt: string | null; content: string };
 type GradePage = { grades: Grade[]; nextAfter: string | null };
 type FeedbackState = GradePage;
@@ -57,6 +58,7 @@ function FeedbackCard({ orgId, grade }: { orgId: string; grade: Grade }) {
       <p className="mt-1 text-sm text-muted">{grade.correctionStatus === 'pending' ? 'Your currently released grade stays in effect until the request is decided.' : grade.correctionStatus === 'rejected' ? 'The most recently approved grade remains in effect.' : 'This released grade includes the approved correction.'}</p>
     </div>}
     <p className="font-semibold">Score {grade.score}/100</p>
+    {grade.rubricScores?.length ? <section aria-label="Released rubric breakdown" className="grid gap-1 rounded border border-line bg-bg p-3"><h5 className="font-semibold">Rubric breakdown</h5>{grade.rubricScores.map(item=><div key={item.id}><p className="font-semibold">{item.label}: {item.score}/{item.maxPoints}</p><p className="text-sm text-muted">{item.description}</p></div>)}</section> : null}
     <p className="text-sm text-muted">Last updated <DisplayTime value={grade.releasedAt} /></p>
     <p className="whitespace-pre-wrap break-words">{grade.feedback}</p>
     <button type="button" className="secondary" aria-expanded={expanded} aria-controls={submissionPanel} onClick={() => setExpanded(value => !value)}>

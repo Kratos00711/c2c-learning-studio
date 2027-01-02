@@ -106,5 +106,14 @@ export async function completePasswordRecovery(access: string, refresh: string, 
 export async function revokeSession(token: string) {
   const { auth } = authProvider();
   const { error } = await auth.admin.signOut(token, 'local');
-  if (error && error.status !== 401 && error.status !== 404) throw error;
+  if (!error || error.status === 401 || error.status === 404) return;
+  // Auth can report a dangling session foreign key when a prior sign-out or
+  // factor cleanup already removed the session. Treat that as success only
+  // after the same token fails the normal user verification path.
+  if (error.code === '23503') {
+    const { data, error: verification } = await auth.getUser(token);
+    if (verification && verification.status && verification.status < 500 && verification.status !== 429) return;
+    if (!verification && !data.user) return;
+  }
+  throw error;
 }

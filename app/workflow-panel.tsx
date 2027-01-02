@@ -30,13 +30,15 @@ type CandidatePage = { members: Candidate[]; nextAfter: string | null };
 type Lab = { labId: string; title: string; instructions: string; courseTitle: string | null; submitted: boolean; rootLabId?: string; edition?: number };
 type LabSubmission = { submissionId: string; content: string; submittedAt: string | null };
 type LabDraft = { version: number; content: string | null; updatedAt: string | null; current: string };
-type LabStarter = { language: LabLanguage; starterCode: string };
+type RubricCriterion = { id: string; label: string; description: string; maxPoints: number };
+type RubricScore = RubricCriterion & { score: number };
+type LabStarter = { language: LabLanguage; starterCode: string; rubric: RubricCriterion[] };
 type LabCase = { label: string; input: string; expected: string; visibility: 'sample' | 'private' };
 type PublishedLabCase = LabCase & { position: number };
 type SampleLabCase = Pick<LabCase, 'label' | 'input' | 'expected'>;
-type Review = { submissionId: string; labTitle: string; studentId: string; content: string; score: number | null; feedback: string | null; released: boolean; labId?: string; rootLabId?: string; edition?: number };
+type Review = { submissionId: string; labTitle: string; studentId: string; content: string; score: number | null; feedback: string | null; released: boolean; labId?: string; rootLabId?: string; edition?: number; rubric?: RubricCriterion[]; rubricScores?: RubricScore[] };
 type ReviewPage = { submissions: Review[]; nextAfter: string | null };
-type Grade = { labId: string; title: string; courseTitle: string | null; edition: number; score: number; feedback: string; releasedAt: string };
+type Grade = { labId: string; title: string; courseTitle: string | null; edition: number; score: number; feedback: string; releasedAt: string; rubricScores?: RubricScore[] };
 type StudentQuizPage = { quizzes: QuizWire[]; nextAfter: string | null };
 type StudentLabPage = { labs: Lab[]; nextAfter: string | null };
 type StudentLabGradePage = { grades: Grade[]; nextAfter: string | null };
@@ -225,15 +227,23 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
     });
   }
 
-  function reviewLab(event: FormEvent<HTMLFormElement>, submissionId: string) {
+  function reviewLab(event: FormEvent<HTMLFormElement>, item: Review) {
     event.preventDefault();
     const fields = new FormData(event.currentTarget);
-    const score = Number(fields.get('score'));
     const feedback = String(fields.get('feedback') ?? '');
     void run(async () => {
-      await workflow<string>('reviewLab', { submissionId, score, feedback });
-      setReviewDrafts(current => ({ ...current, [submissionId]: false }));
-      setReviews(current => current.map(item => item.submissionId === submissionId ? { ...item, score, feedback } : item));
+      let score:number,rubricScores:RubricScore[]=[];
+      const rubric=item.rubric??[];
+      if(rubric.length){
+        const inputs=rubric.map(criterion=>({criterionId:criterion.id,score:Number(fields.get(`rubric-${criterion.id}`))}));
+        const result=await workflow<{score:number;rubricScores:RubricScore[]}>('reviewLabWithRubric',{submissionId:item.submissionId,rubricScores:inputs,feedback});
+        score=result.score;rubricScores=result.rubricScores;
+      }else{
+        score=Number(fields.get('score'));
+        await workflow<string>('reviewLab',{submissionId:item.submissionId,score,feedback});
+      }
+      setReviewDrafts(current => ({ ...current, [item.submissionId]: false }));
+      setReviews(current => current.map(review => review.submissionId === item.submissionId ? { ...review, score, feedback, rubricScores } : review));
       return 'Review saved. Release it when ready.';
     });
   }
@@ -654,12 +664,15 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
           <p className="text-sm text-slate-600">Student {item.studentId}</p>
           <p className="text-sm">{reviewStatus === 'needs_review' ? 'Needs review' : reviewStatus === 'awaiting_release' ? 'Awaiting release' : 'Released'}</p>
           <pre className="whitespace-pre-wrap break-words rounded bg-slate-100 p-3">{item.content}</pre>
-          {item.score === null ? <form className="grid gap-2" onSubmit={event => reviewLab(event, item.submissionId)} onChange={event => trackReviewForm(item.submissionId, event.currentTarget)}>
-            <label>Score out of 100<input type="number" name="score" min={0} max={100} step={1} required /></label>
+          {item.score === null ? <form className="grid gap-2" onSubmit={event => reviewLab(event, item)} onChange={event => trackReviewForm(item.submissionId, event.currentTarget)}>
+            {item.rubric?.length ? <fieldset className="grid gap-2 rounded border border-slate-300 p-3"><legend>Rubric score · 100 points</legend>
+              {item.rubric.map(criterion=><label key={criterion.id}>{criterion.label} (0–{criterion.maxPoints})<input type="number" name={`rubric-${criterion.id}`} min={0} max={criterion.maxPoints} step={1} required/><span className="block text-xs text-slate-600">{criterion.description}</span></label>)}
+              <p className="text-sm text-slate-600">The saved grade is the sum of criterion points.</p>
+            </fieldset> : <label>Score out of 100<input type="number" name="score" min={0} max={100} step={1} required /></label>}
             <label>Feedback<textarea className="rounded-md border border-slate-400 p-2" name="feedback" maxLength={2000} /></label>
             <button disabled={busy} type="submit" className="justify-self-start">Save review</button>
           </form> : <>
-            <p>Score {item.score}/100</p><p className="whitespace-pre-wrap">{item.feedback}</p>
+            <p>Score {item.score}/100</p>{(item.rubricScores??[]).map(criterion=><p key={criterion.id} className="text-sm">{criterion.label}: {criterion.score}/{criterion.maxPoints}</p>)}<p className="whitespace-pre-wrap">{item.feedback}</p>
             <button className="justify-self-start" disabled={busy || item.released} type="button" onClick={() => void run(async () => {
               await workflow<string>('releaseLab', { submissionId: item.submissionId });
               setReviews(current => current.map(review => review.submissionId === item.submissionId ? { ...review, released: true } : review));
@@ -821,6 +834,7 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
           <h4 className="font-semibold">{lab.title}</h4>
           <p className="text-sm text-muted">Edition {lab.edition ?? 1} · one final submission per edition</p>
           <p className="whitespace-pre-wrap">{lab.instructions}</p>
+          {labStarters[lab.labId]?.rubric?.length>0&&<section aria-label="Published review rubric" className="grid gap-2 rounded border border-line p-3"><h5 className="font-semibold">Review rubric · 100 points</h5>{labStarters[lab.labId]?.rubric?.map(item=><div key={item.id}><p className="font-semibold">{item.label} · {item.maxPoints} points</p><p className="text-sm text-muted">{item.description}</p></div>)}</section>}
           <button type="button" className="secondary justify-self-start" disabled={busy} onClick={() => void run(async () => {
             const cases = await workflow<SampleLabCase[] | null>('studentLabSamples', { labId: lab.labId });
             if (!cases) return 'Sample cases are unavailable for the current enrollment.';
@@ -853,7 +867,7 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
               try { starter = await workflow<LabStarter | null>('studentLabStarter', { labId: lab.labId }); }
               catch (error) {
                 if (!(error instanceof Error) || error.message !== 'The development service is temporarily unavailable.') throw error;
-                starter = { language: 'text', starterCode: '' };
+                starter = { language: 'text', starterCode: '', rubric: [] };
                 starterUnavailable = true;
               }
               if (!draft || !starter) return 'The draft is unavailable for the current enrollment or the lab was submitted.';
@@ -897,6 +911,7 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
         {grades.map(grade => <section key={grade.labId} className="grid gap-1 border-t border-slate-200 pt-4">
           <p className="font-semibold">{grade.title} — {grade.score}/100</p>
           {grade.courseTitle && <p className="text-sm text-muted">{grade.courseTitle} · edition {grade.edition}</p>}
+          {(grade.rubricScores??[]).map(item=><p key={item.id} className="text-sm">{item.label}: {item.score}/{item.maxPoints}</p>)}
           <p className="whitespace-pre-wrap">{grade.feedback}</p>
         </section>)}
         {gradesAfter && <button type="button" className="secondary justify-self-start" disabled={busy} onClick={() => void run(async () => {

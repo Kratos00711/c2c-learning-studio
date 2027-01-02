@@ -6,6 +6,7 @@ Latest fully verified product checkpoint on the development branch: [v6.49](CHEC
 
 | Checkpoint | Record |
 | --- | --- |
+| 6.50 | [CHECKPOINT_v6_50.md](CHECKPOINT_v6_50.md) |
 | 6.49 | [CHECKPOINT_v6_49.md](CHECKPOINT_v6_49.md) |
 | 6.48 | [CHECKPOINT_v6_48.md](CHECKPOINT_v6_48.md) |
 | 6.47 | [CHECKPOINT_v6_47.md](CHECKPOINT_v6_47.md) |

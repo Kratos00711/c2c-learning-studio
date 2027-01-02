@@ -11,7 +11,7 @@ let lab, seeded = false;
 async function gateway() { const client = await pool.connect(); await client.query('SET ROLE venture_gateway'); return client; }
 async function release(client) { await client.query('RESET ROLE').then(() => client.release(), () => client.release(true)); }
 const state = async client => (await client.query('SELECT venture_cmd.lab_revision_state($1,$2,$3) AS result', [subject, org, lab])).rows[0].result;
-const save = async (client, expected, title) => (await client.query('SELECT venture_cmd.save_lab_revision_draft($1,$2,$3,$4,$5) AS result', [subject, org, lab, expected, {title,instructions:'Instructions '+title,language:'python',starterCode:'source',cases:[{label:'Sample',input:'x',expected:'y',visibility:'sample'},{label:'Private',input:'hidden',expected:'private',visibility:'private'}]}])).rows[0].result;
+const save = async (client, expected, title) => (await client.query('SELECT venture_cmd.save_lab_revision_draft($1,$2,$3,$4,$5) AS result', [subject, org, lab, expected, {title,instructions:'Instructions '+title,language:'python',starterCode:'source',cases:[{label:'Sample',input:'x',expected:'y',visibility:'sample'},{label:'Private',input:'hidden',expected:'private',visibility:'private'}],rubric:[]}])).rows[0].result;
 const publish = async (client, expected, request) => (await client.query('SELECT venture_cmd.publish_lab_revision($1,$2,$3,$4,$5) AS result', [subject, org, lab, expected, request])).rows[0].result;
 async function waitForBlock(observer, pid) {
   const deadline = Date.now()+3000;

@@ -40,6 +40,7 @@ const regressionReads = new Set([
 ]);
 
 async function seedWorkflow(client: Client) {
+  activeStep = 'seed synthetic workflow Auth accounts';
   await client.query('BEGIN');
   try {
     await client.query(`
@@ -115,6 +116,7 @@ async function seedWorkflow(client: Client) {
 }
 
 async function seed(client: Client, subject: string) {
+  activeStep = 'seed synthetic tenant and quiz';
   await client.query('BEGIN');
   try {
     await client.query("INSERT INTO venture_data.people VALUES ($1,$2,true,now()+interval '1 hour')", [person, subject]);
@@ -142,18 +144,26 @@ async function seed(client: Client, subject: string) {
 async function cleanup(client: Client, subject: string) {
   await client.query('BEGIN');
   try {
+    const { rows: [stale] } = await client.query(`
+      SELECT coalesce(array_agg(DISTINCT m.org_id), ARRAY[]::uuid[]) AS org_ids
+      FROM venture_data.people p
+      JOIN venture_data.org_members m ON m.person_id=p.person_id
+      WHERE p.auth_subject=$1
+    `, [subject]);
+    const orgIds = [...new Set([ownOrg, otherOrg, ...(stale.org_ids as string[])])];
     for (const table of [
       'venture_audit.organisation_status_events',
-      ...(workflow ? ['venture_audit.cohort_session_events','venture_data.cohort_sessions','venture_audit.cohort_events','venture_data.cohort_members','venture_data.course_cohorts','venture_audit.completion_issue_events','venture_data.course_completion_records','venture_audit.quiz_release_events','venture_data.quiz_grade_releases','venture_data.completion_quiz_requirements','venture_data.completion_lab_requirements','venture_data.course_completion_policies','venture_data.lab_published_revisions', 'venture_data.lab_revision_drafts', 'venture_data.lab_test_cases', 'venture_data.lab_starters', 'venture_data.quiz_published_revisions', 'venture_data.quiz_revision_drafts', 'venture_audit.lesson_events', 'venture_audit.lesson_publication_events', 'venture_data.lesson_progress', 'venture_data.course_lessons', 'venture_audit.lab_correction_events', 'venture_data.lab_correction_rejections', 'venture_data.lab_correction_approvals', 'venture_data.lab_corrections', 'venture_audit.lab_review_events', 'venture_data.lab_grade_releases', 'venture_data.lab_reviews', 'venture_audit.text_lab_events', 'venture_data.text_lab_submissions', 'venture_data.lab_drafts', 'venture_data.text_labs', 'venture_audit.onboarding_events', 'venture_audit.enrollment_events'] : []),
+      ...(workflow ? ['venture_audit.cohort_session_events','venture_data.cohort_sessions','venture_audit.cohort_events','venture_data.cohort_members','venture_data.course_cohorts','venture_audit.completion_issue_events','venture_data.course_completion_records','venture_audit.quiz_release_events','venture_data.quiz_grade_releases','venture_data.completion_quiz_requirements','venture_data.completion_lab_requirements','venture_data.course_completion_policies','venture_data.lab_published_revisions', 'venture_data.lab_revision_drafts', 'venture_data.lab_test_cases', 'venture_data.lab_starters', 'venture_data.quiz_published_revisions', 'venture_data.quiz_revision_drafts', 'venture_audit.lesson_events', 'venture_audit.lesson_publication_events', 'venture_data.lesson_progress', 'venture_data.course_lessons', 'venture_audit.lab_correction_events', 'venture_data.lab_correction_rejections', 'venture_data.lab_correction_approvals', 'venture_data.lab_corrections', 'venture_audit.lab_review_events', 'venture_data.lab_grade_releases', 'venture_data.lab_reviews', 'venture_audit.text_lab_events', 'venture_data.text_lab_submissions', 'venture_data.lab_drafts', 'venture_data.lab_rubric_criteria', 'venture_data.text_labs', 'venture_audit.onboarding_events', 'venture_audit.enrollment_events'] : []),
       ...(workflow ? ['venture_data.student_notification_reads'] : []),
       'venture_audit.submission_events', 'venture_secret.graded_answers', 'venture_data.attempts',
       ...(workflow ? ['venture_data.studio_quizzes', 'venture_data.course_staff'] : []),
       'venture_secret.answer_keys', 'venture_data.options', 'venture_data.questions', 'venture_data.quizzes',
       'venture_data.enrollments', 'venture_data.org_members', 'venture_data.courses', 'venture_data.organizations',
-    ]) await client.query('DELETE FROM ' + table + ' WHERE org_id IN ($1,$2)', [ownOrg, otherOrg]);
+    ]) await client.query('DELETE FROM ' + table + ' WHERE org_id = ANY($1::uuid[])', [orgIds]);
     await client.query('DELETE FROM venture_limits.buckets WHERE subject=$1', [subject]);
     await client.query('DELETE FROM venture_data.platform_admins WHERE person_id=$1', [person]);
     await client.query('DELETE FROM venture_data.people WHERE person_id=$1', [person]);
+    await client.query('DELETE FROM venture_data.people WHERE auth_subject=$1', [subject]);
     if (workflow) {
       await client.query('DELETE FROM venture_limits.buckets WHERE subject=$1', [learner.subject]);
       await client.query('DELETE FROM venture_data.people WHERE auth_subject=$1', [learner.subject]);
@@ -806,10 +816,11 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   await post('lab revision rejects another tenant','workflow/labRevisionState',403,staffCookie,{orgId:otherOrg,labId});
   const {payload:labState}=await post('assigned author loads lab revision','workflow/labRevisionState',200,staffCookie,{orgId:ownOrg,labId});
   assert.equal(labState.result.version,1);
+  const rubricCriteria=[{id:randomUUID(),label:'Correctness',description:'Meets required behavior.',maxPoints:70},{id:randomUUID(),label:'Clarity',description:'Readable and explained.',maxPoints:30}];
   const labContent={title:'Revised synthetic lab',instructions:'Updated lab instructions',language:'python',starterCode:'print("saved")\n',cases:[
     {label:'Public',input:'sample',expected:'public-output',visibility:'sample'},
     {label:'Private',input:'hidden',expected:'REVISION_PRIVATE',visibility:'private'},
-  ]};
+  ],rubric:rubricCriteria};
   const labDraft={orgId:ownOrg,labId,expectedVersion:0,content:labContent};
   await post('author saves lab revision draft','workflow/saveLabRevisionDraft',200,staffCookie,labDraft);
   await post('identical lab draft retry is safe','workflow/saveLabRevisionDraft',200,staffCookie,labDraft);
@@ -822,6 +833,7 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   assert.deepEqual(labSamples.result,[{label:'Public',input:'sample',expected:'public-output'}]);
   const {payload:labStarter}=await post('new edition preserves exact starter source','workflow/studentLabStarter',200,cookie,{orgId:ownOrg,labId:labEdition.result.labId});
   assert.equal(labStarter.result.starterCode,labContent.starterCode);
+  assert.deepEqual(labStarter.result.rubric.map((item:{id:string;maxPoints:number})=>({id:item.id,maxPoints:item.maxPoints})),rubricCriteria.map(({id,maxPoints})=>({id,maxPoints})));
   const {payload:oldWork}=await post('original lab receipt survives revision','workflow/labSubmission',200,cookie,{orgId:ownOrg,labId});
   assert.equal(oldWork.result.submissionId,labReceipt.result);assert.equal(oldWork.result.content,labSubmission.content);
   const {payload:afterGrades}=await post('original released grade survives lab revision','workflow/labGrades',200,cookie,{orgId:ownOrg});
@@ -831,6 +843,19 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   const {payload:versionedQueue}=await post('review queue identifies lab edition','workflow/reviewSearchPageV2',200,staffCookie,{orgId:ownOrg,courseId,after:null,status:'all',query:''});
   assert.equal(versionedQueue.result.submissions.find((item:{submissionId:string})=>item.submissionId===newWork.result)?.edition,2);
   assert.equal(versionedQueue.result.submissions.find((item:{submissionId:string})=>item.submissionId===labReceipt.result)?.edition,1);
+  const rubricQueueItem=versionedQueue.result.submissions.find((item:{submissionId:string})=>item.submissionId===newWork.result);
+  assert.deepEqual(rubricQueueItem.rubric.map((item:{id:string})=>item.id),rubricCriteria.map(item=>item.id));
+  await post('learner cannot see unreleased rubric grade','workflow/studentLabGradePage',200,cookie,{orgId:ownOrg,after:null}).then(({payload})=>
+    assert.equal(payload.result.grades.some((item:{labId:string})=>item.labId===labEdition.result.labId),false));
+  const rubricScores=[{criterionId:rubricCriteria[0].id,score:60},{criterionId:rubricCriteria[1].id,score:24}];
+  const {payload:scoredLab}=await post('reviewer scores the published rubric','workflow/reviewLabWithRubric',200,staffCookie,{orgId:ownOrg,submissionId:newWork.result,rubricScores,feedback:'Clear and correct.'});
+  assert.equal(scoredLab.result.score,84);assert.equal(scoredLab.result.rubricScores.length,2);
+  const {payload:reviewedQueue}=await post('review queue retains criterion score snapshot','workflow/reviewSearchPageV2',200,staffCookie,{orgId:ownOrg,courseId,after:null,status:'awaiting_release',query:''});
+  assert.equal(reviewedQueue.result.submissions.find((item:{submissionId:string})=>item.submissionId===newWork.result)?.rubricScores.length,2);
+  await post('staff releases rubric grade','workflow/releaseLab',200,staffCookie,{orgId:ownOrg,submissionId:newWork.result});
+  const {payload:releasedLabGrades}=await post('learner sees released rubric breakdown','workflow/studentLabGradePage',200,cookie,{orgId:ownOrg,after:null});
+  const releasedRubricGrade=releasedLabGrades.result.grades.find((item:{labId:string})=>item.labId===labEdition.result.labId);
+  assert.equal(releasedRubricGrade.score,84);assert.equal(releasedRubricGrade.rubricScores.length,2);
   await post('learner cannot inspect quiz answers','workflow/quizRevisionEdition',403,cookie,{orgId:ownOrg,quizId,version:1});
   await post('learner cannot inspect private lab cases','workflow/labRevisionEdition',403,cookie,{orgId:ownOrg,labId,version:1});
   await post('quiz inspection rejects another tenant','workflow/quizRevisionEdition',403,staffCookie,{orgId:otherOrg,quizId,version:1});
@@ -1074,6 +1099,7 @@ async function smoke() {
     const result = await owner.query("SELECT id FROM auth.users WHERE email=$1 AND email_confirmed_at IS NOT NULL", [testEmail]);
     assert.equal(result.rowCount, 1, 'Exactly one confirmed synthetic account is needed');
     subject = result.rows[0].id as string;
+    await cleanup(owner, subject);
     await seed(owner, subject);
     fixtureCommitted = true;
     if (workflow) await seedWorkflow(owner);
@@ -1274,10 +1300,10 @@ async function smoke() {
 function reportSmokeFailure(error: unknown) {
   if (error instanceof assert.AssertionError) console.error(error.message.split('\n')[0]);
   else {
-    const detail=error as {name?:unknown;code?:unknown;message?:unknown;cause?:{code?:unknown}}|undefined;
+    const detail=error as {name?:unknown;code?:unknown;message?:unknown;constraint?:unknown;table?:unknown;cause?:{code?:unknown}}|undefined;
     const safe=(value:unknown)=>typeof value==='string'&&/^[A-Za-z0-9_]{1,40}$/.test(value)?value:'unknown';
     const timeout=typeof detail?.message==='string'&&/timeout|timed out/i.test(detail.message);
-    console.error('Synthetic smoke run failed',JSON.stringify({step:activeStep,name:safe(detail?.name),code:safe(detail?.code),cause:safe(detail?.cause?.code),timeout}));
+    console.error('Synthetic smoke run failed',JSON.stringify({step:activeStep,name:safe(detail?.name),code:safe(detail?.code),constraint:safe(detail?.constraint),table:safe(detail?.table),cause:safe(detail?.cause?.code),timeout}));
   }
   process.exitCode = 1;
 }

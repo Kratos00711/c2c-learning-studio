@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { normalizeLabRevision } from './lab-revision-content.ts';
-const content={title:'Title',instructions:'Instructions',language:'python',starterCode:'',cases:[]};
+const content={title:'Title',instructions:'Instructions',language:'python',starterCode:'',cases:[],rubric:[]};
 test('lab revision limits count UTF-8 bytes including multibyte starter and case text',()=>{
   assert.ok(normalizeLabRevision({...content,starterCode:'é'.repeat(32768)}));
   assert.equal(normalizeLabRevision({...content,starterCode:'é'.repeat(32769)}),null);
@@ -26,4 +26,14 @@ test('malformed lab draft shapes, invalid unicode and unsupported case fields ar
   for (const value of [null,[],{...content,extra:true},{...content,language:'shell'},{...content,starterCode:'\ud800'},
     {...content,starterCode:'\u0000'},{...content,cases:Array(21).fill({label:'C',input:'',expected:'',visibility:'sample'})},
     {...content,cases:[{label:'C',input:'',expected:'',visibility:'private',position:1}]}]) assert.equal(normalizeLabRevision(value),null);
+});
+test('rubric criteria normalize labels and descriptions and require exact 100-point totals',()=>{
+  const rubric=[{id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',label:' Correctness ',description:' Handles the required case. ',maxPoints:60},
+    {id:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',label:' Clarity ',description:'Readable source.',maxPoints:40}];
+  const normalized=normalizeLabRevision({...content,rubric});
+  assert.equal(normalized?.rubric[0].label,'Correctness');assert.equal(normalized?.rubric[0].description,'Handles the required case.');
+  assert.equal(normalizeLabRevision({...content,rubric:[...rubric,{...rubric[1],id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',maxPoints:1}]}),null);
+  assert.equal(normalizeLabRevision({...content,rubric:[rubric[0],{...rubric[1],id:rubric[0].id}]}),null);
+  assert.equal(normalizeLabRevision({...content,rubric:[{...rubric[0],maxPoints:0},{...rubric[1],maxPoints:100}]}),null);
+  assert.equal(normalizeLabRevision({...content,rubric:[{...rubric[0],description:'x'.repeat(501)},{...rubric[1]}]}),null);
 });
