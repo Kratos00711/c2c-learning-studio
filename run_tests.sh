@@ -444,3 +444,13 @@ awk '
  /^Bail out!/ {failed++}
  END {if (plans!=1 || plan!=45 || passed!=plan || failed>0) {print "FAIL: cohort invitation plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " cohort invitation pgTAP assertions"}
 ' "$out"
+
+"${psql[@]}" -f supabase/migrations/20270108000000_synthetic_quiz_family_attempt_policy.sql
+"${psql[@]}" -f tests/044_quiz_family_attempt_policy.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=22 || passed!=plan || failed>0) {print "FAIL: quiz family attempt policy plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " quiz family attempt policy pgTAP assertions"}
+' "$out"

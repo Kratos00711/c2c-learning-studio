@@ -369,6 +369,12 @@ migrations.push({
   query: "SELECT obj_description(to_regclass('venture_data.cohort_invitations'),'pg_class')='venture synthetic cohort invitations 20270107000000' AND obj_description(to_regprocedure('venture_cmd.create_cohort_invitation(uuid,uuid,uuid,uuid,uuid,integer,bytea,uuid)'),'pg_proc')='venture synthetic cohort invitation create 20270107000000' AS present,obj_description(to_regclass('venture_data.cohort_invitations'),'pg_class') AS marker",
 });
 
+migrations.push({
+  file: '20270108000000_synthetic_quiz_family_attempt_policy.sql',
+  marker: 'venture synthetic quiz family attempt policy 20270108000000',
+  query: "SELECT obj_description(to_regclass('venture_data.quiz_attempt_policies'),'pg_class')='venture synthetic quiz family attempt policy 20270108000000' AND obj_description(to_regprocedure('venture_cmd.quiz_attempt_policy_state(uuid,uuid,uuid)'),'pg_proc')='venture synthetic quiz family attempt policy 20270108000000' AND obj_description(to_regprocedure('venture_cmd.save_quiz_attempt_policy(uuid,uuid,uuid,integer)'),'pg_proc')='venture synthetic quiz family attempt policy 20270108000000' AND obj_description(to_regprocedure('venture_cmd.start_studio_quiz(uuid,uuid,uuid)'),'pg_proc')='venture synthetic quiz family attempt policy start guard 20270108000000' AS present,obj_description(to_regclass('venture_data.quiz_attempt_policies'),'pg_class') AS marker",
+});
+
 const db = new Client(syntheticAdminConfig());
 try {
   await db.connect();

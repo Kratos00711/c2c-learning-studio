@@ -62,6 +62,8 @@ const commands = {
   createCourse: 'SELECT venture_cmd.create_course($1::uuid,$2::uuid,$3::text) AS result',
   createQuiz: 'SELECT venture_cmd.create_studio_quiz($1::uuid,$2::uuid,$3::uuid,$4::text,$5::text,$6::text[],$7::int) AS result',
   quizRevisionState: 'SELECT venture_cmd.quiz_revision_state($1::uuid,$2::uuid,$3::uuid) AS result',
+  quizAttemptPolicyState: 'SELECT venture_cmd.quiz_attempt_policy_state($1::uuid,$2::uuid,$3::uuid) AS result',
+  saveQuizAttemptPolicy: 'SELECT venture_cmd.save_quiz_attempt_policy($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
   quizRevisionEdition: 'SELECT venture_cmd.quiz_revision_edition($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
   saveQuizRevisionDraft: 'SELECT venture_cmd.save_quiz_revision_draft($1::uuid,$2::uuid,$3::uuid,$4::int,$5::text,$6::text,$7::text[],$8::int) AS result',
   publishQuizRevision: 'SELECT venture_cmd.publish_quiz_revision($1::uuid,$2::uuid,$3::uuid,$4::int,$5::uuid) AS result',
@@ -138,7 +140,7 @@ const commands = {
 } as const;
 const authorRevisionCommands = new Set<keyof typeof commands>(['lessonRevisionState', 'lessonRevisionHistory', 'lessonRevisionHistoryPage', 'saveLessonRevisionDraft', 'publishLessonRevision']);
 const completionAuthorCommands = new Set<keyof typeof commands>(['cohortTimetable','manageCohortSession','cohortPage','cohortMembers','manageCohort','createCohortInvitation','cohortInvitationPage','revokeCohortInvitation','completionPolicy', 'publishCompletionPolicy', 'completionPolicyHistory', 'completionPolicyAssignment', 'assignCompletionPolicy', 'staffCompletionLearners', 'staffCompletionStatus', 'staffCompletionStatusAssigned', 'staffCompletionRecord', 'staffCompletionHistory']);
-const authorQuizRevisionCommands = new Set<keyof typeof commands>(['quizRevisionState', 'quizRevisionEdition', 'saveQuizRevisionDraft', 'publishQuizRevision', 'quizRevisionHistory', 'studioQuizzesV2', 'studioQuizCatalogPage']);
+const authorQuizRevisionCommands = new Set<keyof typeof commands>(['quizRevisionState', 'quizAttemptPolicyState', 'saveQuizAttemptPolicy', 'quizRevisionEdition', 'saveQuizRevisionDraft', 'publishQuizRevision', 'quizRevisionHistory', 'studioQuizzesV2', 'studioQuizCatalogPage']);
 const authorLabRevisionCommands = new Set<keyof typeof commands>(['labRevisionState', 'labRevisionEdition', 'saveLabRevisionDraft', 'publishLabRevision', 'labRevisionHistory', 'studioLabsV2', 'studioLabCatalogPage', 'reviewSearchPageV2']);
 const revisionCommands = new Set<keyof typeof commands>([...authorRevisionCommands, 'studentCourseLessonsV2', 'studentLessonsV2', 'courseProgressV2', 'courseProgressPageV2', 'studentCourseLessonPageV2', 'studentCourseLessonSearchPageV1', 'completeLessonRevision']);
 
@@ -325,6 +327,11 @@ function fields(command: keyof typeof commands, value: unknown): unknown[] | nul
       return count === 3 && id(body.lessonId) && version(body.version, 1) ? [body.orgId, body.lessonId, body.version] : null;
     case 'quizRevisionState':
       return count === 2 && id(body.quizId) ? [body.orgId, body.quizId] : null;
+    case 'quizAttemptPolicyState':
+      return count === 2 && id(body.rootQuizId) ? [body.orgId, body.rootQuizId] : null;
+    case 'saveQuizAttemptPolicy':
+      return count === 3 && id(body.rootQuizId) && (body.maxAttempts === null || (version(body.maxAttempts, 1) && body.maxAttempts <= 20))
+        ? [body.orgId, body.rootQuizId, body.maxAttempts] : null;
     case 'quizRevisionEdition':
       return count === 3 && id(body.quizId) && version(body.version,1) ? [body.orgId,body.quizId,body.version] : null;
     case 'labRevisionEdition':
@@ -546,7 +553,7 @@ export async function workflow(request: Request, action: string) {
     if ((command === 'quizGradeReviewPage' || command === 'releaseQuizGrade' || command === 'correctionPage' || completionAuthorCommands.has(command) || authorCommand || command === 'candidatePage' || command === 'adminStatusHistory' || command === 'swapCourseLessons' || command === 'swapCourseLessonPair' || command === 'createCodeLab' || command === 'createCodeLabWithCases' || command === 'studioLabStarter' || command === 'studioLabCases' || authorRevisionCommands.has(command) || authorQuizRevisionCommands.has(command) || authorLabRevisionCommands.has(command)) && !actor.mfa) return reply(403, { error: 'mfa_required' });
     // Attempt start uses the read budget so starting a quiz cannot consume its last submission slot.
     const budget = command === 'adminSetOrganisationStatus' || command === 'adminRevokePersonAccess' || command === 'adminRenewPersonEligibility' || command === 'createSupportRequest' || command === 'respondSupportRequest' || command === 'createCourse' || command === 'createQuiz' || command === 'enroll' || command === 'createLab' || command === 'createLesson' || command === 'completeLesson' || command === 'submitLab' || command === 'submitVersionedLab' || command === 'saveLabDraft' || command === 'discardLabDraft' || command === 'reviewLab' || command === 'reviewLabWithRubric' || command === 'releaseLab' || command === 'proposeCorrection' || command === 'approveCorrection' || command === 'rejectCorrection' || command === 'markStudentNotificationsRead' ? 'submit' : 'read';
-    const revisionWrite = command === 'saveLabRevisionDraft' || command === 'publishLabRevision' || command === 'saveQuizRevisionDraft' || command === 'publishQuizRevision' || command === 'swapCourseLessons' || command === 'swapCourseLessonPair' || command === 'createCodeLab' || command === 'createCodeLabWithCases' || command === 'saveLessonRevisionDraft' || command === 'publishLessonRevision' || command === 'completeLessonRevision';
+    const revisionWrite = command === 'saveLabRevisionDraft' || command === 'publishLabRevision' || command === 'saveQuizRevisionDraft' || command === 'publishQuizRevision' || command === 'saveQuizAttemptPolicy' || command === 'swapCourseLessons' || command === 'swapCourseLessonPair' || command === 'createCodeLab' || command === 'createCodeLabWithCases' || command === 'saveLessonRevisionDraft' || command === 'publishLessonRevision' || command === 'completeLessonRevision';
     if (!await quizCommands.takeBudget(revisionWrite || command === 'manageCohortSession' || command === 'manageCohort' || command === 'createCohortInvitation' || command === 'revokeCohortInvitation' || command === 'acceptCohortInvitation' || command === 'issueCompletion' || command === 'issueCompletionAssigned' || command === 'assignCompletionPolicy' || command === 'releaseQuizGrade' || command === 'publishCompletionPolicy' ? 'submit' : budget, actor.subject)) return reply(429, { error: 'rate_limited' });
     const { rows } = await query(commands[command], [actor.subject, ...params]);
     if (command === 'createCohortInvitation') {
@@ -562,6 +569,7 @@ export async function workflow(request: Request, action: string) {
     if (code === 'P6321') return reply(409, { error: 'completion_policy_changed' });
     if (code === 'P6322') return reply(409, { error: 'completion_requirements_unmet' });
     if (code === 'P6323') return reply(409, { error: 'completion_assignment_changed' });
+    if (code === 'P6401') return reply(409, { error: 'quiz_attempt_limit_reached' });
     if (code === 'P6371') return reply(409, {error:'timetable_changed'});
     if ((code === '55000'||code==='23505') && action==='manageCohortSession') return reply(409,{error:'session_conflict'});
     if ((code === '55000' || code === '23505') && action === 'manageCohort') return reply(409, { error: 'cohort_conflict' });
@@ -573,6 +581,7 @@ export async function workflow(request: Request, action: string) {
     if (code === '55000' && action === 'releaseQuizGrade') return reply(409, { error: 'quiz_grade_unavailable' });
     if (code === '55000' && (action === 'saveLabRevisionDraft' || action === 'publishLabRevision')) return reply(409, { error: 'lab_revision_conflict' });
     if (code === '55000' && (action === 'saveQuizRevisionDraft' || action === 'publishQuizRevision')) return reply(409, { error: 'quiz_revision_conflict' });
+    if (code === '55000' && action === 'saveQuizAttemptPolicy') return reply(409, { error: 'quiz_attempt_policy_conflict' });
     if (code === '55000' && action === 'swapCourseLessons') return reply(409, { error: 'lesson_order_conflict' });
     if (code === '55000' && action === 'swapCourseLessonPair') return reply(409, { error: 'lesson_order_conflict' });
     if (code === '55000') return reply(409, { error: action === 'saveLessonRevisionDraft' || action === 'publishLessonRevision' || action === 'completeLessonRevision' ? 'revision_conflict' : action === 'adminSetOrganisationStatus' ? 'status_conflict' : action === 'adminRevokePersonAccess' ? 'access_conflict' : action === 'adminRenewPersonEligibility' ? 'eligibility_conflict' : action === 'enroll' ? 'enrollment_unavailable' : action === 'saveLabDraft' || action === 'discardLabDraft' || action === 'submitVersionedLab' ? 'draft_conflict' : 'submission_unavailable' });

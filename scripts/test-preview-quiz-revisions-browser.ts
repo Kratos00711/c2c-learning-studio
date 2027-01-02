@@ -78,6 +78,25 @@ try {
   await page.getByRole('button',{name:`Edit quiz editions ${originalTitle} ${quiz}`,exact:true}).click();
   const editor = page.getByRole('region',{name:'Quiz revision editor'});
   await editor.getByRole('button',{name:'Load quiz revision',exact:true}).click();
+  stage = 'configuring the quiz family attempt policy';
+  await expect(editor.getByRole('button',{name:'Reload quiz revision',exact:true})).toBeVisible();
+  await delay(60_000-Date.now()%60_000+750);
+  const attemptPolicy = editor.getByLabel('Attempts across all quiz editions',{exact:true});
+  await expect(attemptPolicy).toHaveValue('per-edition',{timeout:20_000});
+  await attemptPolicy.selectOption('1');
+  const policyRequests: unknown[] = [];
+  await page.route('**/api/workflow/saveQuizAttemptPolicy',async route=>{
+    policyRequests.push(route.request().postDataJSON());
+    if(policyRequests.length===1){const result=await route.fetch();assert.equal(result.status(),200);return route.fulfill({status:503,json:{error:'temporarily_unavailable'}});}
+    await route.continue();
+  });
+  await editor.getByRole('button',{name:'Save attempt policy',exact:true}).click();
+  await expect(editor.getByRole('button',{name:'Retry same attempt policy',exact:true})).toBeEnabled();
+  await editor.getByRole('button',{name:'Retry same attempt policy',exact:true}).click();
+  await expect(editor.getByText('Family-wide limit saved: 1 attempts across all editions.',{exact:true})).toBeVisible();
+  assert.equal(policyRequests.length,2);assert.deepEqual(policyRequests[0],policyRequests[1]);
+  await page.unroute('**/api/workflow/saveQuizAttemptPolicy');
+  await delay(60_000-Date.now()%60_000+750);
   stage = 'editing the loaded quiz draft';
   await editor.getByLabel('Revision quiz title',{exact:true}).fill(revisedTitle);
   await editor.getByLabel('Revision question',{exact:true}).fill('Revised question?');
@@ -220,6 +239,23 @@ try {
   const studentCriteriaA11y=await new AxeBuilder({page}).include('section[aria-label="Course completion criteria"]').withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
   assert.deepEqual(studentCriteriaA11y.violations.map(v=>v.id),[]);
   console.log('ok - enrolled student sees exact current criteria through real Learn screen without author controls; mobile accessibility passed');
+  stage = 'enforcing the saved family limit across editions in student Practice';
+  await studentNav.getByRole('button',{name:'Practice',exact:true}).click();
+  await page.getByRole('button',{name:'Load my quizzes',exact:true}).click();
+  const originalRow=page.getByRole('listitem').filter({hasText:originalTitle});
+  const revisedRow=page.getByRole('listitem').filter({hasText:revisedTitle});
+  await expect(originalRow).toContainText('0 of 1 family attempts used');
+  await expect(revisedRow).toContainText('0 of 1 family attempts used');
+  await originalRow.getByRole('button',{name:'Open quiz',exact:true}).click();
+  await expect(originalRow.getByRole('button',{name:'Open quiz',exact:true})).toBeEnabled();
+  await page.getByRole('button',{name:'Load my quizzes',exact:true}).click();
+  await expect(originalRow).toContainText('1 of 1 family attempts used');
+  await expect(revisedRow).toContainText('1 of 1 family attempts used');
+  await expect(revisedRow.getByRole('button',{name:'Limit reached',exact:true})).toBeDisabled();
+  await expect(originalRow.getByRole('button',{name:'Open quiz',exact:true})).toBeEnabled();
+  const familyStarts=await owner.query('SELECT count(*)::int AS n FROM venture_data.attempts WHERE org_id=$1 AND person_id=$2 AND workflow_attempt',[org,author]);
+  assert.equal(familyStarts.rows[0].n,1);
+  console.log('ok - student can resume the started edition while a new edition is blocked at the shared family limit');
   await page.getByRole('button',{name:'Account and workspace',exact:true}).click();
   await account.getByRole('button',{name:'Sign out',exact:true}).click();
   await expect(status).toHaveText('Signed out.');
@@ -240,12 +276,14 @@ try {
     quiz=quiz??roots.rows[0]?.quiz_id;
     const foreign = await owner.query('SELECT count(*)::int AS n FROM venture_data.quiz_published_revisions WHERE org_id=$1 AND (quiz_id IS DISTINCT FROM $2::uuid OR published_by IS DISTINCT FROM $3::uuid)',[org,quiz??null,author]);
     assert.equal(foreign.rows[0].n,0);
-    assert.equal((await owner.query('SELECT count(*)::int AS n FROM venture_data.attempts WHERE org_id=$1',[org])).rows[0].n,0);
+    assert.equal((await owner.query('SELECT count(*)::int AS n FROM venture_data.attempts WHERE org_id=$1',[org])).rows[0].n,1);
+    assert.equal((await owner.query('SELECT count(*)::int AS n FROM venture_data.quiz_attempt_policies WHERE org_id=$1',[org])).rows[0].n,1);
+    assert.equal((await owner.query('SELECT count(*)::int AS n FROM venture_data.quiz_attempt_policies WHERE org_id=$1 AND updated_by IS DISTINCT FROM $2::uuid',[org,author])).rows[0].n,0);
     assert.equal((await owner.query('SELECT count(*)::int AS n FROM venture_data.quizzes q WHERE q.org_id=$1 AND q.quiz_id IS DISTINCT FROM $2::uuid AND NOT EXISTS(SELECT FROM venture_data.quiz_published_revisions r WHERE r.org_id=q.org_id AND r.edition_quiz_id=q.quiz_id)',[org,quiz??null])).rows[0].n,0);
     assert.equal((await owner.query('SELECT count(*)::int AS n FROM venture_data.course_completion_policies WHERE org_id=$1 AND published_by IS DISTINCT FROM $2::uuid',[org,author])).rows[0].n,0);
     assert.equal((await owner.query('SELECT count(*)::int AS n FROM venture_data.enrollments WHERE org_id=$1 AND person_id IS DISTINCT FROM $2::uuid',[org,author])).rows[0].n,0);
-    for (const table of ['venture_data.completion_quiz_requirements','venture_data.completion_lab_requirements','venture_data.course_completion_policies','venture_data.quiz_published_revisions','venture_data.quiz_revision_drafts','venture_secret.answer_keys','venture_data.options','venture_data.studio_quizzes','venture_data.questions','venture_data.quizzes','venture_data.enrollments','venture_data.course_staff','venture_data.courses','venture_data.org_members','venture_data.organizations']) await owner.query('DELETE FROM '+table+' WHERE org_id=$1',[org]);
+    for (const table of ['venture_data.completion_quiz_requirements','venture_data.completion_lab_requirements','venture_data.course_completion_policies','venture_data.attempts','venture_data.quiz_attempt_policies','venture_data.quiz_published_revisions','venture_data.quiz_revision_drafts','venture_secret.answer_keys','venture_data.options','venture_data.studio_quizzes','venture_data.questions','venture_data.quizzes','venture_data.enrollments','venture_data.course_staff','venture_data.courses','venture_data.org_members','venture_data.organizations']) await owner.query('DELETE FROM '+table+' WHERE org_id=$1',[org]);
     await owner.query('COMMIT'); console.log('ok - exact disposable quiz revision organisation, course, drafts and editions removed');
-  } catch { await owner.query('ROLLBACK').catch(()=>{});console.error('Targeted quiz revision fixture cleanup failed; inspect before rerun.');process.exitCode=1; }
+  } catch (error) { await owner.query('ROLLBACK').catch(()=>{}); const diagnostic=error as {code?:string;message?:string};console.error('Targeted quiz revision fixture cleanup failed; inspect before rerun.',diagnostic.code??'unknown',typeof diagnostic.message==='string'?diagnostic.message.slice(0,180):'no details');process.exitCode=1; }
   await owner.end().catch(()=>{});
 }

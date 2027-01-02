@@ -29,4 +29,4 @@ The UI lives in Studio People alongside the existing enrollment workflow. It has
 
 ## Limits and launch gates
 
-The course picker reuses the existing first-100 assigned course list. Names/IDs and membership only are managed here; no cohort scheduling, rubric or independent completion policy is implied. Audit retention/deletion, independent security review and production-scale load validation remain open. Code execution remains disabled. See the [roadmap](../planning/PRODUCT_WORKFLOW_ROADMAP.md) and [checkpoint index](../checkpoints/README.md) for actual executed evidence and remaining product scope.
+The course picker uses the paginated `studioCoursePage` workflow and exposes an explicit **Load more assigned courses** action. Names/IDs and membership only are managed here; no cohort scheduling, rubric or independent completion policy is implied. Audit retention/deletion, independent security review and production-scale load validation remain open. Code execution remains disabled. See the [roadmap](../planning/PRODUCT_WORKFLOW_ROADMAP.md) and [checkpoint index](../checkpoints/README.md) for actual executed evidence and remaining product scope.

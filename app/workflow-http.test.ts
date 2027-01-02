@@ -21,6 +21,7 @@ test('uncertain write outcomes tell the user to check before retrying', async ()
     await assert.rejects(sendWorkflow('workflow/startQuizV2', {}), /could not confirm.*Check before trying again/);
     await assert.rejects(sendWorkflow('workflow/saveQuizRevisionDraft', {}), /could not confirm.*Check before trying again/);
     await assert.rejects(sendWorkflow('workflow/publishQuizRevision', {}), /could not confirm.*Check before trying again/);
+    await assert.rejects(sendWorkflow('workflow/saveQuizAttemptPolicy', {}), /could not confirm.*Check before trying again/);
     for (const action of ['saveLessonRevisionDraft', 'publishLessonRevision', 'completeLessonRevision','manageCohort']) {
       await assert.rejects(sendWorkflow(`workflow/${action}`, {}), /could not confirm.*Check before trying again/);
     }
@@ -32,6 +33,10 @@ test('uncertain write outcomes tell the user to check before retrying', async ()
     await assert.rejects(sendWorkflow('workflow/adminSetOrganisationStatus', {}), /conflicts.*Refresh/);
     globalThis.fetch = async () => Response.json({ error: 'support_request_conflict' }, { status: 409 });
     await assert.rejects(sendWorkflow('workflow/respondSupportRequest', {}), /support request changed elsewhere.*Refresh/);
+    globalThis.fetch = async () => Response.json({ error: 'quiz_attempt_policy_conflict' }, { status: 409 });
+    await assert.rejects(sendWorkflow('workflow/saveQuizAttemptPolicy', {}), /attempt policy changed.*Reload/);
+    globalThis.fetch = async () => Response.json({ error: 'quiz_attempt_limit_reached' }, { status: 409 });
+    await assert.rejects(sendWorkflow('workflow/startQuizV2', {}), /attempt limit.*reached/);
     globalThis.fetch = async () => Response.json({ error: 'not_permitted' }, { status: 403 });
     await assert.rejects(sendWorkflow('workflow/submitLab', {}), /do not have permission/);
     await assert.rejects(sendWorkflow('workflow/reviewPage', {}), error => error instanceof WorkflowHttpError && error.status === 403);

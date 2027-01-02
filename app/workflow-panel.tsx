@@ -47,7 +47,7 @@ type StudentLabPage = { labs: Lab[]; nextAfter: string | null };
 type StudentLabGradePage = { grades: Grade[]; nextAfter: string | null };
 type Correction = { correctionId: string; proposedBy: string; score: number; feedback: string; reason: string; createdAt: string; approvedAt: string | null; rejectedAt: string | null; rejectionReason: string | null };
 type CorrectionPage = { corrections: Correction[]; nextAfter: { createdAt: string; correctionId: string } | null };
-type QuizWire = { quizId: string; title: string; courseTitle: string | null; status: QuizStatus; deadline: string | null; submittedAt: string | null; receipt: string | null; serverTime: string; rootQuizId?: string; edition?: number };
+type QuizWire = { quizId: string; title: string; courseTitle: string | null; status: QuizStatus; deadline: string | null; submittedAt: string | null; receipt: string | null; serverTime: string; rootQuizId?: string; edition?: number; maxAttempts?: number | null; attemptsUsed?: number; attemptsRemaining?: number | null };
 type Quiz = QuizWire & { localDeadline: number | null };
 type Attempt = {
   attemptId: string; prompt: string; deadline: string; serverTime: string; localDeadline: number | null; submitted: boolean;
@@ -879,11 +879,11 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
           return 'More quizzes loaded.';
         })}>Load more quizzes</button>}
         <ul className="grid gap-2">
-          {quizzes.map(quiz => { const phase = effectiveQuizStatus(quiz.status, quiz.localDeadline, attemptNow); return <li className="flex flex-wrap items-center justify-between gap-2" key={quiz.quizId}>
-            <span>{quiz.title}<small className="block text-muted">Edition {quiz.edition ?? 1} · one attempt per edition</small>{quiz.courseTitle && <small className="block text-slate-600">{quiz.courseTitle}</small>}
+          {quizzes.map(quiz => { const phase = effectiveQuizStatus(quiz.status, quiz.localDeadline, attemptNow); const familyLimited = quiz.maxAttempts !== null && quiz.maxAttempts !== undefined; const exhausted = familyLimited && quiz.attemptsRemaining === 0 && phase === 'not_started'; return <li className="flex flex-wrap items-center justify-between gap-2" key={quiz.quizId}>
+            <span>{quiz.title}<small className="block text-muted">Edition {quiz.edition ?? 1} · {familyLimited ? `${quiz.attemptsUsed ?? 0} of ${quiz.maxAttempts} family attempts used` : 'one attempt per edition'}</small>{familyLimited && <small className="block text-slate-600">{exhausted ? 'Family attempt limit reached' : `${quiz.attemptsRemaining ?? quiz.maxAttempts} attempts remaining across editions`}</small>}{quiz.courseTitle && <small className="block text-slate-600">{quiz.courseTitle}</small>}
               <small className="block text-slate-600">{phase === 'not_started' ? 'Not started' : phase === 'in_progress' ? 'In progress' : phase === 'closed' ? 'Closed without submission' : phase === 'submitted' ? 'Submitted' : 'Status unavailable'}{quiz.deadline && phase === 'in_progress' && <> · Closes <time dateTime={quiz.deadline}>{new Date(quiz.deadline).toLocaleString()}</time></>}{quiz.submittedAt && phase === 'submitted' && <> · Submitted <time dateTime={quiz.submittedAt}>{new Date(quiz.submittedAt).toLocaleString()}</time></>}</small>
               {phase === 'submitted' && quiz.receipt && <small className="block break-all text-slate-600">Receipt: {quiz.receipt}</small>}</span>
-            <button disabled={busy || phase === 'submitted' || phase === 'closed' || phase === 'unknown'} type="button" onClick={() => void run(async () => {
+            <button disabled={busy || phase === 'submitted' || phase === 'closed' || phase === 'unknown' || exhausted} type="button" onClick={() => void run(async () => {
               const result = await workflow<Omit<Attempt, 'localDeadline'>>('startQuizV2', { quizId: quiz.quizId });
               const receivedAt = Date.now();
               const attempt = { ...result, localDeadline: localQuizDeadline(result.deadline, result.serverTime, receivedAt) };
@@ -893,10 +893,10 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
                 serverTime: attempt.serverTime, localDeadline: attempt.localDeadline, receipt: attempt.submitted ? attempt.attemptId : null } : item));
               setSelection({ quizId: quiz.quizId, attempt });
               return '';
-            })}>{phase === 'submitted' ? 'Submitted' : phase === 'closed' ? 'Closed' : phase === 'unknown' ? 'Unavailable' : 'Open quiz'}</button>
+            })}>{phase === 'submitted' ? 'Submitted' : phase === 'closed' ? 'Closed' : phase === 'unknown' ? 'Unavailable' : exhausted ? 'Limit reached' : 'Open quiz'}</button>
           </li>; })}
         </ul>
-        {quizzes.length > 0 && <p className="text-xs text-muted">{quizzes.length} quizzes loaded · 25 per page. One attempt per quiz; the server determines each attempt deadline.</p>}
+        {quizzes.length > 0 && <p className="text-xs text-muted">{quizzes.length} quizzes loaded · 25 per page. Attempt availability follows each quiz’s policy; the server determines each attempt deadline.</p>}
         {selection && <div className="grid gap-3" key={selection.attempt.attemptId}>
           <button type="button" className="secondary justify-self-start" disabled={busy} onClick={() => setSelection(null)}>Close quiz</button>
           {selection.attempt.submitted ? <p role="status">Your answer has already been submitted.</p> :

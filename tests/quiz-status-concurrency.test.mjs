@@ -50,6 +50,7 @@ after(async () => {
       try {
         await client.query('BEGIN');
         await client.query('DELETE FROM venture_data.attempts WHERE org_id=$1', [org]);
+        await client.query('DELETE FROM venture_data.quiz_attempt_policies WHERE org_id=$1', [org]);
         await client.query('DELETE FROM venture_data.studio_quizzes WHERE org_id=$1', [org]);
         await client.query('DELETE FROM venture_data.options WHERE org_id=$1', [org]);
         await client.query('DELETE FROM venture_data.questions WHERE org_id=$1', [org]);
