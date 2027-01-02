@@ -40,6 +40,7 @@ const pages: { id: Page; label: string; icon: string; keywords: string }[] = [
 
 export function StudentPortal({ orgId, onUnsavedChange }: { orgId: string; onUnsavedChange?: (unsaved: boolean) => void }) {
   const [page, setPage] = useState<Page>('today');
+  const [supportTicketId, setSupportTicketId] = useState<string | null>(null);
   const [data, setData] = useState<Dashboard | null>(null);
   const [reload, setReload] = useState(0);
   const [clock, setClock] = useState(0);
@@ -50,9 +51,10 @@ export function StudentPortal({ orgId, onUnsavedChange }: { orgId: string; onUns
   const [pageBusy,setPageBusy]=useState(false),[pageError,setPageError]=useState('');
   const generation=useRef(0);
 
-  function openPage(next: Page) {
+  function openPage(next: Page, ticketId?: string) {
     if (completionPending && next !== page) return;
     if (next === 'learn' && page !== 'learn') setInitialLesson(null);
+    setSupportTicketId(next === 'support' ? ticketId ?? null : null);
     setPage(next);
   }
 
@@ -175,8 +177,8 @@ export function StudentPortal({ orgId, onUnsavedChange }: { orgId: string; onUns
     {completionPending && <p role="status" className="text-sm text-muted">Resolve the unconfirmed completion request in Learn before leaving this screen.</p>}
     {page === 'learn' && <StudentLearn orgId={orgId} initialLesson={initialLesson} onUnsavedChange={setCompletionPending} />}
     {page === 'feedback' && <StudentFeedback orgId={orgId} />}
-    {page === 'notifications' && <StudentNotifications orgId={orgId} onOpenDestination={openPage} />}
-    {page === 'support' && <SupportDesk orgId={orgId} workspace="student" />}
+    {page === 'notifications' && <StudentNotifications orgId={orgId} onOpenDestination={(destination, ticketId) => openPage(destination, ticketId)} />}
+    {page === 'support' && <SupportDesk orgId={orgId} workspace="student" initialTicketId={supportTicketId} />}
     {page === 'account' && <StudentAccount key={orgId} orgId={orgId} />}
     <div hidden={page !== 'practice'} className={page !== 'practice' ? 'hidden' : ''}>
       <WorkflowPanel orgId={orgId} author={false} view="practice" onUnsavedChange={setPracticeDirty} />

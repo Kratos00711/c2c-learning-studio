@@ -29,7 +29,7 @@ function actionLabel(item: Notification) {
 
 function Time({ value }: { value: string }) { return <time dateTime={value}>{new Date(value).toLocaleString()}</time>; }
 
-export function StudentNotifications({ orgId, onOpenDestination }: { orgId: string; onOpenDestination: (destination: NotificationDestination) => void }) {
+export function StudentNotifications({ orgId, onOpenDestination }: { orgId: string; onOpenDestination: (destination: NotificationDestination, ticketId?: string) => void }) {
   const [data, setData] = useState<Page | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -68,7 +68,7 @@ export function StudentNotifications({ orgId, onOpenDestination }: { orgId: stri
     {data && !data.notifications.length && <p>No notifications yet.</p>}
     {data && data.notifications.length > 0 && <ul className="grid gap-3">{data.notifications.map(item => <li key={`${item.type}:${item.id}`} className={`rounded-[10px] border border-line p-4 ${item.read ? 'bg-surface' : 'bg-bg'}`}>
       <p className="font-semibold">{label(item)}</p>{item.type !== 'support_response' && <><p className="mt-1">{item.quizTitle ?? item.labTitle}</p><p className="text-sm text-muted">{item.courseTitle}</p></>}<p className="mt-2 text-xs text-muted"><Time value={item.occurredAt} /> · {item.read ? 'Read' : 'Unread'}</p>
-      <button type="button" className="secondary mt-3" onClick={() => onOpenDestination(destination(item))}>
+      <button type="button" className="secondary mt-3" onClick={() => onOpenDestination(destination(item), item.type === 'support_response' ? item.id : undefined)}>
         {actionLabel(item)}
       </button>
     </li>)}</ul>}

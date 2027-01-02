@@ -597,13 +597,14 @@ try {
   ],nextAfter:null,unreadCount:notificationsRead?0:4}}}));
   const supportNotificationTicket='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
   const supportNotificationResponse='The support team has replied to this synthetic request.';
-  await page.route('**/api/workflow/supportRequestPage',route=>{
+  await page.route('**/api/workflow/studentSupportRequestDetail',route=>{
     const request=route.request().postDataJSON();
-    assert.equal(request.workspace,'student','Support notification should open the student support list');
-    return route.fulfill({json:{result:{requests:[{
+    assert.equal(request.ticketId,supportNotificationTicket,'Support notification should request the exact ticket');
+    assert.equal(typeof request.orgId,'string','Support notification detail remains scoped to the active organisation');
+    return route.fulfill({json:{result:{request:{
       ticketId:supportNotificationTicket,category:'support',title:'Browser support response fixture',details:'Synthetic student support request.',state:'resolved',
       staffResponse:supportNotificationResponse,version:2,createdAt:'2026-01-01T00:00:00.000Z',updatedAt:'2026-01-04T00:00:00.000Z',
-    }],nextAfter:null}}});
+    }}}});
   });
   await page.route('**/api/workflow/markStudentNotificationsRead',route=>{notificationsRead=true;return route.fulfill({json:{result:{markedAt:'2026-01-03T00:00:00.000Z'}}});});
   await studentNav.getByRole('button',{name:'Notifications',exact:true}).click();
@@ -623,10 +624,14 @@ try {
   await notificationPanel.getByRole('listitem').filter({ hasText: 'Corrected lab' }).getByRole('button', { name: 'Open Feedback' }).click();
   await expect(studentNav.getByRole('button', { name: 'Feedback', exact: true })).toHaveAttribute('aria-current', 'page');
   await studentNav.getByRole('button', { name: 'Notifications', exact: true }).click();
-  const supportResponsePage = page.waitForResponse(response => new URL(response.url()).pathname === '/api/workflow/supportRequestPage');
+  const supportResponsePage = page.waitForResponse(response => new URL(response.url()).pathname === '/api/workflow/studentSupportRequestDetail');
   await notificationPanel.getByRole('listitem').filter({ hasText: 'Support response received' }).getByRole('button', { name: 'Open Support' }).click();
-  assert.equal((await supportResponsePage).status(), 200, 'Support notification should load the requester support page');
+  assert.equal((await supportResponsePage).status(), 200, 'Support notification should load its requester-scoped ticket');
   await expect(studentNav.getByRole('button', { name: 'Support', exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('status').filter({ hasText: 'Opened support request.' })).toBeVisible();
+  const focusedSupportRequest = page.getByRole('article', { name: 'Support request: Browser support response fixture' });
+  await expect(focusedSupportRequest).toBeFocused();
+  await expect(focusedSupportRequest).toContainText(supportNotificationTicket);
   await expect(page.getByText(supportNotificationResponse, { exact: true })).toBeVisible();
   await studentNav.getByRole('button', { name: 'Notifications', exact: true }).click();
   await notificationPanel.getByRole('button',{name:'Mark all read'}).click();
@@ -636,7 +641,7 @@ try {
   await accessibility('student notifications at mobile width');
   await page.setViewportSize({width:1280,height:800});
   await page.unroute('**/api/workflow/studentNotificationsPage');
-  await page.unroute('**/api/workflow/supportRequestPage');
+  await page.unroute('**/api/workflow/studentSupportRequestDetail');
   await page.unroute('**/api/workflow/markStudentNotificationsRead');
   console.log('ok - student notification feed, unread state and mark-all-read UI');
   console.log('ok - browser student login, admin MFA denial, enrolled content and lab editor');

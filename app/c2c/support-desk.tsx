@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { sendWorkflow } from '../workflow-http';
 
 type State = 'open' | 'in_progress' | 'resolved';
@@ -27,7 +27,7 @@ type PendingResponse = { requestId: string; expectedVersion: number; state: Stat
 const date = (value: string) => Number.isFinite(Date.parse(value))
   ? new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : 'Date unavailable';
 
-export function SupportDesk({ orgId, workspace }: { orgId: string; workspace: 'student' | 'organisation' }) {
+export function SupportDesk({ orgId, workspace, initialTicketId = null }: { orgId: string; workspace: 'student' | 'organisation'; initialTicketId?: string | null }) {
   const [page, setPage] = useState<Page | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -37,8 +37,12 @@ export function SupportDesk({ orgId, workspace }: { orgId: string; workspace: 's
   const [title, setTitle] = useState('');
   const [details, setDetails] = useState('');
   const [pending, setPending] = useState<PendingCreate | null>(null);
+  const [focusedTicketId, setFocusedTicketId] = useState<string | null>(null);
+  const focusedRequestRef = useRef<HTMLElement | null>(null);
+  const detailGeneration = useRef(0);
 
   async function load(after: Cursor = null, append = false) {
+    detailGeneration.current++;
     setLoading(!append); setBusy(append); setError('');
     try {
       const result = (await sendWorkflow<{ result: Page }>('workflow/supportRequestPage', { orgId, workspace, after })).result;
@@ -48,7 +52,35 @@ export function SupportDesk({ orgId, workspace }: { orgId: string; workspace: 's
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Support requests are temporarily unavailable.'); }
     finally { setLoading(false); setBusy(false); }
   }
-  useEffect(() => { void load(); }, [orgId, workspace]);
+  async function loadTicket(ticketId: string) {
+    const request = ++detailGeneration.current;
+    setLoading(true); setBusy(false); setError(''); setNotice(''); setPage(null); setFocusedTicketId(null);
+    try {
+      const result = (await sendWorkflow<{ result: { request: Request | null } }>('workflow/studentSupportRequestDetail', { orgId, ticketId })).result;
+      if (request !== detailGeneration.current) return;
+      if (!result.request || result.request.ticketId !== ticketId) {
+        setPage({ requests: [], nextAfter: null });
+        setError('This support request is unavailable.');
+      } else {
+        setPage({ requests: [result.request], nextAfter: null });
+        setFocusedTicketId(result.request.ticketId);
+        setNotice('Opened support request.');
+      }
+    } catch (reason) {
+      if (request === detailGeneration.current) {
+        setPage({ requests: [], nextAfter: null });
+        setError(reason instanceof Error ? reason.message : 'This support request is unavailable.');
+      }
+    } finally { if (request === detailGeneration.current) setLoading(false); }
+  }
+  useEffect(() => {
+    if (initialTicketId && workspace === 'student') void loadTicket(initialTicketId);
+    else void load();
+    return () => { detailGeneration.current++; };
+  }, [orgId, workspace, initialTicketId]);
+  useEffect(() => {
+    if (focusedTicketId && !loading && page?.requests.some(item => item.ticketId === focusedTicketId)) focusedRequestRef.current?.focus();
+  }, [focusedTicketId, loading, page]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -81,7 +113,10 @@ export function SupportDesk({ orgId, workspace }: { orgId: string; workspace: 's
       <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-display text-lg font-bold">Your requests</h4><button type="button" className="secondary" disabled={loading || busy} onClick={() => void load()}>Refresh requests</button></div>
       {loading && <p role="status">Loading support requests…</p>}
       {!loading && !page?.requests.length && <p className="text-sm text-muted">You have no support requests in this workspace.</p>}
-      {page?.requests.map(item => <article key={item.ticketId} className="grid min-w-0 gap-2 rounded-[10px] border border-line bg-surface p-4">
+      {page?.requests.map(item => <article key={item.ticketId} ref={item.ticketId === focusedTicketId ? focusedRequestRef : undefined}
+        tabIndex={item.ticketId === focusedTicketId ? -1 : undefined}
+        aria-label={item.ticketId === focusedTicketId ? `Support request: ${item.title}` : undefined}
+        className="grid min-w-0 gap-2 rounded-[10px] border border-line bg-surface p-4">
         <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-xs text-muted">{item.category === 'complaint' ? 'Complaint' : 'Product support'} · Opened {date(item.createdAt)}</p><h5 className="mt-1 font-semibold">{item.title}</h5></div><span className="rounded-md border border-line px-2 py-1 text-sm">{item.state.replace('_', ' ')}</span></div>
         <p className="whitespace-pre-wrap break-words text-sm">{item.details}</p>
         {item.staffResponse && <div className="rounded-md border border-line bg-bg p-3"><p className="text-xs font-semibold text-accent-text">Platform support · {date(item.updatedAt)}</p><p className="mt-1 whitespace-pre-wrap break-words text-sm">{item.staffResponse}</p></div>}
