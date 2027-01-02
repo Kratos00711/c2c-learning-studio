@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1440" height="360" viewBox="0 0 1440 360" role="img" aria-labelledby="title desc">
-  <title id="title">c2c Learning Studio</title>
+  <title id="title">c2c</title>
   <desc id="desc">Learn by building real things. A learning platform for organisations, students and human reviewers, styled like an editorial code workspace.</desc>
   <defs><style>.mono{font:700 14px monospace;letter-spacing:2px;fill:#087a46}.big{font:700 64px Arial,sans-serif;letter-spacing:-4px;fill:#101412}.green{fill:#087a46}.code{font:400 17px monospace;fill:#68716a}.hl{fill:#ffd23f}.line{stroke:#d8d4c8;stroke-width:1}</style></defs>
   <rect width="1440" height="360" rx="20" fill="#f4f1e8"/>
@@ -7,10 +7,10 @@
   <rect x="0" y="34" width="1440" height="22" fill="#101412"/>
   <rect x="40" y="16" width="30" height="26" rx="5" fill="#17221b"/>
   <text x="47" y="35" style="font:700 15px monospace;fill:#3ddc97">›_</text>
-  <text x="83" y="37" style="font:700 18px Arial,sans-serif;fill:#f4f1e8">c2c / VENTURE</text>
+  <text x="83" y="37" style="font:700 18px Arial,sans-serif;fill:#f4f1e8">c2c</text>
   <rect x="1190" y="13" width="210" height="31" rx="6" fill="#12b76a"/>
   <text x="1232" y="34" style="font:700 13px Arial,sans-serif;fill:#101412">SYNTHETIC PROTOTYPE</text>
-  <text x="68" y="109" class="mono">LEARNING STUDIO / TEAM HANDOFF</text>
+  <text x="68" y="109" class="mono">COURSE WORKFLOW / TEAM HANDOFF</text>
   <text x="68" y="180" class="big">Learn by building</text>
   <text x="68" y="244" class="big green">real things.</text>
   <text x="72" y="286" class="code">organisation teaches  →  student practises  →  staff reviews</text>
