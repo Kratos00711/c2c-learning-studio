@@ -1,0 +1,301 @@
+npm notice run venture@4.3.0 smoke:synthetic
+npm notice run node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.staging-auth.local --experimental-strip-types scripts/smoke-synthetic.ts --password --totp --workflow
+ok - onboarding waits for and observes Auth user ban
+ok - operator onboards member and author, retries safely and audits changes
+ok - student route requires authentication
+ok - workspace discovery requires authentication
+ok - admin overview requires authentication
+ok - organisation status history requires authentication
+ok - enrollment directory requires authentication
+ok - quiz status requires authentication
+ok - versioned quiz start requires authentication
+ok - organisation status change requires authentication
+ok - real Supabase password sign-in reached through the built app
+ok - student discovers only enrolled organisations
+ok - organisation discovery requires MFA
+ok - workspace discovery rejects extra fields
+ok - verified student accesses the enrolled tenant
+ok - verified student is rejected in the other tenant
+ok - quiz options reached through the restricted hosted role
+ok - the same quiz identifiers in another tenant expose no options
+ok - hosted quiz submission returns a receipt
+ok - organisation membership still requires MFA
+ok - admin overview requires MFA
+ok - organisation status history requires MFA
+ok - enrollment directory requires MFA
+ok - organisation status change requires MFA
+ok - code lab publication requires MFA
+ok - staff starter inspection requires MFA
+ok - case-bearing lab publication requires MFA
+ok - staff case inspection requires MFA
+ok - lessonRevisionState requires MFA
+ok - lessonRevisionHistory requires MFA
+ok - lessonRevisionHistoryPage requires MFA
+ok - saveLessonRevisionDraft requires MFA
+ok - publishLessonRevision requires MFA
+ok - live enrolment revocation takes effect for an existing session
+ok - workspace discovery observes enrollment revocation
+ok - sign-out revokes the real Supabase session
+ok - the signed-out token can no longer reach the app
+ok - real TOTP sign-in completes through the built app
+ok - MFA member discovers only own organisations
+ok - MFA and organisation membership grant access to the own tenant
+ok - MFA does not grant cross-tenant organisation access
+ok - MFA does not grant a platform admin role
+ok - admin overview rejects forged actor input
+ok - MFA non-admin cannot list organisations
+ok - MFA non-admin cannot change organisation status
+ok - active MFA administrator sees organisation overview
+ok - organisation status rejects forged actor input
+ok - administrator suspends synthetic organisation
+ok - suspended organisation denies existing staff session
+ok - suspension request retries idempotently
+ok - status request id cannot be reused with different intent
+ok - administrator reactivates synthetic organisation
+ok - reactivated organisation restores staff access
+ok - revoked administrator cannot list organisations
+ok - revoked administrator cannot change organisation status
+ok - separate student account signs in
+ok - course creation waits for author permission revocation
+ok - student token cannot create a course
+ok - MFA author cannot create in another tenant
+ok - organisation author creates a course
+ok - student cannot publish a lesson
+ok - author cannot publish a lesson across tenants
+ok - lesson publication waits for author revocation
+ok - author publishes an immutable lesson
+ok - student cannot access the studio lesson library
+ok - assigned author sees published lesson
+ok - author revocation immediately hides studio lessons
+ok - unassigned course lessons stay private
+ok - studio lessons are tenant isolated
+ok - unenrolled student cannot see the lesson
+ok - unenrolled student cannot see the course outline
+ok - unenrolled student sees no course progress
+ok - unenrolled student cannot complete the lesson
+ok - quiz publication waits for author permission revocation
+ok - author can find their assigned course
+ok - an author cannot publish to an unassigned course
+ok - organisation author publishes a single-question quiz
+ok - student cannot access the studio quiz catalog
+ok - assigned author sees quiz metadata
+ok - unassigned course quizzes stay private
+ok - studio quizzes are tenant isolated
+ok - unenrolled student cannot start the published quiz
+ok - student cannot enroll themselves
+ok - author cannot enroll into another tenant
+ok - author cannot enroll into an unassigned course
+ok - enrollment waits for student membership revocation
+ok - student cannot list organisation members
+ok - author cannot list members of another tenant
+ok - author lists eligible organisation members
+ok - author enrolls eligible organisation member
+ok - repeated enrollment is idempotent
+ok - directory reflects enrolled status
+ok - enrolled student sees course progress
+ok - course progress is isolated by tenant
+ok - enrolled student sees the lesson
+ok - student loads the selected course outline
+ok - course outline rejects a forged actor field
+ok - course outline requires an authenticated session
+ok - course outline is tenant isolated
+ok - student cannot load an unenrolled course outline
+ok - student cannot see lessons across tenants
+ok - student cannot complete a lesson across tenants
+ok - lesson completion waits for enrollment revocation
+ok - enrolled student completes a lesson
+ok - lesson completion retry is idempotent
+ok - lesson progress persists
+ok - course outline reflects self-marked progress
+ok - course progress reflects completed lesson
+ok - enrolled student sees the published quiz
+ok - a quiz cannot be opened in another tenant
+ok - quiz start waits for enrollment revocation
+ok - enrolled student starts the quiz and receives options
+ok - reopening returns the same attempt and deadline
+ok - quiz submission waits for quiz unpublication
+ok - enrolled student submits and receives only the receipt
+ok - repeating the same submission returns the same receipt
+ok - quiz catalogue reflects submission
+ok - student cannot create a lab
+ok - author cannot publish a lab to another tenant
+ok - lab publication waits for author permission revocation
+ok - author publishes a text lab
+ok - student cannot access the studio lab catalog
+ok - assigned author sees lab instructions
+ok - unassigned course labs stay private
+ok - studio labs are tenant isolated
+ok - author revocation hides studio quizzes
+ok - author revocation hides studio labs
+ok - enrolled student sees the text lab
+ok - concurrent draft save and legacy submission cannot bypass an active draft
+ok - unsubmitted lab has no receipt
+ok - new lab draft starts empty
+ok - draft save waits for and observes enrolment revocation
+ok - student saves draft
+ok - identical draft retry is safe
+ok - stale draft cannot overwrite a newer version
+ok - another enrolled user cannot read student draft
+ok - student draft is hidden across tenants
+ok - legacy submission cannot bypass a saved draft
+ok - student discards draft
+ok - draft discard retry is safe
+ok - student saves after discard
+ok - student cannot submit a lab to another tenant
+ok - lab submission waits for and observes enrolment revocation
+ok - stale draft version cannot be submitted
+ok - student submits text lab
+ok - submission hides saved draft
+ok - draft save is rejected after submission
+ok - student can restore own lab submission
+ok - another enrolled user cannot read student submission
+ok - student submission is hidden across tenants
+ok - revoked enrollment hides student submission
+note - rate limit reached; waiting for next window before same lab submission returns the same receipt
+ok - same lab submission returns the same receipt
+ok - changed lab submission is rejected
+ok - unreleased grade is hidden from student
+ok - student cannot review a lab
+ok - author without grading permission cannot review
+ok - lab review waits for and observes grading permission revocation
+ok - reviewer cannot access another tenant
+ok - paged reviews reject another tenant
+ok - paged reviews reject malformed cursor
+ok - assigned reviewer sees paged lab
+ok - assigned reviewer searches whole queue
+ok - queue search rejects malformed status
+ok - queue search rejects another tenant
+ok - assigned reviewer sees submitted lab
+ok - assigned reviewer records grade and feedback
+ok - identical review retry succeeds
+ok - changed review is rejected
+ok - saved review stays hidden until release
+ok - grade release waits for and observes organisation suspension
+ok - assigned reviewer releases the grade
+ok - release retry is idempotent
+ok - student sees released grade and feedback
+ok - student cannot propose grade correction
+ok - reviewer proposes correction
+ok - same correction retry is idempotent
+ok - different pending correction is rejected
+ok - proposer cannot approve own correction
+ok - pending correction remains invisible to student
+ok - independent reviewer signs in with MFA
+ok - independent reviewer cannot approve across tenants
+ok - independent reviewer sees the proposal
+ok - independent reviewer approves correction
+ok - same approval retry is idempotent
+ok - student sees corrected grade only after approval
+ok - reviewer proposes another correction
+ok - proposer cannot reject own correction
+ok - independent reviewer rejects correction
+ok - identical rejection retry succeeds
+ok - rejected correction cannot be approved
+ok - rejection preserves prior approved grade
+ok - reviewers see the rejection reason
+ok - reviewer may propose after a rejection
+ok - simultaneous approval and rejection serialize to one audited decision
+ok - reviewer starts lifecycle lock check
+ok - approval waits for and observes concurrent grading-permission revocation
+ok - learner reads quiz edition metadata
+ok - learner cannot load quiz author answers
+ok - quiz editor rejects a different tenant
+ok - assigned author loads quiz revision
+ok - author saves quiz draft
+ok - identical quiz draft retry is safe
+ok - author publishes separate quiz edition
+ok - quiz publication retry returns same edition
+ok - author reads quiz edition history
+ok - learner sees distinct editions without losing receipt
+ok - learner starts the new immutable quiz edition
+ok - learner reads lab edition metadata
+ok - original lab grade before lab revision
+ok - learner cannot load private lab revision
+ok - lab revision rejects another tenant
+ok - assigned author loads lab revision
+ok - author saves lab revision draft
+ok - identical lab draft retry is safe
+ok - author publishes immutable lab edition
+ok - lab publication retry returns same edition
+ok - new lab edition exposes only sample cases
+ok - new edition preserves exact starter source
+ok - original lab receipt survives revision
+ok - original released grade survives lab revision
+ok - learner submits new lab edition separately
+ok - review queue identifies lab edition
+ok - learner cannot inspect quiz answers
+ok - learner cannot inspect private lab cases
+ok - quiz inspection rejects another tenant
+ok - lab inspection rejects another tenant
+ok - author inspects original immutable question and key
+ok - author inspects revised immutable question and key
+ok - author inspects original immutable lab content
+ok - author inspects revised private cases
+ok - unpublished quiz edition is unavailable
+ok - inspection rejects invalid version
+ok - student cannot publish completion criteria
+ok - completion criteria require assigned tenant author
+ok - author publishes exact immutable completion criteria
+ok - criteria publication retry preserves original version
+ok - enrolled student reads published criteria
+ok - student criteria read rejects another tenant
+ok - stale criteria publication cannot overwrite another version
+ok - empty completion rules are rejected
+ok - criteria history retains exact published snapshot
+ok - unreleased quiz scores stay private
+ok - completion does not reveal unreleased quiz score
+ok - assigned grader reads submitted quiz score queue
+ok - student cannot read staff quiz review queue
+ok - student cannot release quiz grades
+ok - quiz grade release rejects another tenant
+ok - grader explicitly releases submitted quiz score
+ok - quiz grade release retry is idempotent
+ok - learner sees own quiz score after release
+ok - released quiz scores remain hidden across tenants
+ok - revoked enrollment hides already released quiz scores
+ok - author publishes next explicit completion policy
+ok - completion refuses a silently changed policy
+ok - released assessment evidence satisfies explicit criteria
+ok - learner creates private completion record
+ok - same completion request returns original record
+ok - non-enrolled staff cannot read learner completion record
+ok - completion record is hidden across tenants
+ok - completion endpoint rejects forged learner identity
+ok - learner loads private issuance history
+ok - load existing correction state before completion validity check
+ok - resolve synthetic pending lock-check correction
+ok - reviewer proposes correction after private issuance
+ok - pending correction preserves released completion validity
+ok - independent reviewer approves completion-affecting correction
+ok - approved correction changes current completion validity
+ok - completion retry after correction preserves issue evidence
+ok - author publishes criteria for new issuance version
+ok - older record does not imply latest policy satisfaction
+ok - new policy issues a separate private record
+ok - revoked enrollment hides issued completion record
+ok - revoked enrollment hides completion history
+ok - grader loads scoped completion roster
+ok - grader filters current-record roster by learner ID
+ok - grader checks released current completion evidence
+ok - grader inspects immutable older completion record
+ok - grader reads selected learner issue history
+ok - student cannot use staff completion roster
+ok - staff completion record denies other tenant
+ok - staff completion input rejects unknown fields
+ok - revoked grading permission hides completion record
+ok - legacy progress remains available alongside course pages
+ok - learner searches enrolled courses on the server
+ok - student course search can return an empty page
+ok - student course page rejects another tenant
+ok - student course page rejects a forged subject
+ok - student course page validates cursor shape
+ok - learner loads ordered lesson page and focused revision
+ok - lesson page rejects another tenant
+ok - lesson page rejects a forged subject
+ok - lesson page validates cursor syntax
+ok - lesson page rejects unknown valid cursor
+ok - lesson page rejects combined continuation and focus
+ok - independent reviewer signs out
+ok - workflow student session is revoked
+ok - the MFA web session can also be revoked
+ok - disposable TOTP factor removal verified

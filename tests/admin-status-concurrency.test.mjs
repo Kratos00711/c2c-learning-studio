@@ -9,7 +9,7 @@ const pool = new Pool({
   password: process.env.VENTURE_TEST_PG_PASSWORD, ssl: false, max: 8, connectionTimeoutMillis: 2000,
   statement_timeout: 5000, query_timeout: 7000,
 });
-const [org, course, lesson, admin, adminSubject, student, studentSubject] = Array.from({ length: 7 }, () => randomUUID());
+const [org, course, lesson, admin, adminSubject, student, studentSubject, target, targetSubject] = Array.from({ length: 9 }, () => randomUUID());
 let seeded = false;
 
 async function gateway() {
@@ -37,8 +37,9 @@ before(async () => {
     assert.ok(state.disposable && state.migrated, 'A migrated loopback-only disposable database is required');
     await client.query('BEGIN');
     await client.query("INSERT INTO venture_data.people(person_id,auth_subject,active,eligible_until) VALUES($1,$2,true,now()+interval '1 day'),($3,$4,true,now()+interval '1 day')", [admin, adminSubject, student, studentSubject]);
-    await client.query('INSERT INTO venture_data.platform_admins(person_id,active) VALUES($1,true)', [admin]);
-    await client.query('INSERT INTO venture_data.organizations(org_id,active) VALUES($1,true)', [org]);
+    await client.query("INSERT INTO venture_data.people(person_id,auth_subject,active,eligible_until) VALUES($1,$2,true,now()+interval '1 day')", [target, targetSubject]);
+    await client.query('INSERT INTO venture_data.platform_admins(person_id,active) VALUES($1,true),($2,true)', [admin, target]);
+    await client.query('INSERT INTO venture_data.organizations(org_id,active,approval_state) VALUES($1,true,\'approved\')', [org]);
     await client.query("INSERT INTO venture_data.courses(org_id,course_id,title) VALUES($1,$2,'Concurrency course')", [org, course]);
     await client.query('INSERT INTO venture_data.enrollments(org_id,course_id,person_id,active) VALUES($1,$2,$3,true)', [org, course, student]);
     await client.query("INSERT INTO venture_data.course_lessons(org_id,course_id,lesson_id,title,content) VALUES($1,$2,$3,'Concurrency lesson','Fixture')", [org, course, lesson]);
@@ -55,19 +56,34 @@ after(async () => {
       try {
         await client.query('BEGIN');
         await client.query('DELETE FROM venture_audit.organisation_status_events WHERE org_id=$1', [org]);
+        await client.query('DELETE FROM venture_audit.person_access_events WHERE target_person=$1 OR actor=$1', [target]);
         await client.query('DELETE FROM venture_audit.lesson_events WHERE org_id=$1', [org]);
         await client.query('DELETE FROM venture_data.lesson_progress WHERE org_id=$1', [org]);
         await client.query('DELETE FROM venture_data.course_lessons WHERE org_id=$1', [org]);
         await client.query('DELETE FROM venture_data.enrollments WHERE org_id=$1', [org]);
         await client.query('DELETE FROM venture_data.courses WHERE org_id=$1', [org]);
         await client.query('DELETE FROM venture_data.organizations WHERE org_id=$1', [org]);
-        await client.query('DELETE FROM venture_data.platform_admins WHERE person_id=$1', [admin]);
-        await client.query('DELETE FROM venture_data.people WHERE person_id IN ($1,$2)', [admin, student]);
+        await client.query('DELETE FROM venture_data.platform_admins WHERE person_id=ANY($1::uuid[])', [[admin, target]]);
+        await client.query('DELETE FROM venture_data.people WHERE person_id=ANY($1::uuid[])', [[admin, student, target]]);
         await client.query('COMMIT');
       } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
       finally { client.release(); }
     }
   } finally { await pool.end(); }
+});
+
+test('concurrent identical account revocations disable both access roles and write one audit row', async () => {
+  const first = await gateway(), second = await gateway(), request = randomUUID();
+  try {
+    const sql = 'SELECT venture_cmd.admin_revoke_person_access($1,$2,$3,$4) AS result';
+    const args = [adminSubject, target, request, 'Concurrent synthetic revocation'];
+    const results = await Promise.all([first.query(sql, args), second.query(sql, args)]);
+    assert.deepEqual(results.map(result => result.rows[0].result.replayed).sort(), [false, true]);
+    const { rows: [state] } = await pool.query(`SELECT p.active, a.active AS admin_active,
+      (SELECT count(*)::int FROM venture_audit.person_access_events WHERE request_id=$2) AS audit_count
+      FROM venture_data.people p JOIN venture_data.platform_admins a USING(person_id) WHERE p.person_id=$1`, [target, request]);
+    assert.deepEqual(state, { active: false, admin_active: false, audit_count: 1 });
+  } finally { await Promise.all([releaseGateway(first), releaseGateway(second)]); }
 });
 
 test('status change waits for and observes admin revocation', async () => {

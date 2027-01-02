@@ -13,6 +13,9 @@ export function attachSafeDiagnostics(server: ChildProcess) {
         const name = /\bname:\s*'([A-Za-z]{1,40})'/.exec(line)?.[1] ?? 'Error';
         const status = /\bstatus:\s*(\d{1,3})\b/.exec(line)?.[1] ?? 'unknown';
         console.error(`Synthetic server sign-in classification: ${name}, status ${status}`);
+      } else if (line.includes('Authenticator setup service failure')) {
+        const status = /\bstatus:\s*(\d{1,3})\b/.exec(line)?.[1] ?? 'unknown';
+        console.error(`Synthetic server authenticator classification: status ${status}`);
       } else if (line.includes('Workflow service failure')) {
         const fragment = line.slice(line.indexOf('{'));
         try {

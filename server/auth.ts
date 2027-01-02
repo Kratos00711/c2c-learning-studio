@@ -1,7 +1,8 @@
 import 'server-only';
 import { createClient } from '@supabase/supabase-js';
-import { accessToken, loopback, uuid } from './config.ts';
+import { accessToken, appOrigin, loopback } from './config.ts';
 import { retryAuthRead } from './auth-retry.ts';
+import { isVerifiedIdentityClaims } from './auth-claims.ts';
 
 export const sessionCookie = 'venture-session';
 
@@ -13,6 +14,10 @@ function authConfiguration() {
     throw new Error('Invalid Supabase Auth configuration');
   }
   return { origin: url.origin, key };
+}
+
+export function authProviderConfiguration() {
+  return authConfiguration();
 }
 
 function authProvider() {
@@ -47,12 +52,8 @@ export async function verifyIdentity(token: string) {
   if (!data.user || data.user.is_anonymous) return null;
 
   const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
-  if (claims.iss !== issuer || claims.aud !== 'authenticated' ||
-      claims.sub !== data.user.id || !uuid.test(claims.sub) ||
-      typeof claims.session_id !== 'string' || !uuid.test(claims.session_id) ||
-      claims.session_id === '00000000-0000-0000-0000-000000000000' ||
-      typeof claims.exp !== 'number' || claims.exp <= Date.now() / 1000) return null;
-  return { subject: data.user.id, mfa: claims.aal === 'aal2' };
+  if (!isVerifiedIdentityClaims(claims, { issuer, subject: data.user.id })) return null;
+  return { subject: data.user.id, email: data.user.email ?? null, mfa: claims.aal === 'aal2' };
 }
 
 export async function signIn(email: string, password: string, code?: string) {
@@ -80,8 +81,40 @@ export async function signIn(email: string, password: string, code?: string) {
   return { token, expiresAt };
 }
 
-export async function revokeSession(token: string) {
+export async function requestPasswordRecovery(email: string) {
   const { auth } = authProvider();
-  const { error } = await auth.admin.signOut(token, 'local');
-  if (error && error.status !== 401 && error.status !== 404) throw error;
+  const origin = appOrigin();
+  if (!origin) throw new Error('Invalid app origin');
+  const { error } = await auth.resetPasswordForEmail(email, { redirectTo: origin + '/reset-password' });
+  if (error) throw error;
+}
+
+export async function completePasswordRecovery(access: string, refresh: string, password: string) {
+  const { auth } = authProvider();
+  const established = await auth.setSession({ access_token: access, refresh_token: refresh });
+  if (established.error?.status === 429 || (established.error?.status && established.error.status >= 500)) throw established.error;
+  if (established.error || !established.data.session) return { ok: false as const, reason: 'link' as const };
+  const changed = await auth.updateUser({ password });
+  if (changed.error) {
+    if (changed.error.status === 429 || (changed.error.status && changed.error.status >= 500)) throw changed.error;
+    return { ok: false as const, reason: 'password' as const };
+  }
+  const revoked = await auth.signOut({ scope: 'global' });
+  if (revoked.error) throw revoked.error;
+  return { ok: true as const };
+}
+
+export async function revokeSession(token: string, scope: 'local' | 'global' = 'local') {
+  const { auth } = authProvider();
+  const { error } = await auth.admin.signOut(token, scope);
+  if (!error || error.status === 401 || error.status === 404) return;
+  // Auth can report a dangling session foreign key when a prior sign-out or
+  // factor cleanup already removed the session. Treat that as success only
+  // after the same token fails the normal user verification path.
+  if (error.code === '23503') {
+    const { data, error: verification } = await auth.getUser(token);
+    if (verification && verification.status && verification.status < 500 && verification.status !== 429) return;
+    if (!verification && !data.user) return;
+  }
+  throw error;
 }

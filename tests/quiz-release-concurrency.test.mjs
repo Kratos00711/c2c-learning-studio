@@ -15,7 +15,7 @@ before(async()=>{
   assert.ok((await c.query("SELECT current_database()='venture_test_local' AND current_setting('is_superuser')='on' AND inet_server_addr()='127.0.0.1'::inet AS safe")).rows[0].safe);
   await c.query('BEGIN');
   await c.query("INSERT INTO venture_data.people(person_id,auth_subject,eligible_until) VALUES($1,$2,now()+interval '1 day'),($3,$4,now()+interval '1 day')",[author,subject,learner,student]);
-  await c.query('INSERT INTO venture_data.organizations(org_id) VALUES($1)',[org]);
+  await c.query('INSERT INTO venture_data.organizations(org_id,approval_state) VALUES($1,\'approved\')',[org]);
   await c.query('INSERT INTO venture_data.org_members(org_id,person_id,can_author) VALUES($1,$2,true)',[org,author]);
   await c.query("INSERT INTO venture_data.courses(org_id,course_id,title) VALUES($1,$2,'Quiz grade races')",[org,course]);
   await c.query('INSERT INTO venture_data.course_staff(org_id,course_id,person_id,can_grade) VALUES($1,$2,$3,true)',[org,course,author]);
@@ -29,7 +29,7 @@ before(async()=>{
   await c.query('COMMIT');seeded=true;
  }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}
 });
-after(async()=>{try{if(seeded){const c=await pool.connect();try{await c.query('BEGIN');for(const table of ['venture_audit.quiz_release_events','venture_data.quiz_grade_releases','venture_audit.submission_events','venture_secret.graded_answers','venture_data.attempts','venture_secret.answer_keys','venture_data.options','venture_data.studio_quizzes','venture_data.questions','venture_data.quizzes','venture_data.enrollments','venture_data.course_staff','venture_data.courses','venture_data.org_members','venture_data.organizations'])await c.query('DELETE FROM '+table+' WHERE org_id=$1',[org]);await c.query('DELETE FROM venture_data.people WHERE person_id IN($1,$2)',[author,learner]);await c.query('COMMIT');}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}}}finally{await pool.end();}});
+after(async()=>{try{if(seeded){const c=await pool.connect();try{await c.query('BEGIN');for(const table of ['venture_audit.quiz_release_events','venture_data.quiz_grade_releases','venture_audit.submission_events','venture_secret.graded_answers','venture_data.attempts','venture_data.quiz_attempt_policies','venture_secret.answer_keys','venture_data.options','venture_data.studio_quizzes','venture_data.questions','venture_data.quizzes','venture_data.enrollments','venture_data.course_staff','venture_data.courses','venture_data.org_members','venture_data.organizations'])await c.query('DELETE FROM '+table+' WHERE org_id=$1',[org]);await c.query('DELETE FROM venture_data.people WHERE person_id IN($1,$2)',[author,learner]);await c.query('COMMIT');}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}}}finally{await pool.end();}});
 test('release waits for submitted score commit and does not expose an in-flight grade',async()=>{
  const writer=await gateway(),reviewer=await gateway(),observer=await pool.connect();try{
   const a=attempts[0];await writer.query('BEGIN');await writer.query('SELECT venture_cmd.submit_answer($1,$2,$3,$4)',[student,org,a.id,a.option]);

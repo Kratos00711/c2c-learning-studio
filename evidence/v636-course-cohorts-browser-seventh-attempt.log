@@ -1,0 +1,7 @@
+npm notice run venture@4.3.0 preview:cohorts-browser
+npm notice run node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-cohorts-browser.ts
+ok - real MFA sign-in and assigned cohort course discovery
+ok - real MFA author create/lost-response retry stores one audit; enrolled picker, stale rename conflict, archive/restore and removal preserve enrollment
+Synthetic cohort browser failed during mobile accessibility and real revocation; credentials omitted.
+Expected values to be strictly deep-equal: + actual - expected 
+ok - exact disposable cohort organisation, learner fixtures, groups, memberships and audit removed

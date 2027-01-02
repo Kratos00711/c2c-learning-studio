@@ -1,0 +1,5 @@
+npm notice run venture@4.3.0 preview:lesson-pages-browser
+npm notice run node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-lesson-pages-browser.ts
+ok - real 126-lesson outline preserves equal-timestamp ordering, same-cursor retry and page-boundary next/previous navigation
+ok - real late dashboard focus/current revision completion, loaded filters, refreshed course progress, mobile accessibility and denied-page clearing passed
+ok - exact disposable lesson navigation organisation, lessons, revisions, progress and enrollment removed

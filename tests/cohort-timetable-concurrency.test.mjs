@@ -1,0 +1,46 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {before,after,test} from 'node:test';
+import {setTimeout as delay} from 'node:timers/promises';
+import {Pool} from 'pg';
+const pool=new Pool({host:'127.0.0.1',port:Number(process.env.VENTURE_TEST_PG_PORT??5432),database:'venture_test_local',user:'postgres',password:process.env.VENTURE_TEST_PG_PASSWORD,ssl:false,max:6,connectionTimeoutMillis:2000,statement_timeout:7000,query_timeout:9000});
+const org=randomUUID(),course=randomUUID(),actor=randomUUID(),subject=randomUUID(),learner=randomUUID();let seeded=false;
+async function gateway(){const c=await pool.connect();await c.query('SET ROLE venture_gateway');return c;}
+async function release(c){await c.query('RESET ROLE').then(()=>c.release(),()=>c.release(true));}
+async function groupCommand(c,group,version,action,target=null){return(await c.query('SELECT venture_cmd.manage_course_cohort($1,$2,$3,$4,$5,$6,$7,$8,$9) AS result',[subject,org,course,group,version,randomUUID(),action,action==='create'?'Timetable race':null,target])).rows[0].result;}
+async function group(){const c=await gateway(),id=randomUUID();try{await groupCommand(c,id,0,'create');await groupCommand(c,id,1,'add',learner);return id;}finally{await release(c);}}
+async function write(c,id,session,version,epoch,request,action='create',title='Race session'){return(await c.query('SELECT venture_cmd.manage_cohort_session($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) AS result',[subject,org,course,id,session,version,epoch,request,action,...(['create','update'].includes(action)?[title,'Race notes','2090-01-01T09:00:00.000Z','2090-01-01T10:00:00.000Z']:[null,null,null,null])])).rows[0].result;}
+async function student(c,id){return(await c.query("SELECT venture_cmd.student_cohort_timetable($1,$2,$3,$4,NULL,NULL,'all') AS result",[learner,org,course,id])).rows[0].result;}
+async function blocked(c,pid){const until=Date.now()+3500;while(Date.now()<until){if((await c.query('SELECT cardinality(pg_blocking_pids($1))>0 AS blocked',[pid])).rows[0].blocked)return;await delay(20);}throw new Error('Expected live timetable coordination wait');}
+before(async()=>{const c=await pool.connect();try{assert.ok((await c.query("SELECT current_database()='venture_test_local' AND current_setting('is_superuser')='on' AND inet_server_addr()='127.0.0.1'::inet AS safe")).rows[0].safe);await c.query('BEGIN');await c.query('INSERT INTO venture_data.organizations(org_id,approval_state) VALUES($1,\'approved\')',[org]);await c.query("INSERT INTO venture_data.people(person_id,auth_subject,eligible_until) VALUES($1,$2,now()+interval '1 day'),($3,$3,now()+interval '1 day')",[actor,subject,learner]);await c.query('INSERT INTO venture_data.org_members(org_id,person_id,can_author) VALUES($1,$2,true),($1,$3,false)',[org,actor,learner]);await c.query("INSERT INTO venture_data.courses(org_id,course_id,title) VALUES($1,$2,'Timetable concurrency course')",[org,course]);await c.query('INSERT INTO venture_data.course_staff(org_id,course_id,person_id) VALUES($1,$2,$3)',[org,course,actor]);await c.query('INSERT INTO venture_data.enrollments(org_id,course_id,person_id) VALUES($1,$2,$3)',[org,course,learner]);await c.query('COMMIT');seeded=true;}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}});
+after(async()=>{try{if(seeded){const c=await pool.connect();try{await c.query('BEGIN');for(const table of ['venture_audit.cohort_session_events','venture_data.cohort_sessions','venture_audit.cohort_events','venture_data.cohort_members','venture_data.course_cohorts','venture_data.enrollments','venture_data.course_staff','venture_data.courses','venture_data.org_members','venture_data.organizations'])await c.query('DELETE FROM '+table+' WHERE org_id=$1',[org]);await c.query('DELETE FROM venture_data.people WHERE person_id=ANY($1::uuid[])',[[actor,learner]]);await c.query('COMMIT');}catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}}}finally{await pool.end();}});
+for(const scenario of ['same create','different update','cancel versus update','session versus membership'])test('timetable '+scenario+' has one coordinated outcome',async()=>{
+ const id=await group(),session=randomUUID(),request=randomUUID(),a=await gateway(),b=await gateway();
+ try{
+  if(scenario==='same create'){const results=await Promise.all([write(a,id,session,0,2,request),write(b,id,session,0,2,request)]);assert.deepEqual(results[0],results[1]);assert.equal(results[0].cohortVersion,3);}
+  else{
+   await write(a,id,session,0,2,request);
+   const operations=scenario==='session versus membership'?[write(a,id,session,1,3,randomUUID(),'update','Reschedule'),groupCommand(b,id,3,'remove',learner)]:[write(a,id,session,1,3,randomUUID(),scenario==='cancel versus update'?'cancel':'update','First'),write(b,id,session,1,3,randomUUID(),'update','Second')];
+   const results=await Promise.allSettled(operations);assert.equal(results.filter(x=>x.status==='fulfilled').length,1);assert.ok(['P6371','55000'].includes(results.find(x=>x.status==='rejected').reason.code));
+  }
+  const audit=(await pool.query('SELECT count(*)::int AS n FROM venture_audit.cohort_session_events WHERE org_id=$1 AND session_id=$2',[org,session])).rows[0].n;assert.equal(audit,scenario==='same create'?1:scenario==='session versus membership'?(await pool.query('SELECT version FROM venture_data.cohort_sessions WHERE org_id=$1 AND session_id=$2',[org,session])).rows[0].version:2);
+ }finally{await release(a);await release(b);}
+});
+for(const target of ['member','enrollment','organisation','person'])test('student timetable waits for concurrent '+target+' revocation',async()=>{
+ const id=await group(),reader=await gateway(),owner=await pool.connect();try{await owner.query('BEGIN');
+  if(target==='member')await owner.query('UPDATE venture_data.org_members SET active=false WHERE org_id=$1 AND person_id=$2',[org,learner]);
+  if(target==='enrollment')await owner.query('UPDATE venture_data.enrollments SET active=false WHERE org_id=$1',[org]);
+  if(target==='organisation')await owner.query('UPDATE venture_data.organizations SET active=false WHERE org_id=$1',[org]);
+  if(target==='person')await owner.query('UPDATE venture_data.people SET active=false WHERE person_id=$1',[learner]);
+  const pid=(await reader.query('SELECT pg_backend_pid() AS pid')).rows[0].pid,pending=assert.rejects(student(reader,id),{code:'42501'});void pending.catch(()=>{});await blocked(owner,pid);await owner.query('COMMIT');await pending;
+ }finally{await owner.query('ROLLBACK');await owner.query('UPDATE venture_data.org_members SET active=true WHERE org_id=$1',[org]);await owner.query('UPDATE venture_data.enrollments SET active=true WHERE org_id=$1',[org]);await owner.query('UPDATE venture_data.organizations SET active=true WHERE org_id=$1',[org]);await owner.query('UPDATE venture_data.people SET active=true WHERE person_id=$1',[learner]);await release(reader);owner.release();}
+});
+for(const action of ['remove','archive'])test('student timetable sees committed cohort '+action+' after waiting',async()=>{
+ const id=await group(),reader=await gateway(),writer=await gateway();try{await writer.query('BEGIN');await groupCommand(writer,id,2,action,action==='remove'?learner:null);const pid=(await reader.query('SELECT pg_backend_pid() AS pid')).rows[0].pid,pending=assert.rejects(student(reader,id),{code:'42501'});void pending.catch(()=>{});await blocked(writer,pid);await writer.query('COMMIT');await pending;}finally{await writer.query('ROLLBACK');await release(reader);await release(writer);}
+});
+test('student timetable rechecks eligibility expiry after course coordination',async()=>{
+ const id=await group(),reader=await gateway(),owner=await pool.connect();try{await owner.query("UPDATE venture_data.people SET eligible_until=clock_timestamp()+interval '2 seconds' WHERE person_id=$1",[learner]);await owner.query('BEGIN');await owner.query("SELECT pg_advisory_xact_lock(hashtextextended($1::text||':'||$2::text,636))",[org,course]);const pid=(await reader.query('SELECT pg_backend_pid() AS pid')).rows[0].pid,pending=assert.rejects(student(reader,id),{code:'42501'});void pending.catch(()=>{});await blocked(owner,pid);await delay(2100);await owner.query('COMMIT');await pending;}finally{await owner.query('ROLLBACK');await owner.query("UPDATE venture_data.people SET eligible_until=clock_timestamp()+interval '1 day' WHERE person_id=$1",[learner]);await release(reader);owner.release();}
+});
+test('reschedule invalidates an already-read chronological page after waiting',async()=>{
+ const id=await group(),session=randomUUID(),reader=await gateway(),writer=await gateway();try{await write(writer,id,session,0,2,randomUUID());await writer.query('BEGIN');await write(writer,id,session,1,3,randomUUID(),'update','Current session');const pid=(await reader.query('SELECT pg_backend_pid() AS pid')).rows[0].pid,pending=assert.rejects(reader.query("SELECT venture_cmd.student_cohort_timetable($1,$2,$3,$4,$5,3,'all')",[learner,org,course,id,session]),{code:'P6371'});void pending.catch(()=>{});await blocked(writer,pid);await writer.query('COMMIT');await pending;assert.equal((await student(reader,id)).sessions[0].title,'Current session');}finally{await writer.query('ROLLBACK');await release(reader);await release(writer);}
+});

@@ -20,6 +20,9 @@ supabase/.temp/
 /FOR LEARNING/
 /summary/
 /evidence/*
+!/evidence/v637-summary.md
+!/evidence/v638-summary.md
+!/evidence/v639-summary.md
 !/evidence/v632-private-completion-*.log
 !/evidence/v632-private-completion-*.exit
 
@@ -37,3 +40,20 @@ supabase/.temp/
 Thumbs.db
 # Re-allow only already reviewed checkpoint evidence
 !/evidence/v632-private-completion-*.log
+
+!/evidence/v633-staff-completion-*.log
+!/evidence/v633-staff-completion-*.exit
+
+!/evidence/v634-student-course-pages-*.log
+!/evidence/v634-student-course-pages-*.exit
+
+!/evidence/v635-student-lesson-pages-*.log
+!/evidence/v635-student-lesson-pages-*.exit
+
+!/evidence/v636-course-cohorts-*.log
+!/evidence/v636-course-cohorts-*.exit
+
+!/evidence/v640-summary.md
+!/evidence/v641-summary.md
+!/evidence/v642-summary.md
+!/evidence/v643-summary.md

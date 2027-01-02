@@ -57,7 +57,7 @@ async function seed() {
     `);
     assert.ok(state.disposable && state.migrated, 'A migrated loopback-only disposable database is required');
     await client.query("INSERT INTO venture_data.people VALUES ($1,$2,true,now()+interval '1 day')", [person, subject]);
-    await client.query('INSERT INTO venture_data.organizations VALUES ($1,true)', [org]);
+    await client.query('INSERT INTO venture_data.organizations(org_id,active,approval_state) VALUES ($1,true,\'approved\')', [org]);
     await client.query('INSERT INTO venture_data.courses VALUES ($1,$2)', [org, course]);
     await client.query('INSERT INTO venture_data.enrollments VALUES ($1,$2,$3,true)', [org, course, person]);
     await client.query('INSERT INTO venture_data.quizzes VALUES ($1,$2,$3,true)', [org, course, quiz]);

@@ -17,7 +17,7 @@ const org = randomUUID(), course = randomUUID(), courseTitle = 'Lab revision bro
 const originalTitle = 'Original browser lab '+course.slice(0,8), revisedTitle = 'Revised browser lab '+course.slice(0,8);
 const origin = 'http://127.0.0.1:54826';
 const owner = new Client(config);
-let author: string | undefined, lab: string | undefined, seeded = false;
+let author: string | undefined, lab: string | undefined, seeded = false, studentEnrolled = false, historyVerified = false;
 let server: ChildProcess | undefined, browser: Browser | undefined;
 let stage = 'seeding a disposable author workspace';
 try {
@@ -90,6 +90,15 @@ try {
   await editor.getByLabel('Revision lab title',{exact:true}).fill(revisedTitle);
   await editor.getByLabel('Revision instructions',{exact:true}).fill('Revised instructions');
   await editor.getByLabel('Revision starter code',{exact:true}).fill('print("revision")\n');
+  await editor.getByRole('button',{name:'Add rubric criterion',exact:true}).click();
+  await editor.getByRole('button',{name:'Add rubric criterion',exact:true}).click();
+  await editor.getByLabel('Criterion 1 name',{exact:true}).fill('Correctness');
+  await editor.getByLabel('Criterion 1 maximum points',{exact:true}).fill('70');
+  await editor.getByLabel('Criterion 1 description',{exact:true}).fill('Meets the requirements.');
+  await editor.getByLabel('Criterion 2 name',{exact:true}).fill('Clarity');
+  await editor.getByLabel('Criterion 2 maximum points',{exact:true}).fill('30');
+  await editor.getByLabel('Criterion 2 description',{exact:true}).fill('Readable and explained.');
+  await expect(editor.getByText('100 / 100 maximum points',{exact:true})).toBeVisible();
   await expect(editor.getByLabel('Revision case 2 expected output',{exact:true})).toHaveValue('ORIGINAL_PRIVATE');
   await editor.getByLabel('Revision case 1 expected output',{exact:true}).fill('new-output');
   await editor.getByLabel('Revision case 2 expected output',{exact:true}).fill('NEW_PRIVATE');
@@ -148,12 +157,14 @@ try {
   await expect(editor.getByLabel('Revision instructions',{exact:true})).toHaveValue('Unpublished local instructions');
   await page.route('**/api/workflow/labRevisionEdition',route=>route.fulfill({status:503,json:{error:'temporarily_unavailable'}}),{times:1});
   await editor.getByRole('button',{name:'Inspect lab edition 2',exact:true}).click();
-  await expect(editor.getByRole('status')).toHaveText('The development service is temporarily unavailable.');
+  await expect(editor.locator('[aria-live="polite"]')).toHaveText('The development service is temporarily unavailable.');
   await expect(preview).toHaveCount(0);
   await expect(editor.getByLabel('Revision instructions',{exact:true})).toHaveValue('Unpublished local instructions');
   await editor.getByRole('button',{name:'Inspect lab edition 2',exact:true}).click();
   await expect(preview.getByText('Revised instructions',{exact:true})).toBeVisible();
   await expect(preview.getByText('NEW_PRIVATE',{exact:true})).toBeVisible();
+  await expect(preview.getByText('Correctness · 70 points',{exact:true})).toBeVisible();
+  await expect(preview.getByText('Clarity · 30 points',{exact:true})).toBeVisible();
   await expect(editor.getByLabel('Revision instructions',{exact:true})).toHaveValue('Unpublished local instructions');
   await editor.getByLabel('Revision instructions',{exact:true}).fill('Revised instructions');
   await expect(editor.getByLabel('Revision case 2 expected output',{exact:true})).toHaveValue('NEW_PRIVATE');
@@ -173,16 +184,57 @@ try {
   stage = 'clearing protected lab inspection after denied read';
   await page.route('**/api/workflow/labRevisionEdition',route=>route.fulfill({status:403,json:{error:'not_permitted'}}),{times:1});
   await editor.getByRole('button',{name:'Inspect lab edition 1',exact:true}).click();
-  await expect(editor.getByRole('status')).toHaveText('You do not have permission for this action.');
+  await expect(editor.locator('[aria-live="polite"]')).toHaveText('You do not have permission for this action.');
   await expect(editor.getByRole('region',{name:'Lab edition preview'})).toHaveCount(0);
   await expect(editor.getByLabel('Revision lab title',{exact:true})).toHaveCount(0);
   console.log('ok - real lab publication/retry and historical inspection preserve private cases, draft instructions and request IDs; temporary preview errors clear stale content; guards and mobile accessibility passed');
   await page.getByRole('button',{name:'Account and workspace',exact:true}).click();
   await account.getByRole('button',{name:'Sign out',exact:true}).click();
-  await expect(status).toHaveText('Signed out.');
+  await expect(status).toHaveText('Signed out.');  await owner.query('INSERT INTO venture_data.enrollments(org_id,course_id,person_id) VALUES($1,$2,$3)',[org,course,author]); studentEnrolled = true;
+  stage = 'student lab submissions and exact edition history';
+  await delay(60_000-Date.now()%60_000+750);
+  await account.getByLabel('Email',{exact:true}).fill(email);
+  await account.getByLabel('Password',{exact:true}).fill(password);
+  await account.getByLabel('Authenticator code for staff and admins').fill(previewTotp(secret));
+  await account.getByRole('button',{name:'Sign in',exact:true}).click();
+  await expect(status).toHaveText('Signed in.',{timeout:30_000});
+  await access.getByRole('combobox').first().selectOption('student');
+  await access.getByRole('button',{name:'Find my organisations'}).click();
+  await expect(status).toHaveText('Choose an available organisation.',{timeout:20_000});
+  await access.locator('select[name="organisation"]').selectOption(org);
+  await access.getByRole('button',{name:'Check access'}).click();
+  const studentNav=page.getByRole('navigation',{name:'Student workspace navigation'});
+  await studentNav.getByRole('button',{name:'Feedback',exact:true}).click();
+  const history=page.getByRole('region',{name:'Previous lab submissions'});
+  await history.getByRole('button',{name:'Load submission history'}).click();
+  await expect(history.getByText('No submitted lab work was found in this organisation.',{exact:true})).toBeVisible();
+  await studentNav.getByRole('button',{name:'Practice',exact:true}).click();
+  await page.getByRole('button',{name:'Load my labs',exact:true}).click();
+  const oldLab=page.locator('form').filter({has:page.getByRole('heading',{name:originalTitle,exact:true})});
+  const newLab=page.locator('form').filter({has:page.getByRole('heading',{name:revisedTitle,exact:true})});
+  await expect(oldLab).toHaveCount(1); await expect(newLab).toHaveCount(1);
+  for (const [form,source] of [[oldLab,'older-edition-student-source'],[newLab,'newer-edition-student-source']] as const) {
+    await form.getByRole('button',{name:'Open editor / load draft',exact:true}).click();
+    await form.getByLabel('Your submission',{exact:true}).fill(source);
+    await form.getByRole('button',{name:'Submit lab',exact:true}).click();
+    await expect(form.getByRole('button',{name:'Submitted',exact:true})).toBeDisabled();
+  }
+  await studentNav.getByRole('button',{name:'Feedback',exact:true}).click();
+  await history.getByRole('button',{name:'Load submission history'}).click();
+  const oldReceipt=history.getByRole('article',{name:`Lab submission: ${originalTitle}, edition 1`});
+  const newReceipt=history.getByRole('article',{name:`Lab submission: ${revisedTitle}, edition 2`});
+  await expect(oldReceipt).toBeVisible(); await expect(newReceipt).toBeVisible();
+  await oldReceipt.getByRole('button',{name:`View submitted work for ${originalTitle}, edition 1`}).click();
+  await expect(oldReceipt.getByLabel(`Submitted source for ${originalTitle}, edition 1`)).toHaveText('older-edition-student-source');
+  await newReceipt.getByRole('button',{name:`View submitted work for ${revisedTitle}, edition 2`}).click();
+  await expect(newReceipt.getByLabel(`Submitted source for ${revisedTitle}, edition 2`)).toHaveText('newer-edition-student-source');
+  historyVerified = true;
+  const a11yHistory=await new AxeBuilder({page}).include('section[aria-label="Previous lab submissions"]').withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
+  assert.deepEqual(a11yHistory.violations.map(v=>v.id),[]);
+  console.log('ok - student sees empty history, both edition receipts, and exact submitted source for each edition');
 } catch (error) {
   console.error('Synthetic lab revision browser failed during '+stage+'; credentials and traces omitted.');
-  if (error instanceof Error && !stage.includes('sign-in')) console.error(error.message.split('\n').slice(0,3).join(' '));
+  if (error instanceof Error && !stage.includes('sign-in')) console.error(error.message.split('\n').slice(0,8).join(' '));
   process.exitCode=1;
 } finally {
   await browser?.close().catch(()=>{}); server?.kill();
@@ -197,11 +249,18 @@ try {
     lab=lab??roots.rows[0]?.lab_id;
     const foreign = await owner.query('SELECT count(*)::int AS n FROM venture_data.lab_published_revisions WHERE org_id=$1 AND (lab_id IS DISTINCT FROM $2::uuid OR published_by IS DISTINCT FROM $3::uuid)',[org,lab??null,author]);
     assert.equal(foreign.rows[0].n,0);
-    assert.equal((await owner.query('SELECT count(*)::int AS n FROM venture_data.text_lab_submissions WHERE org_id=$1',[org])).rows[0].n,0);
-    assert.equal((await owner.query('SELECT count(*)::int AS n FROM venture_data.enrollments WHERE org_id=$1',[org])).rows[0].n,0);
+    const submissionCount = Number((await owner.query('SELECT count(*)::int AS n FROM venture_data.text_lab_submissions WHERE org_id=$1',[org])).rows[0].n);
+    assert.ok(historyVerified ? submissionCount === 2 : submissionCount <= 2);
+    const auditCount = Number((await owner.query('SELECT count(*)::int AS n FROM venture_audit.text_lab_events WHERE org_id=$1',[org])).rows[0].n);
+    assert.ok(historyVerified ? auditCount === 2 : auditCount <= 2);
+    assert.equal((await owner.query('SELECT count(*)::int AS n FROM venture_data.enrollments WHERE org_id=$1',[org])).rows[0].n,studentEnrolled?1:0);
+    await owner.query('DELETE FROM venture_audit.text_lab_events WHERE org_id=$1',[org]);
+    await owner.query('DELETE FROM venture_data.text_lab_submissions WHERE org_id=$1',[org]);
+    await owner.query('DELETE FROM venture_data.enrollments WHERE org_id=$1',[org]);
+
     assert.equal((await owner.query('SELECT count(*)::int AS n FROM venture_data.text_labs q WHERE q.org_id=$1 AND q.lab_id IS DISTINCT FROM $2::uuid AND NOT EXISTS(SELECT FROM venture_data.lab_published_revisions r WHERE r.org_id=q.org_id AND r.edition_lab_id=q.lab_id)',[org,lab??null])).rows[0].n,0);
-    for (const table of ['venture_data.lab_published_revisions','venture_data.lab_revision_drafts','venture_data.lab_test_cases','venture_data.lab_starters','venture_data.text_labs','venture_data.course_staff','venture_data.courses','venture_data.org_members','venture_data.organizations']) await owner.query('DELETE FROM '+table+' WHERE org_id=$1',[org]);
+    for (const table of ['venture_data.lab_published_revisions','venture_data.lab_revision_drafts','venture_data.lab_test_cases','venture_data.lab_starters','venture_data.lab_rubric_criteria','venture_data.text_labs','venture_data.course_staff','venture_data.courses','venture_data.org_members','venture_data.organizations']) await owner.query('DELETE FROM '+table+' WHERE org_id=$1',[org]);
     await owner.query('COMMIT'); console.log('ok - exact disposable lab revision organisation, course, drafts and editions removed');
-  } catch { await owner.query('ROLLBACK').catch(()=>{});console.error('Targeted lab revision fixture cleanup failed; inspect before rerun.');process.exitCode=1; }
+  } catch (error) { await owner.query('ROLLBACK').catch(()=>{});console.error('Targeted lab revision fixture cleanup failed; inspect before rerun.');if(error instanceof Error)console.error(error.message.split('\n').slice(0,5).join(' '));process.exitCode=1; }
   await owner.end().catch(()=>{});
 }

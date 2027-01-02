@@ -74,8 +74,8 @@ try{
   const a=(await fixture.query("SELECT venture_cmd.start_studio_quiz($1,$2,$3)->>'attemptId' AS id",[learnerSubject,org,q])).rows[0].id;
   await fixture.query('SELECT venture_cmd.submit_answer($1,$2,$3,$4)',[learnerSubject,org,a,o]);
  }
- await review.getByRole('button',{name:'Load quiz grade reviews',exact:true}).click();await expect(review.locator('li')).toHaveCount(20);
- await review.getByRole('button',{name:'Load more quiz reviews',exact:true}).click();await expect(review.locator('li')).toHaveCount(21);await expect(review.getByRole('button',{name:'Load more quiz reviews',exact:true})).toHaveCount(0);
+ await review.getByRole('button',{name:'Load quiz grade reviews',exact:true}).click();await expect.poll(()=>review.locator('li').count(),{message:'first quiz grade review page count'}).toBe(20);
+ await review.getByRole('button',{name:'Load more quiz reviews',exact:true}).click();await expect.poll(()=>review.locator('li').count(),{message:'combined quiz grade review pages count'}).toBe(21);await expect(review.getByRole('button',{name:'Load more quiz reviews',exact:true})).toHaveCount(0);
  await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  const reviewViolations=(await new AxeBuilder({page}).include('section[aria-label="Quiz grade review"]').withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze()).violations.map(v=>v.id);
  assert.deepEqual(reviewViolations,[],'Quiz grade review accessibility violations: '+reviewViolations.join(', '));
@@ -102,7 +102,7 @@ try{
  await expect(completion.getByText('All current requirements are satisfied.',{exact:true})).toBeVisible();
  stage='real completion issuance with hidden successful response';
  const issueRequests:unknown[]=[];
- await page.route('**/api/workflow/issueCompletion',async route=>{issueRequests.push(route.request().postDataJSON());if(issueRequests.length===1){const result=await route.fetch();if(result.status()!==200)return route.fulfill({response:result});return route.fulfill({status:503,json:{error:'temporarily_unavailable'}});}await route.continue();});
+ await page.route('**/api/workflow/issueCompletionAssigned',async route=>{issueRequests.push(route.request().postDataJSON());if(issueRequests.length===1){const result=await route.fetch();if(result.status()!==200)return route.fulfill({response:result});return route.fulfill({status:503,json:{error:'temporarily_unavailable'}});}await route.continue();});
  page.once('dialog',dialog=>dialog.accept());await completion.getByRole('button',{name:'Create private completion record',exact:true}).click();
  await expect(completion.getByRole('button',{name:'Retry same completion request',exact:true})).toBeEnabled();
  const studentNav=page.getByRole('navigation',{name:'Student workspace navigation'});
@@ -113,7 +113,7 @@ try{
  page.once('dialog',dialog=>dialog.dismiss());await access.getByRole('combobox').first().selectOption('organisation');await expect(access.getByRole('combobox').first()).toHaveValue('student');
  await page.getByRole('button',{name:'Account and workspace',exact:true}).click();
  await completion.getByRole('button',{name:'Retry same completion request',exact:true}).click();
- await expect(completion.getByText('Currently satisfies the recorded requirements.',{exact:true})).toBeVisible();assert.equal(issueRequests.length,2);assert.deepEqual(issueRequests[0],issueRequests[1]);await page.unroute('**/api/workflow/issueCompletion');
+ await expect(completion.getByText('Currently satisfies the recorded requirements.',{exact:true})).toBeVisible();assert.equal(issueRequests.length,2);assert.equal((issueRequests[0] as {assignmentVersion?:unknown}).assignmentVersion,0,'Assigned issuance includes the default follow-latest assignment revision');assert.equal((issueRequests[1] as {assignmentVersion?:unknown}).assignmentVersion,0,'Retry preserves the assignment revision');assert.deepEqual(issueRequests[0],issueRequests[1]);await page.unroute('**/api/workflow/issueCompletionAssigned');
  const issued=(await owner.query('SELECT snapshot FROM venture_data.course_completion_records WHERE org_id=$1 AND person_id=$2 AND policy_version=1',[org,author])).rows[0].snapshot;
  assert.equal((await owner.query('SELECT count(*)::int AS n FROM venture_audit.completion_issue_events WHERE org_id=$1',[org])).rows[0].n,1);
  console.log('ok - real private completion issue/retry stores one immutable record and audit; unconfirmed request guards navigation, course, workspace and sign-out');
@@ -131,11 +131,11 @@ try{
  await completion.getByRole('button',{name:'Check completion status',exact:true}).click();await expect(completion.getByText('All current requirements are satisfied.',{exact:true})).toBeVisible();
  page.once('dialog',dialog=>dialog.accept());await completion.getByRole('button',{name:'Create private completion record',exact:true}).click();await expect(completion.getByText('Currently satisfies the recorded requirements.',{exact:true})).toBeVisible();
  await completion.getByRole('button',{name:'Load private completion history',exact:true}).click();await completion.getByRole('button',{name:'Inspect private record version 1',exact:true}).click();
- await expect(completion.getByText('Uses older course rules; this does not prove the latest rules are satisfied.',{exact:true})).toBeVisible();
+ await expect(completion.getByText('Uses criteria that are no longer assigned; this does not prove the current assignment is satisfied.',{exact:true})).toBeVisible();
  await expect(completion.getByText('No longer satisfies the recorded requirements.',{exact:true})).toBeVisible();
  assert.equal((await owner.query('SELECT count(*)::int AS n FROM venture_data.course_completion_records WHERE org_id=$1',[org])).rows[0].n,2);
  const completionViolations=(await new AxeBuilder({page}).include('section[aria-label="Course completion criteria"]').withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze()).violations.map(v=>v.id);assert.deepEqual(completionViolations,[],'Completion accessibility violations: '+completionViolations.join(', '));assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
- await page.route('**/api/workflow/completionStatus',route=>route.fulfill({status:403,json:{error:'not_permitted'}}),{times:1});await completion.getByRole('button',{name:'Check completion status',exact:true}).click();await expect(completion.getByRole('status')).toHaveText('You do not have permission for this action.');await expect(completion.locator('article')).toHaveCount(0);
+ await page.route('**/api/workflow/completionStatusAssigned',route=>route.fulfill({status:403,json:{error:'not_permitted'}}),{times:1});await completion.getByRole('button',{name:'Check completion status',exact:true}).click();await expect(completion.getByRole('status')).toHaveText('You do not have permission for this action.');await expect(completion.locator('article')).toHaveCount(0);
  console.log('ok - pending/approved corrections, immutable old evidence, superseded rules, explicit new issuance, private history, denied-read clearing and mobile accessibility passed');
  await page.getByRole('button',{name:'Account and workspace',exact:true}).click();await account.getByRole('button',{name:'Sign out',exact:true}).click();await expect(status).toHaveText('Signed out.');
 }catch(error){console.error('Synthetic completion browser failed during '+stage+'; credentials omitted.');if(error instanceof Error&&!stage.includes('sign-in'))console.error(error.message.split('\n').slice(0,3).join(' '));process.exitCode=1;}

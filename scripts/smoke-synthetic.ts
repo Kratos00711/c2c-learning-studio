@@ -7,33 +7,42 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { Client } from 'pg';
 import { syntheticAdminConfig, syntheticAuthOrigin, syntheticGatewayPassword } from './synthetic-config.ts';
 import { onboard } from './onboarding-operations.ts';
+import { lessonRevisionsEnabled } from '../app/lesson-revisions.ts';
 
 const testEmail = 'v42-student@example.test';
 const appOrigin = 'http://127.0.0.1:54810';
 const [person, ownOrg, otherOrg, course, quiz, question, option, attempt] =
   Array.from({ length: 8 }, () => randomUUID());
+let activeStep = 'initial synthetic setup';
 const workflow = process.argv.includes('--workflow');
+if(workflow)assert.equal(lessonRevisionsEnabled,true,'Full workflow regression requires the revision-aware app build');
 const learner = { subject: randomUUID(), person: randomUUID(), email: 'workflow-' + randomUUID() + '@example.test',
   password: randomBytes(32).toString('base64url') };
 const approver = { subject: randomUUID(), person: randomUUID(), email: 'workflow-' + randomUUID() + '@example.test',
   password: randomBytes(32).toString('base64url') };
 
 const regressionReads = new Set([
+  'workflow/cohortPage','workflow/cohortMembers','workflow/cohortTimetable','workflow/studentCohorts','workflow/studentCohortTimetable',
+  'workflow/courseStaffPage','workflow/courseStaffCandidatePage','workflow/courseStaffHistoryPage',
+  'workflow/courseProgressPageV2','workflow/studentCourseLessonPageV2','workflow/studentCourseLessonSearchPageV1','workflow/studentDashboardLessonPage',
+  'workflow/studentQuizPage','workflow/studentQuizAttemptHistoryPage','workflow/studentLabPage','workflow/studentLabGradePage','workflow/studentNotificationsPage',
+  'workflow/staffCompletionLearners','workflow/staffCompletionStatus','workflow/staffCompletionRecord','workflow/staffCompletionHistory',
   'workflow/completionStatus','workflow/completionRecord','workflow/completionRecordHistory',
   'workflow/quizGradeReviewPage','workflow/studentQuizGradePage',
   'workflow/completionPolicy','workflow/completionPolicyHistory','workflow/studentCompletionPolicy',
   'workflow/quizRevisionEdition', 'workflow/labRevisionEdition',
-  'quiz/options', 'workspaces/list', 'workflow/adminOrganisations', 'workflow/adminStatusHistory', 'workflow/candidates', 'workflow/candidatePage',
+  'quiz/options', 'workspaces/list', 'workflow/adminOrganisations', 'workflow/adminOrganisationPage', 'workflow/adminStatusHistory', 'workflow/studioCoursePage', 'workflow/candidates', 'workflow/candidatePage',
   'workflow/corrections', 'workflow/courseProgress', 'workflow/courseProgressV2', 'workflow/courses',
   'workflow/labDraft', 'workflow/labGrades', 'workflow/labSubmission', 'workflow/labs',
   'workflow/lessonRevisionHistory', 'workflow/lessonRevisionHistoryPage', 'workflow/lessonRevisionState', 'workflow/lessons',
   'workflow/labRevisionState', 'workflow/labRevisionHistory', 'workflow/studioLabsV2', 'workflow/labsV2', 'workflow/reviewSearchPageV2', 'workflow/quizRevisionState', 'workflow/quizRevisionHistory', 'workflow/studioQuizzesV2', 'workflow/quizzesV3', 'workflow/quizzes', 'workflow/quizzesV2', 'workflow/reviewQueue', 'workflow/reviewPage', 'workflow/reviewSearchPage', 'workflow/studentCourseLessons',
   'workflow/studentCourseLessonsV2', 'workflow/studentLabSamples', 'workflow/studentLabStarter',
-  'workflow/studentLessonsV2', 'workflow/studioLabCases', 'workflow/studioLabStarter',
-  'workflow/studioLabs', 'workflow/studioLessons', 'workflow/studioQuizzes',
+  'workflow/studentLessonsV2', 'workflow/studioLabCases', 'workflow/studioLabStarter', 'workflow/studioLabCatalogPage',
+  'workflow/studioLabs', 'workflow/studioLessons', 'workflow/studioQuizzes', 'workflow/studioQuizCatalogPage',
 ]);
 
 async function seedWorkflow(client: Client) {
+  activeStep = 'seed synthetic workflow Auth accounts';
   await client.query('BEGIN');
   try {
     await client.query(`
@@ -109,10 +118,11 @@ async function seedWorkflow(client: Client) {
 }
 
 async function seed(client: Client, subject: string) {
+  activeStep = 'seed synthetic tenant and quiz';
   await client.query('BEGIN');
   try {
     await client.query("INSERT INTO venture_data.people VALUES ($1,$2,true,now()+interval '1 hour')", [person, subject]);
-    await client.query('INSERT INTO venture_data.organizations VALUES ($1,true),($2,true)', [ownOrg, otherOrg]);
+    await client.query("INSERT INTO venture_data.organizations(org_id,active,approval_state) VALUES ($1,true,'approved'),($2,true,'approved')", [ownOrg, otherOrg]);
     await client.query('INSERT INTO venture_data.org_members VALUES ($1,$2,true)', [ownOrg, person]);
     await client.query('INSERT INTO venture_data.courses VALUES ($1,$2),($3,$2)', [ownOrg, course, otherOrg]);
     await client.query('INSERT INTO venture_data.enrollments VALUES ($1,$2,$3,true)', [ownOrg, course, person]);
@@ -136,17 +146,35 @@ async function seed(client: Client, subject: string) {
 async function cleanup(client: Client, subject: string) {
   await client.query('BEGIN');
   try {
+    const { rows: [stale] } = await client.query(`
+      SELECT coalesce(array_agg(DISTINCT m.org_id), ARRAY[]::uuid[]) AS org_ids
+      FROM venture_data.people p
+      JOIN venture_data.org_members m ON m.person_id=p.person_id
+      WHERE p.auth_subject=$1
+    `, [subject]);
+    const orgIds = [...new Set([ownOrg, otherOrg, ...(stale.org_ids as string[])])];
+    const staleWorkflowUsers = workflow ? await client.query(`
+      SELECT DISTINCT p.auth_subject FROM venture_data.people p
+      JOIN venture_data.org_members m ON m.person_id=p.person_id
+      WHERE m.org_id=ANY($1::uuid[]) AND p.auth_subject IS NOT NULL AND p.auth_subject<>$2::uuid
+        AND EXISTS (SELECT 1 FROM auth.users u WHERE u.id=p.auth_subject
+          AND u.email ~ '^workflow-[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}@example[.]test$')
+    `, [orgIds, subject]) : { rows: [] as { auth_subject: string }[] };
+    if (workflow) await client.query('DELETE FROM venture_audit.support_request_events WHERE ticket_id IN (SELECT ticket_id FROM venture_data.support_requests WHERE org_id = ANY($1::uuid[]))',[orgIds]);
     for (const table of [
       'venture_audit.organisation_status_events',
-      ...(workflow ? ['venture_audit.completion_issue_events','venture_data.course_completion_records','venture_audit.quiz_release_events','venture_data.quiz_grade_releases','venture_data.completion_quiz_requirements','venture_data.completion_lab_requirements','venture_data.course_completion_policies','venture_data.lab_published_revisions', 'venture_data.lab_revision_drafts', 'venture_data.lab_test_cases', 'venture_data.lab_starters', 'venture_data.quiz_published_revisions', 'venture_data.quiz_revision_drafts', 'venture_audit.lesson_events', 'venture_audit.lesson_publication_events', 'venture_data.lesson_progress', 'venture_data.course_lessons', 'venture_audit.lab_correction_events', 'venture_data.lab_correction_rejections', 'venture_data.lab_correction_approvals', 'venture_data.lab_corrections', 'venture_audit.lab_review_events', 'venture_data.lab_grade_releases', 'venture_data.lab_reviews', 'venture_audit.text_lab_events', 'venture_data.text_lab_submissions', 'venture_data.lab_drafts', 'venture_data.text_labs', 'venture_audit.onboarding_events', 'venture_audit.enrollment_events'] : []),
+      ...(workflow ? ['venture_audit.course_staff_events','venture_audit.cohort_session_events','venture_data.cohort_sessions','venture_audit.cohort_events','venture_data.cohort_members','venture_data.course_cohorts','venture_audit.completion_issue_events','venture_data.course_completion_records','venture_audit.quiz_release_events','venture_data.quiz_grade_releases','venture_data.completion_quiz_requirements','venture_data.completion_lab_requirements','venture_data.course_completion_policies','venture_data.support_requests','venture_data.lab_published_revisions','venture_data.lab_revision_drafts','venture_data.lab_test_cases','venture_data.lab_starters','venture_data.quiz_published_revisions','venture_data.quiz_revision_drafts','venture_audit.lesson_events','venture_audit.lesson_publication_events','venture_data.lesson_progress','venture_data.course_lessons','venture_audit.lab_correction_events','venture_data.lab_correction_rejections','venture_data.lab_correction_approvals','venture_data.lab_corrections','venture_audit.lab_review_events','venture_data.lab_grade_releases','venture_data.lab_reviews','venture_audit.text_lab_events','venture_data.text_lab_submissions','venture_data.lab_drafts','venture_data.lab_rubric_criteria','venture_data.text_labs','venture_audit.onboarding_events','venture_audit.enrollment_events'] : []),
+      ...(workflow ? ['venture_data.student_notification_reads'] : []),
       'venture_audit.submission_events', 'venture_secret.graded_answers', 'venture_data.attempts',
+      ...(workflow ? ['venture_data.quiz_attempt_policies'] : []),
       ...(workflow ? ['venture_data.studio_quizzes', 'venture_data.course_staff'] : []),
       'venture_secret.answer_keys', 'venture_data.options', 'venture_data.questions', 'venture_data.quizzes',
       'venture_data.enrollments', 'venture_data.org_members', 'venture_data.courses', 'venture_data.organizations',
-    ]) await client.query('DELETE FROM ' + table + ' WHERE org_id IN ($1,$2)', [ownOrg, otherOrg]);
+    ]) await client.query('DELETE FROM ' + table + ' WHERE org_id = ANY($1::uuid[])', [orgIds]);
     await client.query('DELETE FROM venture_limits.buckets WHERE subject=$1', [subject]);
     await client.query('DELETE FROM venture_data.platform_admins WHERE person_id=$1', [person]);
     await client.query('DELETE FROM venture_data.people WHERE person_id=$1', [person]);
+    await client.query('DELETE FROM venture_data.people WHERE auth_subject=$1', [subject]);
     if (workflow) {
       await client.query('DELETE FROM venture_limits.buckets WHERE subject=$1', [learner.subject]);
       await client.query('DELETE FROM venture_data.people WHERE auth_subject=$1', [learner.subject]);
@@ -154,6 +182,7 @@ async function cleanup(client: Client, subject: string) {
       await client.query('DELETE FROM venture_data.people WHERE auth_subject=$1', [approver.subject]);
       await client.query('DELETE FROM auth.users WHERE id=$1 AND email=$2', [learner.subject, learner.email]);
       await client.query('DELETE FROM auth.users WHERE id=$1 AND email=$2', [approver.subject, approver.email]);
+      for (const user of staleWorkflowUsers.rows) await client.query('DELETE FROM auth.users WHERE id=$1', [user.auth_subject]);
     }
     await client.query('COMMIT');
   } catch (error) {
@@ -220,6 +249,7 @@ async function unenrollSmokeFactor(auth: SupabaseClient['auth'], subject: string
 }
 
 async function post(label: string, path: string, status: number, cookie?: string, body?: object) {
+  activeStep = label;
   const headers = new Headers({ origin: appOrigin, 'content-type': 'application/json', 'x-venture-request': '1' });
   if (cookie) headers.set('cookie', cookie);
   const send = () => fetch(appOrigin + '/api/' + path, {
@@ -255,6 +285,7 @@ async function post(label: string, path: string, status: number, cookie?: string
 
 async function raceRevocation(owner: Client, mutate: () => Promise<unknown>, restore: () => Promise<unknown>,
   sql: string, params: unknown[], label: string) {
+  activeStep = label;
   const url = new URL(process.env.VENTURE_DATABASE_URL!);
   const gateway = new Client({ host: url.hostname, port: Number(url.port), database: 'postgres', user: url.username,
     password: decodeURIComponent(url.password), ssl: { ca: process.env.VENTURE_DATABASE_CA, rejectUnauthorized: true },
@@ -349,6 +380,43 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   const { payload: created } = await post('organisation author creates a course', 'workflow/createCourse', 200, staffCookie,
     { orgId: ownOrg, title: 'Synthetic course' });
   const courseId = created.result;
+  const { payload: createdCourseStaffRoster } = await post('course creator sees the initial manager roster', 'workflow/courseStaffPage', 200, staffCookie,
+    { orgId: ownOrg, courseId, after: null });
+  assert.equal(createdCourseStaffRoster.result.actorCanManageStaff, true);
+  assert.equal(createdCourseStaffRoster.result.members.length, 1);
+  assert.equal(createdCourseStaffRoster.result.members[0].personId, person);
+  const { payload: staffCandidates } = await post('course manager sees only eligible author candidates', 'workflow/courseStaffCandidatePage', 200, staffCookie,
+    { orgId: ownOrg, courseId, after: null });
+  assert.deepEqual(staffCandidates.result.members, [{ personId: approver.person }]);
+  await post('learner cannot read a course staff roster', 'workflow/courseStaffPage', 403, cookie,
+    { orgId: ownOrg, courseId, after: null });
+  await post('course staff roster is tenant scoped', 'workflow/courseStaffPage', 403, staffCookie,
+    { orgId: otherOrg, courseId, after: null });
+  const addStaff = { orgId: ownOrg, courseId, expectedVersion: 1, requestId: randomUUID(), action: 'add', targetPersonId: approver.person, value: null };
+  await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject=$1", [authorSubject]);
+  const { payload: addedStaff } = await post('course manager assigns an eligible organisation author', 'workflow/manageCourseStaff', 200, staffCookie, addStaff);
+  assert.deepEqual(addedStaff.result, { version: 2, replayed: false });
+  await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject=$1", [authorSubject]);
+  const { payload: replayedStaff } = await post('course team add request replays exactly', 'workflow/manageCourseStaff', 200, staffCookie, addStaff);
+  assert.deepEqual(replayedStaff.result, { version: 2, replayed: true });
+  await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject=$1", [authorSubject]);
+  await post('course team request ID cannot change intent', 'workflow/manageCourseStaff', 409, staffCookie, { ...addStaff, action: 'remove' });
+  let { payload: updatedRoster } = await post('new course author has no extra permissions by default', 'workflow/courseStaffPage', 200, staffCookie,
+    { orgId: ownOrg, courseId, after: null });
+  const addedAuthor = updatedRoster.result.members.find((member: { personId: string }) => member.personId === approver.person);
+  assert.equal(addedAuthor.canGrade, false);
+  assert.equal(addedAuthor.canManageStaff, false);
+  await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject=$1", [authorSubject]);
+  await post('manager grants course review permission separately', 'workflow/manageCourseStaff', 200, staffCookie,
+    { orgId: ownOrg, courseId, expectedVersion: 2, requestId: randomUUID(), action: 'set_grade', targetPersonId: approver.person, value: true });
+  await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject=$1", [authorSubject]);
+  await post('manager promotes a course author explicitly', 'workflow/manageCourseStaff', 200, staffCookie,
+    { orgId: ownOrg, courseId, expectedVersion: 3, requestId: randomUUID(), action: 'set_manager', targetPersonId: approver.person, value: true });
+  const { payload: courseStaffHistoryResult } = await post('course staff can read private change history', 'workflow/courseStaffHistoryPage', 200, staffCookie,
+    { orgId: ownOrg, courseId, afterAt: null, afterEventId: null });
+  assert.equal(courseStaffHistoryResult.result.events.length, 3);
+  assert.deepEqual(Object.keys(courseStaffHistoryResult.result.events[0]).sort(),
+    ['action','actorPersonId','eventId','newCanGrade','newCanManageStaff','occurredAt','oldCanGrade','oldCanManageStaff','requestId','targetPersonId','version'].sort());
   await post('student cannot publish a lesson', 'workflow/createLesson', 403, cookie,
     { orgId: ownOrg, courseId, title: 'Denied', content: 'Denied' });
   await post('author cannot publish a lesson across tenants', 'workflow/createLesson', 403, staffCookie,
@@ -391,6 +459,10 @@ async function runWorkflow(owner: Client, staffCookie: string) {
     'quiz publication waits for author permission revocation');
   const { payload: courses } = await post('author can find their assigned course', 'workflow/courses', 200, staffCookie, { orgId: ownOrg });
   assert.deepEqual(courses.result, [{ courseId, title: 'Synthetic course' }]);
+  const { payload: studioCoursesPage } = await post('author can page assigned Studio courses', 'workflow/studioCoursePage', 200, staffCookie, { orgId: ownOrg, after: null });
+  assert.deepEqual(studioCoursesPage.result.courses, [{ courseId, title: 'Synthetic course' }]);
+  assert.equal(studioCoursesPage.result.nextAfter, null);
+  await post('Studio course page rejects forged actor input', 'workflow/studioCoursePage', 400, staffCookie, { orgId: ownOrg, after: null, subject: authorSubject });
   await post('an author cannot publish to an unassigned course', 'workflow/createQuiz', 403, staffCookie,
     { orgId: ownOrg, courseId: course, title: 'Denied', prompt: 'Denied', options: ['A','B'], correctIndex: 0 });
   const { payload: published } = await post('organisation author publishes a single-question quiz', 'workflow/createQuiz', 200, staffCookie,
@@ -645,7 +717,6 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   assert.equal(visible.result[0].feedback, 'Good explanation.');
   const auditReview = await owner.query('SELECT action FROM venture_audit.lab_review_events WHERE org_id=$1 AND submission_id=$2 ORDER BY action', [ownOrg, labReceipt.result]);
   assert.deepEqual(auditReview.rows.map(row => row.action), ['release', 'review']);
-  await owner.query('INSERT INTO venture_data.course_staff(org_id,course_id,person_id,can_grade) VALUES($1,$2,$3,true)', [ownOrg, courseId, approver.person]);
   await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject=(SELECT auth_subject FROM venture_data.people WHERE person_id=$1)", [person]);
   const correction = { orgId: ownOrg, submissionId: labReceipt.result, correctionId: randomUUID(), score: 92, feedback: 'Corrected feedback.', reason: 'Scoring error' };
   await post('student cannot propose grade correction', 'workflow/proposeCorrection', 403, cookie, correction);
@@ -656,6 +727,12 @@ async function runWorkflow(owner: Client, staffCookie: string) {
     { orgId: ownOrg, submissionId: labReceipt.result, correctionId: correction.correctionId });
   const { payload: pendingGrade } = await post('pending correction remains invisible to student', 'workflow/labGrades', 200, cookie, { orgId: ownOrg });
   assert.equal(pendingGrade.result[0].score, 85);
+  const { payload: pendingCorrectionPage } = await post('student feedback shows pending correction state', 'workflow/studentLabGradePage', 200, cookie, { orgId: ownOrg, after: null });
+  const pendingCorrectionGrade = pendingCorrectionPage.result.grades.find((item: { labId: string }) => item.labId === labId);
+  assert.equal(pendingCorrectionGrade?.correctionStatus, 'pending');
+  assert.equal(pendingCorrectionGrade?.score, 85);
+  assert.equal(pendingCorrectionGrade?.correctionReason, undefined);
+  assert.equal(pendingCorrectionGrade?.proposedScore, undefined);
   const authClient = createClient(syntheticAuthOrigin, process.env.VENTURE_SUPABASE_PUBLISHABLE_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     global: { fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(12000) }) },
@@ -683,6 +760,11 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   const { payload: corrected } = await post('student sees corrected grade only after approval', 'workflow/labGrades', 200, cookie, { orgId: ownOrg });
   assert.equal(corrected.result[0].score, 92);
   assert.equal(corrected.result[0].feedback, correction.feedback);
+  const { payload: approvedCorrectionPage } = await post('student feedback shows approved correction state', 'workflow/studentLabGradePage', 200, cookie, { orgId: ownOrg, after: null });
+  const approvedCorrectionGrade = approvedCorrectionPage.result.grades.find((item: { labId: string }) => item.labId === labId);
+  assert.equal(approvedCorrectionGrade?.correctionStatus, 'approved');
+  assert.equal(approvedCorrectionGrade?.score, 92);
+  assert.equal(approvedCorrectionGrade?.feedback, correction.feedback);
   const correctionAudit = await owner.query('SELECT action FROM venture_audit.lab_correction_events WHERE org_id=$1 AND correction_id=$2 ORDER BY action', [ownOrg, correction.correctionId]);
   assert.deepEqual(correctionAudit.rows.map(row => row.action), ['approved', 'proposed']);
   await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject IN ($1,$2)", [approver.subject, (await owner.query('SELECT auth_subject FROM venture_data.people WHERE person_id=$1', [person])).rows[0].auth_subject]);
@@ -695,6 +777,11 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   await post('rejected correction cannot be approved', 'workflow/approveCorrection', 409, login.cookie, { orgId: ownOrg, submissionId: labReceipt.result, correctionId: rejected.correctionId });
   const { payload: unchanged } = await post('rejection preserves prior approved grade', 'workflow/labGrades', 200, cookie, { orgId: ownOrg });
   assert.equal(unchanged.result[0].score, 92);
+  const { payload: rejectedCorrectionPage } = await post('student feedback shows rejected correction state', 'workflow/studentLabGradePage', 200, cookie, { orgId: ownOrg, after: null });
+  const rejectedCorrectionGrade = rejectedCorrectionPage.result.grades.find((item: { labId: string }) => item.labId === labId);
+  assert.equal(rejectedCorrectionGrade?.correctionStatus, 'rejected');
+  assert.equal(rejectedCorrectionGrade?.score, 92);
+  assert.equal(rejectedCorrectionGrade?.rejectionReason, undefined);
   const { payload: history } = await post('reviewers see the rejection reason', 'workflow/corrections', 200, login.cookie, { orgId: ownOrg, submissionId: labReceipt.result });
   assert.equal(history.result.find((item: { correctionId: string }) => item.correctionId === rejected.correctionId).rejectionReason, rejection.reason);
   const raceId = randomUUID();
@@ -768,6 +855,17 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   assert.ok(newEditions.result.every((q: object) => !Object.hasOwn(q, 'correct') && !Object.hasOwn(q, 'options') && !Object.hasOwn(q, 'prompt')));
   const { payload: newAttempt } = await post('learner starts the new immutable quiz edition', 'workflow/startQuizV2', 200, cookie, { orgId: ownOrg, quizId: edition.result.quizId });
   assert.equal(newAttempt.result.prompt, quizDraft.prompt); assert.notEqual(newAttempt.result.attemptId, originalReceipt);
+  const { payload: quizAttemptHistory } = await post('learner loads private paginated quiz attempt history', 'workflow/studentQuizAttemptHistoryPage', 200, cookie,
+    { orgId: ownOrg, afterDeadline: null, afterAttemptId: null });
+  assert.equal(quizAttemptHistory.result.attempts.length, 2);
+  assert.equal(quizAttemptHistory.result.attempts.find((item: { attemptId: string }) => item.attemptId === originalReceipt)?.status, 'submitted');
+  assert.equal(quizAttemptHistory.result.attempts.find((item: { attemptId: string }) => item.attemptId === newAttempt.result.attemptId)?.status, 'in_progress');
+  assert.ok(quizAttemptHistory.result.attempts.every((item: object) => !Object.hasOwn(item, 'prompt') && !Object.hasOwn(item, 'options') && !Object.hasOwn(item, 'score')));
+  const { payload: otherTenantQuizHistory } = await post('quiz history is tenant-scoped', 'workflow/studentQuizAttemptHistoryPage', 200, cookie,
+    { orgId: otherOrg, afterDeadline: null, afterAttemptId: null });
+  assert.deepEqual(otherTenantQuizHistory.result.attempts, []);
+  await post('quiz history rejects a partial cursor', 'workflow/studentQuizAttemptHistoryPage', 400, cookie,
+    { orgId: ownOrg, afterDeadline: null, afterAttemptId: randomUUID() });
   await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject=$1",[authorSubject]);
   const {payload:beforeLabEditions}=await post('learner reads lab edition metadata','workflow/labsV2',200,cookie,{orgId:ownOrg});
   assert.equal(beforeLabEditions.result.find((l:{labId:string})=>l.labId===labId)?.edition,1);
@@ -777,10 +875,11 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   await post('lab revision rejects another tenant','workflow/labRevisionState',403,staffCookie,{orgId:otherOrg,labId});
   const {payload:labState}=await post('assigned author loads lab revision','workflow/labRevisionState',200,staffCookie,{orgId:ownOrg,labId});
   assert.equal(labState.result.version,1);
+  const rubricCriteria=[{id:randomUUID(),label:'Correctness',description:'Meets required behavior.',maxPoints:70},{id:randomUUID(),label:'Clarity',description:'Readable and explained.',maxPoints:30}];
   const labContent={title:'Revised synthetic lab',instructions:'Updated lab instructions',language:'python',starterCode:'print("saved")\n',cases:[
     {label:'Public',input:'sample',expected:'public-output',visibility:'sample'},
     {label:'Private',input:'hidden',expected:'REVISION_PRIVATE',visibility:'private'},
-  ]};
+  ],rubric:rubricCriteria};
   const labDraft={orgId:ownOrg,labId,expectedVersion:0,content:labContent};
   await post('author saves lab revision draft','workflow/saveLabRevisionDraft',200,staffCookie,labDraft);
   await post('identical lab draft retry is safe','workflow/saveLabRevisionDraft',200,staffCookie,labDraft);
@@ -793,6 +892,7 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   assert.deepEqual(labSamples.result,[{label:'Public',input:'sample',expected:'public-output'}]);
   const {payload:labStarter}=await post('new edition preserves exact starter source','workflow/studentLabStarter',200,cookie,{orgId:ownOrg,labId:labEdition.result.labId});
   assert.equal(labStarter.result.starterCode,labContent.starterCode);
+  assert.deepEqual(labStarter.result.rubric.map((item:{id:string;maxPoints:number})=>({id:item.id,maxPoints:item.maxPoints})),rubricCriteria.map(({id,maxPoints})=>({id,maxPoints})));
   const {payload:oldWork}=await post('original lab receipt survives revision','workflow/labSubmission',200,cookie,{orgId:ownOrg,labId});
   assert.equal(oldWork.result.submissionId,labReceipt.result);assert.equal(oldWork.result.content,labSubmission.content);
   const {payload:afterGrades}=await post('original released grade survives lab revision','workflow/labGrades',200,cookie,{orgId:ownOrg});
@@ -802,6 +902,19 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   const {payload:versionedQueue}=await post('review queue identifies lab edition','workflow/reviewSearchPageV2',200,staffCookie,{orgId:ownOrg,courseId,after:null,status:'all',query:''});
   assert.equal(versionedQueue.result.submissions.find((item:{submissionId:string})=>item.submissionId===newWork.result)?.edition,2);
   assert.equal(versionedQueue.result.submissions.find((item:{submissionId:string})=>item.submissionId===labReceipt.result)?.edition,1);
+  const rubricQueueItem=versionedQueue.result.submissions.find((item:{submissionId:string})=>item.submissionId===newWork.result);
+  assert.deepEqual(rubricQueueItem.rubric.map((item:{id:string})=>item.id),rubricCriteria.map(item=>item.id));
+  await post('learner cannot see unreleased rubric grade','workflow/studentLabGradePage',200,cookie,{orgId:ownOrg,after:null}).then(({payload})=>
+    assert.equal(payload.result.grades.some((item:{labId:string})=>item.labId===labEdition.result.labId),false));
+  const rubricScores=[{criterionId:rubricCriteria[0].id,score:60},{criterionId:rubricCriteria[1].id,score:24}];
+  const {payload:scoredLab}=await post('reviewer scores the published rubric','workflow/reviewLabWithRubric',200,staffCookie,{orgId:ownOrg,submissionId:newWork.result,rubricScores,feedback:'Clear and correct.'});
+  assert.equal(scoredLab.result.score,84);assert.equal(scoredLab.result.rubricScores.length,2);
+  const {payload:reviewedQueue}=await post('review queue retains criterion score snapshot','workflow/reviewSearchPageV2',200,staffCookie,{orgId:ownOrg,courseId,after:null,status:'awaiting_release',query:''});
+  assert.equal(reviewedQueue.result.submissions.find((item:{submissionId:string})=>item.submissionId===newWork.result)?.rubricScores.length,2);
+  await post('staff releases rubric grade','workflow/releaseLab',200,staffCookie,{orgId:ownOrg,submissionId:newWork.result});
+  const {payload:releasedLabGrades}=await post('learner sees released rubric breakdown','workflow/studentLabGradePage',200,cookie,{orgId:ownOrg,after:null});
+  const releasedRubricGrade=releasedLabGrades.result.grades.find((item:{labId:string})=>item.labId===labEdition.result.labId);
+  assert.equal(releasedRubricGrade.score,84);assert.equal(releasedRubricGrade.rubricScores.length,2);
   await post('learner cannot inspect quiz answers','workflow/quizRevisionEdition',403,cookie,{orgId:ownOrg,quizId,version:1});
   await post('learner cannot inspect private lab cases','workflow/labRevisionEdition',403,cookie,{orgId:ownOrg,labId,version:1});
   await post('quiz inspection rejects another tenant','workflow/quizRevisionEdition',403,staffCookie,{orgId:otherOrg,quizId,version:1});
@@ -889,6 +1002,146 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   await owner.query('UPDATE venture_data.enrollments SET active=false WHERE org_id=$1 AND course_id=$2 AND person_id=$3',[ownOrg,courseId,learner.person]);
   try{await post('revoked enrollment hides issued completion record','workflow/completionRecord',403,cookie,{...privateScope,policyVersion:2});await post('revoked enrollment hides completion history','workflow/completionRecordHistory',403,cookie,{...privateScope,beforeVersion:null});}
   finally{await owner.query('UPDATE venture_data.enrollments SET active=true WHERE org_id=$1 AND course_id=$2 AND person_id=$3',[ownOrg,courseId,learner.person]);}
+  const staffScope={...privateScope,learnerId:learner.person};
+  const {payload:staffRoster}=await post('grader loads scoped completion roster','workflow/staffCompletionLearners',200,staffCookie,{...privateScope,after:null,prefix:'',status:'all'});
+  assert.ok(staffRoster.result.learners.some((item:{learnerId:string})=>item.learnerId===learner.person));
+  const {payload:staffFiltered}=await post('grader filters current-record roster by learner ID','workflow/staffCompletionLearners',200,staffCookie,{...privateScope,after:null,prefix:learner.person.replaceAll('-',''),status:'current'});assert.equal(staffFiltered.result.learners.length,1);
+  const {payload:staffCurrent}=await post('grader checks released current completion evidence','workflow/staffCompletionStatus',200,staffCookie,{...staffScope,expectedVersion:3});assert.equal(staffCurrent.result.evaluation.eligible,true);
+  const {payload:staffOld}=await post('grader inspects immutable older completion record','workflow/staffCompletionRecord',200,staffCookie,{...staffScope,policyVersion:2});assert.deepEqual(staffOld.result.record,privateIssue.result.record);assert.equal(staffOld.result.evaluation.eligible,false);assert.equal(staffOld.result.isCurrentPolicy,false);
+  const {payload:staffHistory}=await post('grader reads selected learner issue history','workflow/staffCompletionHistory',200,staffCookie,{...staffScope,beforeVersion:null});assert.equal(staffHistory.result.records.length,2);
+  await post('student cannot use staff completion roster','workflow/staffCompletionLearners',403,cookie,{...privateScope,after:null,prefix:'',status:'all'});
+  await post('staff completion record denies other tenant','workflow/staffCompletionRecord',403,staffCookie,{...staffScope,orgId:otherOrg,policyVersion:2});
+  await post('staff completion input rejects unknown fields','workflow/staffCompletionHistory',400,staffCookie,{...staffScope,beforeVersion:null,subject:learner.subject});
+  await owner.query('UPDATE venture_data.course_staff SET can_grade=false WHERE org_id=$1 AND course_id=$2 AND person_id=$3',[ownOrg,courseId,person]);
+  try{await post('revoked grading permission hides completion record','workflow/staffCompletionRecord',403,staffCookie,{...staffScope,policyVersion:2});}
+  finally{await owner.query('UPDATE venture_data.course_staff SET can_grade=true WHERE org_id=$1 AND course_id=$2 AND person_id=$3',[ownOrg,courseId,person]);}
+  const {payload:legacyCourseProgress}=await post('legacy progress remains available alongside course pages','workflow/courseProgressV2',200,cookie,{orgId:ownOrg});
+  const {payload:coursePage}=await post('learner searches enrolled courses on the server','workflow/courseProgressPageV2',200,cookie,{orgId:ownOrg,after:null,query:courseId});
+  assert.deepEqual(coursePage.result.courses,[legacyCourseProgress.result.find((item:{courseId:string})=>item.courseId===courseId)]);assert.equal(coursePage.result.nextAfter,null);
+  const {payload:emptyCourseSearch}=await post('student course search can return an empty page','workflow/courseProgressPageV2',200,cookie,{orgId:ownOrg,after:null,query:'No matching synthetic course title'});assert.deepEqual(emptyCourseSearch.result.courses,[]);
+  await post('student course page rejects another tenant','workflow/courseProgressPageV2',403,cookie,{orgId:otherOrg,after:null,query:''});
+  await post('student course page rejects a forged subject','workflow/courseProgressPageV2',400,cookie,{orgId:ownOrg,after:null,query:'',subject:learner.subject});
+  await post('student course page validates cursor shape','workflow/courseProgressPageV2',400,cookie,{orgId:ownOrg,after:'invalid',query:''});
+  const {payload:lessonPage}=await post('learner loads ordered lesson page and focused revision','workflow/studentCourseLessonPageV2',200,cookie,{orgId:ownOrg,courseId,after:null,focus:lessonId});
+  assert.equal(lessonPage.result.lessons.length,1);assert.equal(lessonPage.result.nextAfter,null);assert.deepEqual(lessonPage.result.focusedLesson,lessonPage.result.lessons[0]);
+  await post('lesson page rejects another tenant','workflow/studentCourseLessonPageV2',403,cookie,{orgId:otherOrg,courseId,after:null,focus:null});
+  await post('lesson page rejects a forged subject','workflow/studentCourseLessonPageV2',400,cookie,{orgId:ownOrg,courseId,after:null,focus:null,subject:learner.subject});
+  await post('lesson page validates cursor syntax','workflow/studentCourseLessonPageV2',400,cookie,{orgId:ownOrg,courseId,after:'invalid',focus:null});
+  await post('lesson page rejects unknown valid cursor','workflow/studentCourseLessonPageV2',400,cookie,{orgId:ownOrg,courseId,after:randomUUID(),focus:null});
+  await post('lesson page rejects combined continuation and focus','workflow/studentCourseLessonPageV2',400,cookie,{orgId:ownOrg,courseId,after:lessonId,focus:lessonId});
+  const {payload:filteredLessonPage}=await post('student searches and filters the server-side lesson page','workflow/studentCourseLessonSearchPageV1',200,cookie,{orgId:ownOrg,courseId,after:null,focus:null,query:'',progress:'all'});
+  assert.ok(Array.isArray(filteredLessonPage.result.lessons));
+  await post('server lesson filter rejects another tenant','workflow/studentCourseLessonSearchPageV1',403,cookie,{orgId:otherOrg,courseId,after:null,focus:null,query:'',progress:'all'});
+  await post('server lesson filter rejects an unknown progress state','workflow/studentCourseLessonSearchPageV1',400,cookie,{orgId:ownOrg,courseId,after:null,focus:null,query:'',progress:'not-started'});
+  await post('server lesson filter rejects forged identity','workflow/studentCourseLessonSearchPageV1',400,cookie,{orgId:ownOrg,courseId,after:null,focus:null,query:'',progress:'all',subject:learner.subject});
+  const {payload:dashboardLessonPage}=await post('student dashboard lessons use the paged endpoint','workflow/studentDashboardLessonPage',200,cookie,{orgId:ownOrg,after:null});
+  assert.ok(Array.isArray(dashboardLessonPage.result.lessons));
+  const {payload:studentQuizPage}=await post('student practice quizzes use the paged endpoint','workflow/studentQuizPage',200,cookie,{orgId:ownOrg,after:null});
+  assert.ok(Array.isArray(studentQuizPage.result.quizzes));
+  assert.ok(studentQuizPage.result.quizzes.every((item:{answer?:unknown;correctIndex?:unknown})=>item.answer===undefined&&item.correctIndex===undefined));
+  const {payload:studentLabPage}=await post('student practice labs use the paged endpoint','workflow/studentLabPage',200,cookie,{orgId:ownOrg,after:null});
+  assert.ok(Array.isArray(studentLabPage.result.labs));
+  const {payload:studentLabGrades}=await post('student feedback uses the released-grade page','workflow/studentLabGradePage',200,cookie,{orgId:ownOrg,after:null});
+  assert.ok(Array.isArray(studentLabGrades.result.grades));
+  assert.ok(studentLabGrades.result.grades.every((item:{correctionStatus?:string;score?:number;feedback?:string})=>['none','pending','approved','rejected'].includes(item.correctionStatus??'')));
+  assert.ok(studentLabGrades.result.grades.every((item:{proposedScore?:unknown;correctionReason?:unknown})=>item.proposedScore===undefined&&item.correctionReason===undefined));
+  const {payload:otherTenantQuizzes}=await post('student dashboard pages return no data for another tenant','workflow/studentQuizPage',200,cookie,{orgId:otherOrg,after:null});
+  assert.deepEqual(otherTenantQuizzes.result.quizzes,[]);
+  await post('student dashboard pages reject a forged actor','workflow/studentLabPage',400,cookie,{orgId:ownOrg,after:null,subject:learner.subject});
+  await post('student dashboard page cursor must be a UUID','workflow/studentLabGradePage',400,cookie,{orgId:ownOrg,after:'invalid'});
+  const {payload:notificationPage}=await post('student sees own released-grade activity','workflow/studentNotificationsPage',200,cookie,{orgId:ownOrg,after:null});
+  assert.ok(notificationPage.result.notifications.some((item:{id:string;type:string})=>item.id===labReceipt.result&&item.type==='lab_grade_released'));
+  assert.ok(notificationPage.result.notifications.some((item:{type:string})=>item.type==='lab_grade_corrected'));
+  assert.ok(notificationPage.result.notifications.some((item:{id:string;type:string;quizTitle?:string})=>item.id===originalReceipt&&item.type==='quiz_grade_released'&&item.quizTitle));
+  assert.ok(notificationPage.result.notifications.every((item:{score?:unknown;feedback?:unknown;reason?:unknown;proposedScore?:unknown})=>item.score===undefined&&item.feedback===undefined&&item.reason===undefined&&item.proposedScore===undefined));
+  await post('notification cursor rejects malformed timestamp','workflow/studentNotificationsPage',400,cookie,{orgId:ownOrg,after:{occurredAt:'bad',id:randomUUID(),type:'lab_grade_released'}});
+  await post('notification cursor rejects invalid calendar date','workflow/studentNotificationsPage',400,cookie,{orgId:ownOrg,after:{occurredAt:'2027-02-31T12:00:00.000000Z',id:randomUUID(),type:'lab_grade_released'}});
+  await post('notification cursor rejects unknown grade event','workflow/studentNotificationsPage',400,cookie,{orgId:ownOrg,after:{occurredAt:'2027-01-01T12:00:00.000000Z',id:randomUUID(),type:'quiz_grade_withheld'}});
+  await post('notification feed denies unlinked tenant','workflow/studentNotificationsPage',403,cookie,{orgId:otherOrg,after:null});
+  await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject=(SELECT auth_subject FROM venture_data.people WHERE person_id=$1)",[person]);
+  await post('student marks notification feed read','workflow/markStudentNotificationsRead',200,cookie,{orgId:ownOrg});
+  const {payload:readNotificationPage}=await post('student read watermark clears prior events','workflow/studentNotificationsPage',200,cookie,{orgId:ownOrg,after:null});
+  assert.equal(readNotificationPage.result.unreadCount,0);
+  const group=randomUUID(),createGroup={orgId:ownOrg,courseId,cohortId:group,expectedVersion:0,requestId:randomUUID(),action:'create',title:'Synthetic cohort',learnerId:null};
+  const {payload:createdGroup}=await post('assigned author creates course cohort','workflow/manageCohort',200,staffCookie,createGroup);assert.equal(createdGroup.result.version,1);
+  const {payload:retryGroup}=await post('cohort create retry preserves version and audit','workflow/manageCohort',200,staffCookie,createGroup);assert.deepEqual(retryGroup.result,createdGroup.result);
+  await post('cohort request cannot be reused with changed input','workflow/manageCohort',409,staffCookie,{...createGroup,title:'Different cohort'});
+  const addedGroup={...createGroup,action:'add',title:null,learnerId:learner.person,expectedVersion:1,requestId:randomUUID()};
+  await post('author adds enrolled learner to cohort','workflow/manageCohort',200,staffCookie,addedGroup);
+  const {payload:cohortRoster}=await post('author reads eligible cohort roster','workflow/cohortMembers',200,staffCookie,{orgId:ownOrg,courseId,cohortId:group,after:null});assert.deepEqual(cohortRoster.result.members,[{learnerId:learner.person}]);
+  await post('student cannot manage cohort','workflow/manageCohort',403,cookie,{...createGroup,cohortId:randomUUID(),requestId:randomUUID()});
+  await post('cohort roster is isolated across tenants','workflow/cohortMembers',403,staffCookie,{orgId:otherOrg,courseId,cohortId:group,after:null});
+  await post('cohort rejects forged actor field','workflow/cohortPage',400,staffCookie,{orgId:ownOrg,courseId,after:null,status:'all',subject:learner.subject});
+  await post('cohort stale version cannot overwrite membership','workflow/manageCohort',409,staffCookie,{...createGroup,action:'rename',title:'Stale',requestId:randomUUID(),expectedVersion:1});
+  await post('author archives course cohort','workflow/manageCohort',200,staffCookie,{...createGroup,action:'archive',title:null,requestId:randomUUID(),expectedVersion:2});
+  await post('archived cohort membership stays frozen','workflow/manageCohort',409,staffCookie,{...addedGroup,action:'remove',requestId:randomUUID(),expectedVersion:3});
+  const {payload:archivedGroups}=await post('author filters archived cohorts','workflow/cohortPage',200,staffCookie,{orgId:ownOrg,courseId,after:null,status:'archived'});assert.equal(archivedGroups.result.cohorts.length,1);
+  await post('author restores course cohort','workflow/manageCohort',200,staffCookie,{...createGroup,action:'restore',title:null,requestId:randomUUID(),expectedVersion:3});
+  await post('author removes cohort member without unenrolling','workflow/manageCohort',200,staffCookie,{...addedGroup,action:'remove',requestId:randomUUID(),expectedVersion:4});
+  assert.equal((await owner.query('SELECT active FROM venture_data.enrollments WHERE org_id=$1 AND course_id=$2 AND person_id=$3',[ownOrg,courseId,learner.person])).rows[0].active,true);
+  assert.equal((await owner.query('SELECT count(*)::int AS n FROM venture_audit.cohort_events WHERE org_id=$1 AND cohort_id=$2',[ownOrg,group])).rows[0].n,5);
+
+  await post('learner rejoins group for timetable','workflow/manageCohort',200,staffCookie,{...addedGroup,expectedVersion:5,requestId:randomUUID()});
+  const sessionId=randomUUID(),sessionCommand={orgId:ownOrg,courseId,cohortId:group,sessionId,expectedVersion:0,expectedCohortVersion:6,requestId:randomUUID(),action:'create',title:'Synthetic scheduled session',notes:'Private group agenda',startsAt:'2090-01-01T09:00:00.000Z',endsAt:'2090-01-01T10:00:00.000Z'};
+  const {payload:sessionCreated}=await post('assigned author creates scheduled session','workflow/manageCohortSession',200,staffCookie,sessionCommand);assert.equal(sessionCreated.result.cohortVersion,7);
+  const {payload:sessionReplayed}=await post('session retry preserves original version and audit','workflow/manageCohortSession',200,staffCookie,sessionCommand);assert.deepEqual(sessionReplayed.result,sessionCreated.result);
+  await post('session UUID cannot replay changed input','workflow/manageCohortSession',409,staffCookie,{...sessionCommand,notes:'Changed'});
+  await post('session rejects malformed UTC timestamp','workflow/manageCohortSession',400,staffCookie,{...sessionCommand,requestId:randomUUID(),startsAt:'2090-01-01T09:00'});
+  await post('session rejects invalid calendar date','workflow/manageCohortSession',400,staffCookie,{...sessionCommand,requestId:randomUUID(),startsAt:'2090-02-30T09:00:00.000Z'});
+  await post('session rejects reversed time interval','workflow/manageCohortSession',400,staffCookie,{...sessionCommand,requestId:randomUUID(),endsAt:'2090-01-01T08:00:00.000Z'});
+  const timetableRead={orgId:ownOrg,courseId,cohortId:group,after:null,expectedCohortVersion:null,status:'all'};
+  const {payload:studentGroups}=await post('student sees own active groups','workflow/studentCohorts',200,cookie,{orgId:ownOrg,courseId,after:null});assert.deepEqual(studentGroups.result.cohorts.map((item:{cohortId:string})=>item.cohortId),[group]);
+  const {payload:studentTimeline}=await post('student reads own group agenda without roster','workflow/studentCohortTimetable',200,cookie,timetableRead);assert.equal(studentTimeline.result.sessions[0].notes,'Private group agenda');assert.equal(studentTimeline.result.members,undefined);
+  await post('student timetable remains tenant isolated','workflow/studentCohortTimetable',403,cookie,{...timetableRead,orgId:otherOrg});
+  await post('staff authority does not imply student association','workflow/studentCohortTimetable',403,staffCookie,timetableRead);
+  await post('session mutation cannot use forged subject','workflow/manageCohortSession',400,staffCookie,{...sessionCommand,subject:learner.subject});
+  await post('author reads current timetable','workflow/cohortTimetable',200,staffCookie,timetableRead);
+  await post('author updates scheduled session','workflow/manageCohortSession',200,staffCookie,{...sessionCommand,action:'update',expectedVersion:1,expectedCohortVersion:7,requestId:randomUUID(),title:'Updated scheduled session'});
+  await post('continuation rejects changed timetable epoch','workflow/studentCohortTimetable',409,cookie,{...timetableRead,after:sessionId,expectedCohortVersion:7});
+  await post('continuation requires its original epoch','workflow/studentCohortTimetable',400,cookie,{...timetableRead,after:sessionId});
+  const sessionState={...sessionCommand,title:null,notes:null,startsAt:null,endsAt:null};
+  await post('author cancels scheduled session','workflow/manageCohortSession',200,staffCookie,{...sessionState,action:'cancel',expectedVersion:2,expectedCohortVersion:8,requestId:randomUUID()});
+  const {payload:upcoming}=await post('upcoming excludes cancelled sessions','workflow/studentCohortTimetable',200,cookie,{...timetableRead,status:'upcoming'});assert.equal(upcoming.result.sessions.length,0);
+  const {payload:cancelled}=await post('all retains visible cancellation state','workflow/studentCohortTimetable',200,cookie,timetableRead);assert.equal(cancelled.result.sessions[0].cancelled,true);
+  await post('author restores scheduled session','workflow/manageCohortSession',200,staffCookie,{...sessionState,action:'restore',expectedVersion:3,expectedCohortVersion:9,requestId:randomUUID()});
+  await post('learner leaves scheduled group','workflow/manageCohort',200,staffCookie,{...addedGroup,action:'remove',expectedVersion:10,requestId:randomUUID()});
+  await post('removed association blocks old timetable link','workflow/studentCohortTimetable',403,cookie,timetableRead);
+  assert.equal((await owner.query('SELECT count(*)::int AS n FROM venture_audit.cohort_session_events WHERE org_id=$1 AND session_id=$2',[ownOrg,sessionId])).rows[0].n,4);
+  const supportTicket=randomUUID();
+  const supportInput={orgId:ownOrg,workspace:'student',ticketId:supportTicket,category:'complaint',title:'Synthetic support request',details:'I need help with the published course.'};
+  await post('student can submit a scoped support request','workflow/createSupportRequest',200,cookie,supportInput);
+  const supportRetry=await post('same support submission is idempotent','workflow/createSupportRequest',200,cookie,supportInput);
+  assert.equal(supportRetry.payload.result.replayed,true);
+  const organisationSupportTicket=randomUUID();
+  await post('eligible organisation member can file in the organisation workspace','workflow/createSupportRequest',200,cookie,{...supportInput,workspace:'organisation',ticketId:organisationSupportTicket});
+  const organisationSupport=await post('organisation support page returns only its own request','workflow/supportRequestPage',200,cookie,{orgId:ownOrg,workspace:'organisation',after:null});
+  assert.equal(organisationSupport.payload.result.requests.length,1);assert.equal(organisationSupport.payload.result.requests[0].ticketId,organisationSupportTicket);
+  const studentSupport=await post('student sees only own support request','workflow/supportRequestPage',200,cookie,{orgId:ownOrg,workspace:'student',after:null});
+  assert.equal(studentSupport.payload.result.requests.length,1);assert.equal(studentSupport.payload.result.requests[0].ticketId,supportTicket);
+  await post('support request page is tenant scoped','workflow/supportRequestPage',403,cookie,{orgId:otherOrg,workspace:'student',after:null});
+  await post('support queue requires staff MFA','workflow/adminSupportRequestPage',403,cookie,{after:null});
+  await owner.query('INSERT INTO venture_data.platform_admins(person_id,active) VALUES($1,true)',[person]);
+  try {
+    const adminSupport=await post('MFA administrator sees support request','workflow/adminSupportRequestPage',200,staffCookie,{after:null});
+    assert.equal(adminSupport.payload.result.requests.some((item:{ticketId:string})=>item.ticketId===supportTicket),true);
+    const supportResponse={ticketId:supportTicket,expectedVersion:1,requestId:randomUUID(),state:'resolved',response:'The published course is available again.'};
+    const responded=await post('platform admin resolves support request','workflow/respondSupportRequest',200,staffCookie,supportResponse);
+    assert.equal(responded.payload.result.version,2);
+    const respondedRetry=await post('admin support response retry is idempotent','workflow/respondSupportRequest',200,staffCookie,supportResponse);
+    assert.equal(respondedRetry.payload.result.replayed,true);
+    const learnerView=await post('requester sees in-app support response','workflow/supportRequestPage',200,cookie,{orgId:ownOrg,workspace:'student',after:null});
+    assert.equal(learnerView.payload.result.requests[0].staffResponse,supportResponse.response);
+    const supportNotifications=await post('requester sees a generic support-response notification','workflow/studentNotificationsPage',200,cookie,{orgId:ownOrg,after:null});
+    const supportNotification=supportNotifications.payload.result.notifications.find((item:{id:string;type:string})=>item.type==='support_response'&&item.id===supportTicket);
+    assert.ok(supportNotification,'own student support response notification is present');
+    assert.equal(supportNotification.read,false,'support response remains unread after the earlier read watermark');
+    for(const privateField of ['title','details','staffResponse','responseBy','requesterId','supportTitle']) assert.equal(privateField in supportNotification,false,`support notification omits ${privateField}`);
+    const exactSupportRequest=await post('support notification opens its exact requester-scoped ticket','workflow/studentSupportRequestDetail',200,cookie,{orgId:ownOrg,ticketId:supportTicket});
+    const exactRequest=exactSupportRequest.payload.result.request;
+    if (!exactRequest) throw new assert.AssertionError({message:'support notification resolves its own ticket'});
+    assert.equal(exactRequest.ticketId,supportTicket);
+    assert.equal(exactRequest.staffResponse,supportResponse.response);
+  } finally { await owner.query('DELETE FROM venture_data.platform_admins WHERE person_id=$1',[person]); }
   await post('independent reviewer signs out', 'auth/sign-out', 200, login.cookie);
   await authClient.signOut({ scope: 'local' });
   await post('workflow student session is revoked', 'auth/sign-out', 200, cookie);
@@ -934,15 +1187,23 @@ async function smoke() {
   let subject: string | undefined;
   let fixtureCommitted = false;
   let factorId: string | undefined;
+  let cleanupFactorsAllowed = false;
   let sdkSession = false;
   try {
     await owner.connect();
     const result = await owner.query("SELECT id FROM auth.users WHERE email=$1 AND email_confirmed_at IS NOT NULL", [testEmail]);
     assert.equal(result.rowCount, 1, 'Exactly one confirmed synthetic account is needed');
     subject = result.rows[0].id as string;
+    await cleanup(owner, subject);
     await seed(owner, subject);
     fixtureCommitted = true;
     if (workflow) await seedWorkflow(owner);
+    const fixtureAccess = await owner.query(
+      "SELECT EXISTS(SELECT 1 FROM venture_data.people p JOIN venture_data.enrollments e USING(person_id) JOIN venture_data.organizations o USING(org_id) WHERE p.auth_subject=$1::uuid AND p.active AND p.eligible_until>statement_timestamp() AND e.org_id=$2::uuid AND e.active AND o.active AND o.approval_state='approved') AS allowed, (SELECT approval_state FROM venture_data.organizations WHERE org_id=$2::uuid) AS approval_state",
+      [subject, ownOrg],
+    );
+    assert.equal(fixtureAccess.rows[0]?.allowed, true, 'synthetic student fixture has scoped tenant access before HTTP checks');
+    assert.equal(fixtureAccess.rows[0]?.approval_state, 'approved', 'synthetic student fixture organisation is approved');
     if (process.argv.includes('--verify-cleanup-reconnect')) {
       await owner.end();
       return;
@@ -967,6 +1228,11 @@ async function smoke() {
     await post('student route requires authentication', studentPath, 401);
     await post('workspace discovery requires authentication', 'workspaces/list', 401, undefined, { workspace: 'student' });
     await post('admin overview requires authentication', 'workflow/adminOrganisations', 401, undefined, {});
+    await post('admin organisation page requires authentication', 'workflow/adminOrganisationPage', 401, undefined, { after: null });
+    await post('support intake requires authentication','workflow/createSupportRequest',401,undefined,{orgId:ownOrg,workspace:'student',ticketId:randomUUID(),category:'support',title:'Unauthenticated',details:'Denied'});
+    await post('support page requires authentication','workflow/supportRequestPage',401,undefined,{orgId:ownOrg,workspace:'student',after:null});
+    await post('admin support queue requires authentication','workflow/adminSupportRequestPage',401,undefined,{after:null});
+    await post('Studio course page requires authentication', 'workflow/studioCoursePage', 401, undefined, { orgId: ownOrg, after: null });
     await post('organisation status history requires authentication', 'workflow/adminStatusHistory', 401, undefined, { orgId: ownOrg, beforeRequest: null });
     const directory = { orgId: ownOrg, courseId: course, prefix: '', status: 'all', after: null };
     await post('enrollment directory requires authentication', 'workflow/candidatePage', 401, undefined, directory);
@@ -975,7 +1241,9 @@ async function smoke() {
     const deniedStatus = { orgId: ownOrg, active: false, requestId: randomUUID(), reason: 'Synthetic test' };
     await post('organisation status change requires authentication', 'workflow/adminSetOrganisationStatus', 401, undefined, deniedStatus);
     const { cookie: studentCookie } = await post('real Supabase password sign-in reached through the built app', 'auth/sign-in', 200, undefined, login);
-    assert.ok(studentCookie?.startsWith('venture-session='));
+    if (!studentCookie?.startsWith('venture-session=')) throw new assert.AssertionError({ message: 'real Supabase sign-in returned its session cookie' });
+    const signedIn = await auth.getUser(studentCookie.slice('venture-session='.length));
+    assert.equal(signedIn.data.user?.id, subject, 'hosted app session belongs to the seeded synthetic student');
     const discovered = await post('student discovers only enrolled organisations', 'workspaces/list', 200, studentCookie, { workspace: 'student' });
     assert.deepEqual(discovered.payload.workspaces, [{ organisationId: ownOrg }]);
     await post('organisation discovery requires MFA', 'workspaces/list', 403, studentCookie, { workspace: 'organisation' });
@@ -995,8 +1263,16 @@ async function smoke() {
     assert.equal(payload.error, 'mfa_required');
     const noMfaAdmin = await post('admin overview requires MFA', 'workflow/adminOrganisations', 403, studentCookie, {});
     assert.equal(noMfaAdmin.payload.error, 'mfa_required');
+    const noMfaAdminPage = await post('admin organisation page requires MFA', 'workflow/adminOrganisationPage', 403, studentCookie, { after: null });
+    assert.equal(noMfaAdminPage.payload.error, 'mfa_required');
+    await post('admin support queue requires MFA','workflow/adminSupportRequestPage',403,studentCookie,{after:null});
+    await post('admin support response requires MFA','workflow/respondSupportRequest',403,studentCookie,{ticketId:randomUUID(),expectedVersion:1,requestId:randomUUID(),state:'resolved',response:'Denied'});
+    const noMfaStudioPage = await post('Studio course page requires MFA', 'workflow/studioCoursePage', 403, studentCookie, { orgId: ownOrg, after: null });
+    assert.equal(noMfaStudioPage.payload.error, 'mfa_required');
     const deniedHistory = await post('organisation status history requires MFA', 'workflow/adminStatusHistory', 403, studentCookie, { orgId: ownOrg, beforeRequest: null });
     assert.equal(deniedHistory.payload.error, 'mfa_required');
+    for(const [action,body] of [['cohortPage',{orgId:ownOrg,courseId:course,after:null,status:'all'}],['cohortMembers',{orgId:ownOrg,courseId:course,cohortId:randomUUID(),after:null}],['manageCohort',{orgId:ownOrg,courseId:course,cohortId:randomUUID(),expectedVersion:0,requestId:randomUUID(),action:'create',title:'Denied',learnerId:null}]] as const){const denied=await post(action+' requires MFA','workflow/'+action,403,studentCookie,body);assert.equal(denied.payload.error,'mfa_required');}
+    for(const [action,body] of [['cohortTimetable',{orgId:ownOrg,courseId:course,cohortId:randomUUID(),after:null,expectedCohortVersion:null,status:'all'}],['manageCohortSession',{orgId:ownOrg,courseId:course,cohortId:randomUUID(),sessionId:randomUUID(),expectedVersion:0,expectedCohortVersion:1,requestId:randomUUID(),action:'create',title:'Denied session',notes:'',startsAt:'2090-01-01T09:00:00.000Z',endsAt:'2090-01-01T10:00:00.000Z'}]] as const){const denied=await post(action+' requires MFA','workflow/'+action,403,studentCookie,body);assert.equal(denied.payload.error,'mfa_required');}
     const deniedDirectory = await post('enrollment directory requires MFA', 'workflow/candidatePage', 403, studentCookie, directory);
     assert.equal(deniedDirectory.payload.error, 'mfa_required');
     const noMfaChange = await post('organisation status change requires MFA', 'workflow/adminSetOrganisationStatus', 403, studentCookie, deniedStatus);
@@ -1014,7 +1290,7 @@ async function smoke() {
     const noMfaCasesRead = await post('staff case inspection requires MFA', 'workflow/studioLabCases', 403, studentCookie,
       { orgId: ownOrg, labId: randomUUID() });
     assert.equal(noMfaCasesRead.payload.error, 'mfa_required');
-    if (process.env.NEXT_PUBLIC_LESSON_REVISIONS === 'true') {
+    if (lessonRevisionsEnabled) {
       const lessonId = randomUUID();
       for (const [action, body] of [
         ['lessonRevisionState', { orgId: ownOrg, lessonId }],
@@ -1034,54 +1310,81 @@ async function smoke() {
     await post('sign-out revokes the real Supabase session', 'auth/sign-out', 200, studentCookie);
     await post('the signed-out token can no longer reach the app', studentPath, 401, studentCookie);
 
+    const firstSession = await auth.signInWithPassword(login);
+    const secondSession = await auth.signInWithPassword(login);
+    assert.ok(!firstSession.error && firstSession.data.session && !secondSession.error && secondSession.data.session,
+      'Two independent synthetic sessions are required for global sign-out verification');
+    assert.notEqual(firstSession.data.session.access_token, secondSession.data.session.access_token,
+      'Global sign-out test sessions must be distinct');
+    await post('global sign-out clears the active device', 'auth/sign-out-all', 200,
+      `venture-session=${firstSession.data.session.access_token}`);
+    await post('global sign-out revokes another device session', 'workspaces/list', 401,
+      `venture-session=${secondSession.data.session.access_token}`, { workspace: 'student' });
+
     const loginResult = await auth.signInWithPassword(login);
-    assert.ok(!loginResult.error && loginResult.data.user?.id === subject, 'Synthetic MFA enrollment sign-in failed');
+    assert.ok(!loginResult.error && loginResult.data.user?.id === subject && loginResult.data.session, 'Synthetic MFA enrollment sign-in failed');
     sdkSession = true;
     const priorFactors = await auth.mfa.listFactors();
     assert.ok(!priorFactors.error && priorFactors.data.all.length === 0, 'Use a dedicated account without existing factors');
-    const enrolled = await auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Venture disposable smoke test' });
-    assert.ok(!enrolled.error && enrolled.data.type === 'totp', 'Synthetic TOTP enrollment failed');
-    factorId = enrolled.data.id;
-    const secret = enrolled.data.totp.secret;
+    cleanupFactorsAllowed = true;
+    const sessionCookie = `venture-session=${loginResult.data.session.access_token}`;
+    const enrolled = await post('self-service MFA setup begins through the app API', 'auth/mfa', 200, sessionCookie, { action: 'begin' });
+    assert.equal(enrolled.payload.state, 'created', 'Self-service MFA setup should create a pending factor');
+    const setup = enrolled.payload.setup as { factorId?: unknown; secret?: unknown } | undefined;
+    assert.ok(setup && typeof setup.factorId === 'string' && typeof setup.secret === 'string', 'Self-service setup should return a factor ID and one-time secret');
+    factorId = setup.factorId;
+    const secret = setup.secret;
     if (Date.now() % 30_000 > 25_000) await delay(30_000 - Date.now() % 30_000 + 200);
     const enrollmentStep = Math.floor(Date.now() / 30_000);
-    const verified = await auth.mfa.challengeAndVerify({ factorId, code: totp(secret, enrollmentStep) });
-    assert.ok(!verified.error, 'Synthetic TOTP enrollment verification failed');
+    const verified = await post('self-service MFA verifies a TOTP code through the app API', 'auth/mfa', 200, sessionCookie,
+      { action: 'verify', factorId, code: totp(secret, enrollmentStep) });
+    const verifiedCookie = verified.cookie;
+    if (!verifiedCookie?.startsWith('venture-session=')) throw new Error('Successful enrollment did not replace the app session cookie');
+    const promoted = await auth.setSession({ access_token: verifiedCookie.slice('venture-session='.length), refresh_token: loginResult.data.session.refresh_token });
+    assert.ok(!promoted.error && promoted.data.session?.user.id === subject, 'MFA-promoted session should remain bound to the same synthetic user');
 
     // The previous code has already been used to confirm enrollment.
     await delay(Math.max(0, (enrollmentStep + 1) * 30_000 + 350 - Date.now()));
-    const { cookie: staffCookie } = await post('real TOTP sign-in completes through the built app', 'auth/sign-in', 200, undefined,
+    const { cookie: signedInStaffCookie } = await post('real TOTP sign-in completes through the built app', 'auth/sign-in', 200, undefined,
       { ...login, code: totp(secret, Math.floor(Date.now() / 30_000)) });
-    assert.ok(staffCookie && staffCookie.startsWith('venture-session='));
-    const staffList = await post('MFA member discovers only own organisations', 'workspaces/list', 200, staffCookie, { workspace: 'organisation' });
+    assert.ok(signedInStaffCookie && signedInStaffCookie.startsWith('venture-session='));
+    const staffCookie = signedInStaffCookie;
+    const staffList = await post('MFA member discovers only own organisations', 'workspaces/list', 200, signedInStaffCookie, { workspace: 'organisation' });
     assert.deepEqual(staffList.payload.workspaces, [{ organisationId: ownOrg }]);
-    await post('MFA and organisation membership grant access to the own tenant', staffPath, 200, staffCookie);
-    await post('MFA does not grant cross-tenant organisation access', 'workspaces/organisation/' + otherOrg, 403, staffCookie);
-    await post('MFA does not grant a platform admin role', 'workspaces/admin', 403, staffCookie);
-    await post('admin overview rejects forged actor input', 'workflow/adminOrganisations', 400, staffCookie, { subject });
-    await post('MFA non-admin cannot list organisations', 'workflow/adminOrganisations', 403, staffCookie, {});
-    await post('MFA non-admin cannot change organisation status', 'workflow/adminSetOrganisationStatus', 403, staffCookie, deniedStatus);
+    await post('MFA and organisation membership grant access to the own tenant', staffPath, 200, signedInStaffCookie);
+    await post('MFA does not grant cross-tenant organisation access', 'workspaces/organisation/' + otherOrg, 403, signedInStaffCookie);
+    await post('MFA does not grant a platform admin role', 'workspaces/admin', 403, signedInStaffCookie);
+    await post('admin overview rejects forged actor input', 'workflow/adminOrganisations', 400, signedInStaffCookie, { subject });
+    await post('admin page rejects forged actor input', 'workflow/adminOrganisationPage', 400, signedInStaffCookie, { after: null, subject });
+    await post('MFA non-admin cannot list organisations', 'workflow/adminOrganisations', 403, signedInStaffCookie, {});
+    await post('MFA non-admin cannot page organisations', 'workflow/adminOrganisationPage', 403, signedInStaffCookie, { after: null });
+    await post('MFA non-admin cannot change organisation status', 'workflow/adminSetOrganisationStatus', 403, signedInStaffCookie, deniedStatus);
     await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject=$1", [subject]);
     await owner.query('INSERT INTO venture_data.platform_admins(person_id,active) VALUES($1,true)', [person]);
     try {
-      const adminOverview = await post('active MFA administrator sees organisation overview', 'workflow/adminOrganisations', 200, staffCookie, {});
+      const adminOverview = await post('active MFA administrator sees organisation overview', 'workflow/adminOrganisations', 200, signedInStaffCookie, {});
+      const adminPage = await post('active MFA administrator pages organisation overview', 'workflow/adminOrganisationPage', 200, signedInStaffCookie, { after: null });
+      assert.ok(adminPage.payload.result.organisations.some((item: { organisationId: string; active: boolean }) => item.organisationId === ownOrg && item.active));
+      assert.equal(Array.isArray(adminPage.payload.result.organisations), true);
+      assert.equal(typeof adminPage.payload.result.nextAfter === 'string' || adminPage.payload.result.nextAfter === null, true);
       assert.ok(adminOverview.payload.result.some((item: { organisationId: string; active: boolean }) => item.organisationId === ownOrg && item.active));
       assert.ok(adminOverview.payload.result.every((item: object) => Object.keys(item).sort().join(',') === 'active,organisationId'));
-      await post('organisation status rejects forged actor input', 'workflow/adminSetOrganisationStatus', 400, staffCookie, { ...deniedStatus, subject });
-      const suspended = await post('administrator suspends synthetic organisation', 'workflow/adminSetOrganisationStatus', 200, staffCookie, deniedStatus);
+      await post('organisation status rejects forged actor input', 'workflow/adminSetOrganisationStatus', 400, signedInStaffCookie, { ...deniedStatus, subject });
+      const suspended = await post('administrator suspends synthetic organisation', 'workflow/adminSetOrganisationStatus', 200, signedInStaffCookie, deniedStatus);
       assert.deepEqual(suspended.payload.result, { organisationId: ownOrg, active: false, changed: true, replayed: false });
-      await post('suspended organisation denies existing staff session', staffPath, 403, staffCookie);
-      const suspendRetry = await post('suspension request retries idempotently', 'workflow/adminSetOrganisationStatus', 200, staffCookie, deniedStatus);
+      await post('suspended organisation denies existing staff session', staffPath, 403, signedInStaffCookie);
+      const suspendRetry = await post('suspension request retries idempotently', 'workflow/adminSetOrganisationStatus', 200, signedInStaffCookie, deniedStatus);
       assert.equal(suspendRetry.payload.result.replayed, true);
-      await post('status request id cannot be reused with different intent', 'workflow/adminSetOrganisationStatus', 409, staffCookie, { ...deniedStatus, active: true });
+      await post('status request id cannot be reused with different intent', 'workflow/adminSetOrganisationStatus', 409, signedInStaffCookie, { ...deniedStatus, active: true });
       const restore = { ...deniedStatus, active: true, requestId: randomUUID(), reason: 'Synthetic restore' };
-      await post('administrator reactivates synthetic organisation', 'workflow/adminSetOrganisationStatus', 200, staffCookie, restore);
-      await post('reactivated organisation restores staff access', staffPath, 200, staffCookie);
+      await post('administrator reactivates synthetic organisation', 'workflow/adminSetOrganisationStatus', 200, signedInStaffCookie, restore);
+      await post('reactivated organisation restores staff access', staffPath, 200, signedInStaffCookie);
       const { rows: [audit] } = await owner.query('SELECT count(*)::int AS events FROM venture_audit.organisation_status_events WHERE org_id=$1 AND actor=$2', [ownOrg, person]);
       assert.equal(audit.events, 2, 'Status changes must produce exactly two audit events');
       await owner.query('UPDATE venture_data.platform_admins SET active=false WHERE person_id=$1', [person]);
-      await post('revoked administrator cannot list organisations', 'workflow/adminOrganisations', 403, staffCookie, {});
-      await post('revoked administrator cannot change organisation status', 'workflow/adminSetOrganisationStatus', 403, staffCookie, { ...restore, requestId: randomUUID() });
+      await post('revoked administrator cannot list organisations', 'workflow/adminOrganisations', 403, signedInStaffCookie, {});
+      await post('revoked administrator cannot page organisations', 'workflow/adminOrganisationPage', 403, signedInStaffCookie, { after: null });
+      await post('revoked administrator cannot change organisation status', 'workflow/adminSetOrganisationStatus', 403, signedInStaffCookie, { ...restore, requestId: randomUUID() });
     } finally { await owner.query('DELETE FROM venture_data.platform_admins WHERE person_id=$1', [person]); }
     await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject=$1", [subject]);
     if (workflow) await runWorkflow(owner, staffCookie);
@@ -1092,7 +1395,12 @@ async function smoke() {
     app?.kill();
     try {
       try {
-        if (factorId && subject) await unenrollSmokeFactor(auth, subject, factorId);
+        if (subject && cleanupFactorsAllowed) {
+          const factors = await auth.mfa.listFactors();
+          if (factors.error) throw factors.error;
+          const disposable = factors.data.all.filter(item => item.factor_type === 'totp').map(item => item.id);
+          for (const id of disposable) await unenrollSmokeFactor(auth, subject, id);
+        }
       } finally {
         if (sdkSession) await auth.signOut({ scope: 'local' });
       }
@@ -1124,7 +1432,12 @@ async function smoke() {
 
 function reportSmokeFailure(error: unknown) {
   if (error instanceof assert.AssertionError) console.error(error.message.split('\n')[0]);
-  else console.error('Synthetic smoke run failed', (error as NodeJS.ErrnoException | undefined)?.code ?? '');
+  else {
+    const detail=error as {name?:unknown;code?:unknown;message?:unknown;constraint?:unknown;table?:unknown;cause?:{code?:unknown}}|undefined;
+    const safe=(value:unknown)=>typeof value==='string'&&/^[A-Za-z0-9_]{1,40}$/.test(value)?value:'unknown';
+    const timeout=typeof detail?.message==='string'&&/timeout|timed out/i.test(detail.message);
+    console.error('Synthetic smoke run failed',JSON.stringify({step:activeStep,name:safe(detail?.name),code:safe(detail?.code),constraint:safe(detail?.constraint),table:safe(detail?.table),cause:safe(detail?.cause?.code),timeout}));
+  }
   process.exitCode = 1;
 }
 

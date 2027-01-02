@@ -1,0 +1,5 @@
+npm notice run venture@4.3.0 preview:lesson-pages-browser
+npm notice run node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-lesson-pages-browser.ts
+Synthetic lesson navigation browser failed during dashboard focus beyond first page; credentials omitted.
+expect(locator).toBeVisible() failed  Locator: getByRole('region', { name: 'Learn', exact: true }).getByRole('heading', { name: 'Late revised lesson 126', exact: true })
+ok - exact disposable lesson navigation organisation, lessons, revisions, progress and enrollment removed

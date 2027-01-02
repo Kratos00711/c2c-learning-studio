@@ -59,7 +59,7 @@ async function cleanup() {
 try {
   try { await fetch(origin, { signal: AbortSignal.timeout(1000) }); throw new Error('Browser test port occupied'); }
   catch (error) { if ((error as Error).message === 'Browser test port occupied') throw error; }
-  const env = { ...process.env, VENTURE_ORIGIN: origin, NEXT_TELEMETRY_DISABLED: '1', NEXT_PUBLIC_LESSON_REVISIONS: 'true' };
+  const env = { ...process.env, VENTURE_ORIGIN: origin, NEXT_TELEMETRY_DISABLED: '1' };
   for (const key of Object.keys(env)) if (key.startsWith('VENTURE_PREVIEW_') || key.startsWith('VENTURE_STAGING_')) delete env[key as keyof typeof env];
   server = spawn(process.execPath, [resolve('node_modules/next/dist/bin/next'), 'start', '-H', '127.0.0.1', '-p', '54818'], { env, stdio: ['ignore', 'ignore', 'pipe'] });
   attachSafeDiagnostics(server);

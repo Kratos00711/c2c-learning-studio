@@ -2,10 +2,55 @@
 
 Versioned development records, newest first. Each document states its own verification scope; historical checkpoints are not claims about current launch readiness.
 
-Latest verified product checkpoint: [v6.32](CHECKPOINT_v6_32.md). The paused v6.33 draft remains on the separate work-in-progress branch.
+Latest work-branch checkpoint: [v6.77](CHECKPOINT_v6_77.md), which captures the Figma reference and Next.js public page at desktop, tablet and mobile widths. All six local routes returned HTTP 200 without horizontal overflow at the measured widths. Portal visual parity and broad interaction/accessibility review remain open. The public default branch remains at v6.32 while the later product branch is under review; see each checkpoint and pull request for its exact integration status. Hosted recovery email still needs a synthetic mailbox and callback URL. The immutable v6.32 tag preserves the initial public baseline.
 
 | Checkpoint | Record |
 | --- | --- |
+| 6.77 | [CHECKPOINT_v6_77.md](CHECKPOINT_v6_77.md) |
+| 6.76 | [CHECKPOINT_v6_76.md](CHECKPOINT_v6_76.md) |
+| 6.75 | [CHECKPOINT_v6_75.md](CHECKPOINT_v6_75.md) |
+| 6.74 | [CHECKPOINT_v6_74.md](CHECKPOINT_v6_74.md) |
+| 6.73 | [CHECKPOINT_v6_73.md](CHECKPOINT_v6_73.md) |
+| 6.72 | [CHECKPOINT_v6_72.md](CHECKPOINT_v6_72.md) |
+| 6.71 | [CHECKPOINT_v6_71.md](CHECKPOINT_v6_71.md) |
+| 6.70 | [CHECKPOINT_v6_70.md](CHECKPOINT_v6_70.md) |
+| 6.69 | [CHECKPOINT_v6_69.md](CHECKPOINT_v6_69.md) |
+| 6.68 | [CHECKPOINT_v6_68.md](CHECKPOINT_v6_68.md) |
+| 6.67 | [CHECKPOINT_v6_67.md](CHECKPOINT_v6_67.md) |
+| 6.66 | [CHECKPOINT_v6_66.md](CHECKPOINT_v6_66.md) |
+| 6.65 | [CHECKPOINT_v6_65.md](CHECKPOINT_v6_65.md) |
+| 6.64 | [CHECKPOINT_v6_64.md](CHECKPOINT_v6_64.md) |
+| 6.63 | [CHECKPOINT_v6_63.md](CHECKPOINT_v6_63.md) |
+| 6.62 | [CHECKPOINT_v6_62.md](CHECKPOINT_v6_62.md) |
+| 6.61 | [CHECKPOINT_v6_61.md](CHECKPOINT_v6_61.md) |
+| 6.60 | [CHECKPOINT_v6_60.md](CHECKPOINT_v6_60.md) |
+| 6.59 | [CHECKPOINT_v6_59.md](CHECKPOINT_v6_59.md) |
+| 6.58 | [CHECKPOINT_v6_58.md](CHECKPOINT_v6_58.md) |
+| 6.57 | [CHECKPOINT_v6_57.md](CHECKPOINT_v6_57.md) |
+| 6.56 | [CHECKPOINT_v6_56.md](CHECKPOINT_v6_56.md) |
+| 6.55 | [CHECKPOINT_v6_55.md](CHECKPOINT_v6_55.md) |
+| 6.54 | [CHECKPOINT_v6_54.md](CHECKPOINT_v6_54.md) |
+| 6.53 | [CHECKPOINT_v6_53.md](CHECKPOINT_v6_53.md) |
+| 6.52 | [CHECKPOINT_v6_52.md](CHECKPOINT_v6_52.md) |
+| 6.51 | [CHECKPOINT_v6_51.md](CHECKPOINT_v6_51.md) |
+| 6.50 | [CHECKPOINT_v6_50.md](CHECKPOINT_v6_50.md) |
+| 6.49 | [CHECKPOINT_v6_49.md](CHECKPOINT_v6_49.md) |
+| 6.48 | [CHECKPOINT_v6_48.md](CHECKPOINT_v6_48.md) |
+| 6.47 | [CHECKPOINT_v6_47.md](CHECKPOINT_v6_47.md) |
+| 6.46 | [CHECKPOINT_v6_46.md](CHECKPOINT_v6_46.md) |
+| 6.45 | [CHECKPOINT_v6_45.md](CHECKPOINT_v6_45.md) |
+| 6.44 | [CHECKPOINT_v6_44.md](CHECKPOINT_v6_44.md) |
+| 6.43 | [CHECKPOINT_v6_43.md](CHECKPOINT_v6_43.md) |
+| 6.42 | [CHECKPOINT_v6_42.md](CHECKPOINT_v6_42.md) |
+| 6.41 | [CHECKPOINT_v6_41.md](CHECKPOINT_v6_41.md) |
+| 6.40 | [CHECKPOINT_v6_40.md](CHECKPOINT_v6_40.md) |
+| 6.39 | [CHECKPOINT_v6_39.md](CHECKPOINT_v6_39.md) |
+| 6.38 | [CHECKPOINT_v6_38.md](CHECKPOINT_v6_38.md) |
+| 6.37 | [CHECKPOINT_v6_37.md](CHECKPOINT_v6_37.md) |
+| 6.36 | [CHECKPOINT_v6_36.md](CHECKPOINT_v6_36.md) |
+| 6.35 | [CHECKPOINT_v6_35.md](CHECKPOINT_v6_35.md) |
+| 6.34 | [CHECKPOINT_v6_34.md](CHECKPOINT_v6_34.md) |
+| 6.33 | [CHECKPOINT_v6_33.md](CHECKPOINT_v6_33.md) |
 | 6.32 | [CHECKPOINT_v6_32.md](CHECKPOINT_v6_32.md) |
 | 6.31 | [CHECKPOINT_v6_31.md](CHECKPOINT_v6_31.md) |
 | 6.30 | [CHECKPOINT_v6_30.md](CHECKPOINT_v6_30.md) |

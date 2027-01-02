@@ -1,0 +1,47 @@
+{"workflow_users":0,"preview_users":1,"smoke_users":1}
+[]
+{"smoke_factors":0}
+{"smoke_people":[]}
+{"paired_tenants":[]}
+{"disposable_browser_labs":0}
+{"disposable_browser_quizzes":0}
+{"disposable_browser_lessons":0}
+{"disposable_revision_lessons":0}
+{"disposable_browser_organisations":0}
+{"admin_can_call_lesson":false,"admin_can_set_gateway":false}
+{"receipt_permissions":{"anon_execute":false,"authenticated_execute":false,"gateway_execute":true}}
+{"draft_permissions":{"gateway_table_select":false,"anon_execute":false,"authenticated_execute":false,"gateway_execute":true}}
+{"versioned_submission_permissions":{"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"gateway_internal_execute":false}}
+{"course_outline_permissions":{"anon_execute":false,"authenticated_execute":false,"gateway_execute":true}}
+{"lesson_history_page_permissions":{"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"gateway_table_select":false}}
+{"disposable_outline_courses":0}
+{"outline_permissions":{"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"gateway_direct_update":false,"author_content_update":false}}
+{"admin_overview_permissions":{"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"gateway_table_select":false}}
+{"admin_status_permissions":{"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"gateway_can_assume_operator":false,"gateway_audit_select":false}}
+{"admin_status_history_permissions":{"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"gateway_direct_read":false,"reader_insert":false}}
+{"enrollment_directory":{"disposable_courses":0,"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"gateway_direct_read":false}}
+{"review_pages":{"disposable_courses":0,"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"gateway_direct_read":false,"admin_gateway_set_option":false}}
+{"review_search_permissions":{"anon_execute":false,"authenticated_execute":false,"gateway_execute":true}}
+{"quiz_revisions":{"disposable_courses":0,"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"gateway_internal_execute":false,"gateway_can_assume_author":false,"anon_metadata_execute":false,"authenticated_metadata_execute":false,"gateway_key_read":false,"learner_key_read":false,"author_question_update":false,"author_revision_update":false,"revision_forced_rls":true}}
+{"lab_revisions":{"disposable_courses":0,"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"gateway_internal_execute":false,"gateway_normalizer_execute":false,"gateway_case_read":false,"learner_draft_read":false,"reviewer_draft_read":false,"author_lab_update":false,"author_starter_update":false,"author_case_update":false,"author_revision_update":false,"revision_forced_rls":true}}
+{"edition_inspection":[{"function_name":"venture_cmd.lab_revision_edition(uuid,uuid,uuid,integer)","owner":"venture_author","security_definer":true,"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"proconfig":["search_path=pg_catalog, pg_temp"]},{"function_name":"venture_cmd.quiz_revision_edition(uuid,uuid,uuid,integer)","owner":"venture_author","security_definer":true,"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"proconfig":["search_path=pg_catalog, pg_temp"]}]}
+{"completion_policies":[{"function_name":"venture_cmd.completion_policy_history(uuid,uuid,uuid,integer)","owner":"venture_author","security_definer":true,"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"proconfig":["search_path=pg_catalog, pg_temp"]},{"function_name":"venture_cmd.course_completion_policy(uuid,uuid,uuid)","owner":"venture_author","security_definer":true,"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"proconfig":["search_path=pg_catalog, pg_temp"]},{"function_name":"venture_cmd.publish_completion_policy(uuid,uuid,uuid,integer,uuid,jsonb)","owner":"venture_author","security_definer":true,"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"proconfig":["search_path=pg_catalog, pg_temp"]},{"function_name":"venture_cmd.student_completion_policy(uuid,uuid,uuid)","owner":"venture_lab_student","security_definer":true,"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"proconfig":["search_path=pg_catalog, pg_temp"]}]}
+{"completion_policy_fixtures":[]}
+{"quiz_release_permissions":[{"function_name":"venture_cmd.quiz_grade_review_page(uuid,uuid,uuid,uuid)","owner":"venture_quiz_results","security_definer":true,"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"proconfig":["search_path=pg_catalog, pg_temp"]},{"function_name":"venture_cmd.release_quiz_grade(uuid,uuid,uuid)","owner":"venture_quiz_results","security_definer":true,"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"proconfig":["search_path=pg_catalog, pg_temp"]},{"function_name":"venture_cmd.student_quiz_grade_page(uuid,uuid,uuid,uuid)","owner":"venture_quiz_results","security_definer":true,"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"proconfig":["search_path=pg_catalog, pg_temp"]}]}
+{"quiz_release_fixtures":[]}
+{"quiz_release_role":{"rolcanlogin":false,"rolsuper":false,"rolbypassrls":false,"can_read_score":true,"can_read_selected_option":false,"can_read_key":false}}
+{"quiz_release_browser_fixtures":[]}
+{"completion_record_permissions":[{"function_name":"venture_cmd.completion_record_history(uuid,uuid,uuid,integer)","owner":"venture_completion","security_definer":true,"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"proconfig":["search_path=pg_catalog, pg_temp"]},{"function_name":"venture_cmd.completion_record(uuid,uuid,uuid,integer)","owner":"venture_completion","security_definer":true,"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"proconfig":["search_path=pg_catalog, pg_temp"]},{"function_name":"venture_cmd.completion_status(uuid,uuid,uuid,integer)","owner":"venture_completion","security_definer":true,"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"proconfig":["search_path=pg_catalog, pg_temp"]},{"function_name":"venture_cmd.issue_completion_record(uuid,uuid,uuid,integer)","owner":"venture_completion","security_definer":true,"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"proconfig":["search_path=pg_catalog, pg_temp"]}]}
+{"completion_record_fixtures":[]}
+{"completion_record_role":{"rolcanlogin":false,"rolsuper":false,"rolbypassrls":false,"can_read_selected_option":false,"can_read_key":false,"can_read_source":false,"can_update_record":false}}
+{"completion_browser_fixtures":[]}
+{"staff_completion_permissions":[{"function_name":"venture_cmd.staff_completion_history(uuid,uuid,uuid,uuid,integer)","owner":"venture_completion","security_definer":true,"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"proconfig":["search_path=pg_catalog, pg_temp"]},{"function_name":"venture_cmd.staff_completion_learners(uuid,uuid,uuid,uuid,text,text)","owner":"venture_completion","security_definer":true,"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"proconfig":["search_path=pg_catalog, pg_temp"]},{"function_name":"venture_cmd.staff_completion_record(uuid,uuid,uuid,uuid,integer)","owner":"venture_completion","security_definer":true,"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"proconfig":["search_path=pg_catalog, pg_temp"]},{"function_name":"venture_cmd.staff_completion_status(uuid,uuid,uuid,uuid,integer)","owner":"venture_completion","security_definer":true,"anon_execute":false,"authenticated_execute":false,"gateway_execute":true,"proconfig":["search_path=pg_catalog, pg_temp"]}]}
+{"staff_completion_browser_fixtures":[]}
+{"student_course_page_permissions":[{"owner":"venture_lab_student","security_definer":true,"proconfig":["search_path=pg_catalog, pg_temp"],"anon_execute":false,"authenticated_execute":false,"gateway_execute":true}]}
+{"student_course_catalog_fixtures":[]}
+{"student_lesson_page_permissions":[{"owner":"venture_lab_student","security_definer":true,"proconfig":["search_path=pg_catalog, pg_temp"],"anon_execute":false,"authenticated_execute":false,"gateway_execute":true}]}
+{"student_lesson_page_fixtures":[]}
+{"cohort_permissions":[{"function_name":"venture_cmd.course_cohort_page(uuid,uuid,uuid,uuid,text)","owner":"venture_enroller","security_definer":true,"proconfig":["search_path=pg_catalog, pg_temp"],"anon_execute":false,"authenticated_execute":false,"gateway_execute":true},{"function_name":"venture_cmd.course_cohort_members(uuid,uuid,uuid,uuid,uuid)","owner":"venture_enroller","security_definer":true,"proconfig":["search_path=pg_catalog, pg_temp"],"anon_execute":false,"authenticated_execute":false,"gateway_execute":true},{"function_name":"venture_cmd.manage_course_cohort(uuid,uuid,uuid,uuid,integer,uuid,text,text,uuid)","owner":"venture_enroller","security_definer":true,"proconfig":["search_path=pg_catalog, pg_temp"],"anon_execute":false,"authenticated_execute":false,"gateway_execute":true}]}
+{"cohort_fixtures":{"groups":0,"members":0,"events":0}}
+{"cohort_privacy":{"direct_groups":false,"direct_audit":false,"internal_execute":false,"audit_update":false}}
+{"cohort_role":{"rolcanlogin":false,"rolsuper":false,"rolbypassrls":false,"forced_rls":true}}

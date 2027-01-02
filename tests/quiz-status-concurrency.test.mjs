@@ -31,7 +31,7 @@ before(async () => {
     assert.ok(state.disposable && state.migrated, 'A migrated loopback-only disposable database is required');
     await client.query('BEGIN');
     await client.query("INSERT INTO venture_data.people(person_id,auth_subject,active,eligible_until) VALUES($1,$2,true,now()+interval '1 day')", [person, subject]);
-    await client.query('INSERT INTO venture_data.organizations(org_id,active) VALUES($1,true)', [org]);
+    await client.query('INSERT INTO venture_data.organizations(org_id,active,approval_state) VALUES($1,true,\'approved\')', [org]);
     await client.query("INSERT INTO venture_data.courses(org_id,course_id,title) VALUES($1,$2,'Quiz race course')", [org, course]);
     await client.query('INSERT INTO venture_data.enrollments(org_id,course_id,person_id,active) VALUES($1,$2,$3,true)', [org, course, person]);
     await client.query('INSERT INTO venture_data.quizzes(org_id,course_id,quiz_id,published) VALUES($1,$2,$3,true)', [org, course, quiz]);
@@ -50,6 +50,7 @@ after(async () => {
       try {
         await client.query('BEGIN');
         await client.query('DELETE FROM venture_data.attempts WHERE org_id=$1', [org]);
+        await client.query('DELETE FROM venture_data.quiz_attempt_policies WHERE org_id=$1', [org]);
         await client.query('DELETE FROM venture_data.studio_quizzes WHERE org_id=$1', [org]);
         await client.query('DELETE FROM venture_data.options WHERE org_id=$1', [org]);
         await client.query('DELETE FROM venture_data.questions WHERE org_id=$1', [org]);

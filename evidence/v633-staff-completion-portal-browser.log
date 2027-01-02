@@ -1,0 +1,29 @@
+ok - automated accessibility checks: public home
+ok - automated accessibility checks: public home dark theme
+ok - dark-theme contrast and animated theme transition
+ok - automated accessibility checks: public home at mobile width
+ok - automated accessibility checks: sign-in
+Synthetic admin access returned HTTP 403.
+ok - automated accessibility checks: student dashboard
+ok - automated accessibility checks: student dashboard dark theme
+ok - automated accessibility checks: workspace search dialog at mobile width
+ok - student searches permitted screens, uses keyboard focus, and can turn off the slash shortcut
+ok - dashboard counts available practice, separates closed quizzes and opens Practice (responses simulated)
+ok - course outline rejects forged subject and anonymous requests
+ok - dashboard error/retry and empty states (responses simulated)
+ok - same-title course navigation keeps course IDs separate (responses simulated)
+ok - automated accessibility checks: student learn
+ok - quiz closes at deadline without submission (responses simulated)
+ok - automated accessibility checks: student practice editor
+ok - automated accessibility checks: student feedback at mobile width
+ok - browser student login, admin MFA denial, enrolled content and lab editor
+ok - unsaved lab changes guard sign-out and workspace switching
+ok - automated accessibility checks: organisation dashboard
+ok - automated accessibility checks: organisation build
+ok - automated accessibility checks: organisation build dark theme
+ok - automated accessibility checks: organisation people
+ok - automated accessibility checks: paged review queue at mobile width
+ok - review pagination retries the same cursor, preserves drafts, deduplicates rows, reaches the last page and clears denied access (responses simulated)
+ok - automated accessibility checks: organisation review
+ok - automated accessibility checks: platform admin overview
+ok - browser MFA, organisation studio, admin access and sign-out

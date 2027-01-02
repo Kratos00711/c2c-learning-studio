@@ -1,0 +1,9 @@
+failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine; check if the path is correct and if the daemon is running: open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.
+failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine; check if the path is correct and if the daemon is running: open //./pipe/dockerDesktopLinuxEngine: The system cannot find the file specified.
+Disposable project cleanup failed
+At C:\2. E Drive\Entrepreneurship\scripts\test-local-restore.ps1:32 char:31
++ ... if ($cleanupExit -ne 0) { throw 'Disposable project cleanup failed' }
++                               ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Disposable project cleanup failed:String) [], RuntimeException
+    + FullyQualifiedErrorId : Disposable project cleanup failed
+ 

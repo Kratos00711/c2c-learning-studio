@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type UIEvent } from 'react';
 import { highlightLabCode, type LabLanguage } from './lab-syntax';
+import { indentCodeSelection } from './lab-editor-editing';
 
 export function LabCodeEditor({ submitted, busy, content, onChange, onSave, onDiscard, defaultLanguage = 'text' }: {
   submitted: boolean; busy: boolean; content: string; onChange: (content: string) => void; onSave?: () => void; onDiscard?: () => void; defaultLanguage?: LabLanguage;
@@ -55,13 +56,11 @@ export function LabCodeEditor({ submitted, busy, content, onChange, onSave, onDi
             if (event.key === 'Escape' && tabIndent) { setTabIndent(false); return; }
             if (event.key !== 'Tab' || !tabIndent || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey || submitted) return;
             event.preventDefault();
-            const start = event.currentTarget.selectionStart;
-            const end = event.currentTarget.selectionEnd;
-            const next = content.slice(0, start) + '  ' + content.slice(end);
-            if (next.length > 65536) return;
-            event.currentTarget.setCustomValidity(new TextEncoder().encode(next).length > 65536 ? 'Submission must be at most 65,536 UTF-8 bytes.' : '');
-            onChange(next);
-            requestAnimationFrame(() => input.current?.setSelectionRange(start + 2, start + 2));
+            const edit = indentCodeSelection(content, event.currentTarget.selectionStart, event.currentTarget.selectionEnd);
+            if (edit.value.length > 65536) return;
+            event.currentTarget.setCustomValidity(new TextEncoder().encode(edit.value).length > 65536 ? 'Submission must be at most 65,536 UTF-8 bytes.' : '');
+            onChange(edit.value);
+            requestAnimationFrame(() => input.current?.setSelectionRange(edit.selectionStart, edit.selectionEnd));
           }} onChange={event => {
             const next = event.target.value;
             event.target.setCustomValidity(new TextEncoder().encode(next).length > 65536 ? 'Submission must be at most 65,536 UTF-8 bytes.' : '');

@@ -16,7 +16,7 @@ export function StudioShell() {
     </header>
     <main id="studio-main" tabIndex={-1} className={`mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:px-8 lg:gap-12 lg:py-16 ${inWorkspace ? '' : 'lg:grid-cols-[0.8fr_1.2fr]'}`}>
       {!inWorkspace && <div>
-        <p className="font-mono text-sm tracking-[.075em] text-accent-text uppercase">c2c / learning studio</p>
+        <p className="font-mono text-sm tracking-[.075em] text-accent-text uppercase">c2c</p>
         <h1 className="mt-4 max-w-md font-display text-4xl leading-tight font-bold sm:text-5xl">Learn by building real things.</h1>
         <p className="mt-5 max-w-md text-muted">Sign in to access your student, organisation or platform admin workspace.</p>
         <p className="mt-5 max-w-md text-sm text-muted">Synthetic development preview · Workspace features appear after access is confirmed.</p>
