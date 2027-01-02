@@ -2,10 +2,11 @@
 
 Versioned development records, newest first. Each document states its own verification scope; historical checkpoints are not claims about current launch readiness.
 
-Latest development checkpoint: [v6.69](CHECKPOINT_v6_69.md), which routes student quiz grade notifications to Practice and lab grade notifications to Feedback. Unit tests, typecheck, production build and the synthetic preview browser regression passed; see the checkpoint for exact scope and limits. Hosted recovery email still needs a synthetic mailbox and callback URL. The immutable v6.32 tag preserves the initial public baseline.
+Latest development checkpoint: [v6.70](CHECKPOINT_v6_70.md), which adds a deterministic auth-token expiry test and accessible keyboard focus for admin organisation approval/status panels. Unit tests, typecheck, production build and the synthetic admin browser regression passed; see the checkpoint for exact scope and limits. Hosted recovery email still needs a synthetic mailbox and callback URL. The immutable v6.32 tag preserves the initial public baseline.
 
 | Checkpoint | Record |
 | --- | --- |
+| 6.70 | [CHECKPOINT_v6_70.md](CHECKPOINT_v6_70.md) |
 | 6.69 | [CHECKPOINT_v6_69.md](CHECKPOINT_v6_69.md) |
 | 6.68 | [CHECKPOINT_v6_68.md](CHECKPOINT_v6_68.md) |
 | 6.67 | [CHECKPOINT_v6_67.md](CHECKPOINT_v6_67.md) |
