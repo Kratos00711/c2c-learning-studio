@@ -13,7 +13,7 @@ Builds on [v6.68](CHECKPOINT_v6_68.md). Student grade notifications now provide 
 - `npm test`: 62/62 passed.
 - `npm run typecheck`: passed.
 - `npm run build`: passed.
-- `npm run preview:browser`: passed against the local app and the configured synthetic preview account. It exercised real sign-in/workspace access and existing UI flows; the notification feed and mark-read API responses were controlled in the browser test. New assertions verified that quiz notification actions open Practice and lab notification actions open Feedback. Automated axe checks passed on the notifications screen at mobile width.
+- `npm run preview:browser`: passed against the local app and the configured synthetic preview account. It exercised real sign-in/workspace access and existing UI flows; the notification feed and mark-read API responses were controlled in the browser test. Assertions verified that quiz notification actions open Practice and both released and corrected lab notification actions open Feedback. Automated axe checks passed on the notifications screen at mobile width.
 - No production database, schema change, or paid infrastructure was used. Docker SQL tests were not required because this checkpoint changes only client navigation and browser assertions.
 
 ## Files
