@@ -25,10 +25,11 @@ async function post(path: string, body: object | undefined, status: number) {
   const response = await fetch(`${origin}/api/${path}`, { method: 'POST', headers: {
     origin, 'content-type': 'application/json', 'x-venture-request': '1', ...(cookie ? { cookie } : {}),
   }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(10000) });
-  assert.equal(response.status, status, `${path} returned ${response.status}`);
   const setCookie = response.headers.get('set-cookie');
   if (setCookie) cookie = setCookie.split(';')[0];
-  return response.json();
+  const payload = await response.json();
+  assert.equal(response.status, status, `${path} returned ${response.status} (${typeof payload?.error === 'string' ? payload.error : 'no error code'})`);
+  return payload;
 }
 async function resetPreviewSubmitBudget() {
   const client = new Client(adminConfig);
@@ -69,27 +70,32 @@ try {
   assert.ok(Array.isArray(courses.result) && courses.result.length === 1, 'Preview course missing');
   const courseId = courses.result[0].courseId;
   const quizCatalog = await post('workflow/studioQuizCatalogPage', { orgId: org, courseId, after: null }, 200);
-  assert.ok(Array.isArray(quizCatalog.result?.quizzes) && quizCatalog.result.quizzes.length === 1, 'Cursor quiz catalog missing');
-  assert.equal(quizCatalog.result.nextAfter, null, 'Short quiz catalog should not expose a continuation cursor');
+  assert.ok(Array.isArray(quizCatalog.result?.quizzes) && quizCatalog.result.quizzes.some((item: { title: string }) => item.title === 'Check your understanding'), 'Preview quiz missing from cursor catalog');
+  assert.equal(quizCatalog.result.nextAfter, null, 'Short preview quiz catalog should not expose a continuation cursor');
   const labCatalog = await post('workflow/studioLabCatalogPage', { orgId: org, courseId, after: null }, 200);
-  assert.ok(Array.isArray(labCatalog.result?.labs) && labCatalog.result.labs.length === 1, 'Cursor lab catalog missing');
-  assert.equal(labCatalog.result.nextAfter, null, 'Short lab catalog should not expose a continuation cursor');
+  assert.ok(Array.isArray(labCatalog.result?.labs) && labCatalog.result.labs.some((item: { title: string }) => item.title === 'Introduce your project'), 'Preview lab missing from cursor catalog');
+  assert.equal(labCatalog.result.nextAfter, null, 'Short preview lab catalog should not expose a continuation cursor');
   await post('workflow/studioQuizCatalogPage', { orgId: org, courseId, after: { title: 'incomplete' } }, 400);
   await post('workflow/studioLabCatalogPage', { orgId: org, courseId, after: { title: 'incomplete' } }, 400);
   const lessonCatalog = await post('workflow/studioLessonPage', { orgId: org, courseId, after: null }, 200);
-  assert.ok(Array.isArray(lessonCatalog.result?.lessons) && lessonCatalog.result.lessons.length === 1, 'Cursor lesson catalog missing');
-  assert.equal(lessonCatalog.result.nextAfter, null, 'Short lesson catalog should not expose a continuation cursor');
+  assert.ok(Array.isArray(lessonCatalog.result?.lessons) && lessonCatalog.result.lessons.some((item: { title: string }) => item.title === 'Your first lesson'), 'Preview lesson missing from cursor catalog');
+  assert.equal(lessonCatalog.result.nextAfter, null, 'Short preview lesson catalog should not expose a continuation cursor');
   await post('workflow/studioLessonPage', { orgId: org, courseId, after: { unpositioned: true } }, 400);
-  for (const action of ['studioLessons', 'studioQuizzes', 'studioLabs']) {
+  for (const [action, expectedTitle] of [['studioLessons', 'Your first lesson'], ['studioQuizzes', 'Check your understanding'], ['studioLabs', 'Introduce your project']]) {
     const payload = await post(`workflow/${action}`, { orgId: org, courseId }, 200);
-    assert.ok(Array.isArray(payload.result) && payload.result.length === 1, `Preview ${action} missing`);
+    assert.ok(Array.isArray(payload.result) && payload.result.some((item: { title: string }) => item.title === expectedTitle), `Preview ${action} seed content missing`);
   }
   cleanupNeeded = true;
   const lab = await post('workflow/createLab', { orgId: org, courseId, title: testTitle, instructions: 'Disposable source-text verification' }, 200);
   assert.ok(typeof lab.result === 'string', 'Test lab was not created');
+  const visibleLabs = await post('workflow/studentLabPage', { orgId: org, after: null }, 200);
+  assert.ok(visibleLabs.result?.labs?.some((item: { labId: string }) => item.labId === lab.result), 'Enrolled preview learner cannot see the newly created lab');
+  const visibleDraft = await post('workflow/labDraft', { orgId: org, labId: lab.result }, 200);
+  assert.equal(visibleDraft.result?.version, 0, 'New lab does not expose an empty student draft');
   await post('auth/sign-out', undefined, 200);
   cookie = undefined;
   await post('auth/sign-in', { email, password }, 200);
+  await post(`workspaces/student/${org}`, undefined, 200);
   await resetPreviewSubmitBudget();
   const initial = await post('workflow/labDraft', { orgId: org, labId: lab.result }, 200);
   assert.equal(initial.result?.version, 0);
@@ -102,8 +108,8 @@ try {
   assert.equal(retried.result?.version, 1);
   const conflict = await post('workflow/saveLabDraft', { ...saveBody, content: 'stale edit' }, 409);
   assert.equal(conflict.error, 'draft_conflict');
-  const otherDraft = await post('workflow/labDraft', { orgId: randomUUID(), labId: lab.result }, 200);
-  assert.equal(otherDraft.result, null);
+  const otherDraft = await post('workflow/labDraft', { orgId: randomUUID(), labId: lab.result }, 403);
+  assert.equal(otherDraft.error, 'not_permitted', 'Unknown tenant draft reads must be denied');
   const discarded = await post('workflow/discardLabDraft', { orgId: org, labId: lab.result, version: 1 }, 200);
   assert.equal(discarded.result?.version, 2);
   assert.equal(discarded.result?.content, null);
@@ -126,8 +132,8 @@ try {
   const restored = await post('workflow/labSubmission', { orgId: org, labId: lab.result }, 200);
   assert.equal(restored.result?.submissionId, receipt.result);
   assert.equal(restored.result?.content, code);
-  const otherTenant = await post('workflow/labSubmission', { orgId: randomUUID(), labId: lab.result }, 200);
-  assert.equal(otherTenant.result, null, 'Submission leaked across tenants');
+  const otherTenant = await post('workflow/labSubmission', { orgId: randomUUID(), labId: lab.result }, 403);
+  assert.equal(otherTenant.error, 'not_permitted', 'Unknown tenant submission reads must be denied');
   await post('workflow/labSubmission', { orgId: org, labId: lab.result, subject }, 400);
   const studentCookie = cookie;
   cookie = undefined;

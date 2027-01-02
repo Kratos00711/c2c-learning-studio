@@ -70,8 +70,10 @@ export function StudentAccount({ orgId }: { orgId: string }) {
       </div>
       <div className="rounded-[10px] border border-line bg-bg p-3">
         <dt className="font-mono text-xs text-muted uppercase">Eligibility</dt>
-        <dd className="mt-1 font-medium">{state.value.eligible ? 'Eligible' : 'Not currently eligible'}</dd>
-        <p className="mt-1 text-sm text-muted">Until {readableDate(state.value.eligibleUntil)}</p>
+        <dd className="mt-1 font-medium">
+          {state.value.eligible ? 'Eligible' : 'Not currently eligible'}
+          <p className="mt-1 text-sm font-normal text-muted">Until {readableDate(state.value.eligibleUntil)}</p>
+        </dd>
       </div>
       <div className="rounded-[10px] border border-line bg-bg p-3">
         <dt className="font-mono text-xs text-muted uppercase">Course enrollment</dt>
