@@ -28,7 +28,7 @@ function PublicPage({ section, title, introduction, children }: {
       {children}
     </main>
     <footer className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-5 text-sm text-muted sm:px-10">
-      <span className="font-mono">c2c / LEARNING STUDIO</span>
+      <span className="font-mono">c2c</span>
       <div className="flex flex-wrap gap-4"><a className="min-h-11 inline-flex items-center hover:text-ink" href="/about">About</a><a className="min-h-11 inline-flex items-center hover:text-ink" href="/contact">Contact</a><a className="min-h-11 inline-flex items-center hover:text-ink" href="/studio">Open workspace <Icon name="diagonal" size={14}/></a></div>
     </footer>
     <WaterLayer wave={water.wave} />

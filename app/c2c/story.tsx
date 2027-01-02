@@ -52,7 +52,7 @@ const narratives=[
   ['06 / CONTACT','Open a line.','Ask about a cohort, the platform, or how your organisation can teach with c2c.'],
 ];
 export function Footer() {
-  return <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line py-5 text-sm text-muted"><span className="font-mono">c2c / LEARNING STUDIO</span><span>Policies and support are being prepared.</span></footer>
+  return <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-line py-5 text-sm text-muted"><span className="font-mono">c2c</span><span>Policies and support are being prepared.</span></footer>
 }
 export default function HomeStory({go,onChapter,wave}:{go:(path:string)=>void,onChapter:(i:number)=>void,wave:Water['wave']}) {
   const ref=useRef<HTMLElement>(null);

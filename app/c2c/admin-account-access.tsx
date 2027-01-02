@@ -102,7 +102,7 @@ export function AdminAccountAccess() {
     </form>}
     {eligibilityTarget && <form onSubmit={renewEligibility} className="grid gap-3 rounded-[10px] border border-line bg-bg p-3">
       <h3 className="font-display font-bold">Renew account eligibility</h3><p className="break-all font-mono text-xs">{eligibilityTarget.accountId}</p>
-      <p className="text-sm text-muted">This extends Venture access eligibility for this active account. It does not reactivate an account or grant organisation membership. Maximum renewal is 365 days.</p>
+      <p className="text-sm text-muted">This extends platform access eligibility for this active account. It does not reactivate an account or grant organisation membership. Maximum renewal is 365 days.</p>
       <label>Renew for<select aria-label="Renew eligibility for" value={eligibilityPending?.days ?? eligibilityDays} disabled={busy || !!eligibilityPending} onChange={event => setEligibilityDays(Number(event.target.value))}>
         {[30, 90, 180, 365].map(days => <option key={days} value={days}>{days} days</option>)}
       </select></label>

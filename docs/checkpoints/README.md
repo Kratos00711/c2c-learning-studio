@@ -2,10 +2,11 @@
 
 Versioned development records, newest first. Each document states its own verification scope; historical checkpoints are not claims about current launch readiness.
 
-Latest work-branch checkpoint: [v6.74](CHECKPOINT_v6_74.md), which adds course-scoped staff assignment, separate grading and manager permissions, concurrency control and an audited history. Docker PostgreSQL/concurrency/restore, browser, typecheck/build and hosted synthetic workflow checks passed. The public default branch remains at v6.32 while the later product branch is under review; see each checkpoint and pull request for its exact integration status. Hosted recovery email still needs a synthetic mailbox and callback URL. The immutable v6.32 tag preserves the initial public baseline.
+Latest work-branch checkpoint: [v6.75](CHECKPOINT_v6_75.md), which completes the visible app branding pass so public, access, studio and support chrome display only `c2c`. Unit, typecheck, build and browser regression passed. The public default branch remains at v6.32 while the later product branch is under review; see each checkpoint and pull request for its exact integration status. Hosted recovery email still needs a synthetic mailbox and callback URL. The immutable v6.32 tag preserves the initial public baseline.
 
 | Checkpoint | Record |
 | --- | --- |
+| 6.75 | [CHECKPOINT_v6_75.md](CHECKPOINT_v6_75.md) |
 | 6.74 | [CHECKPOINT_v6_74.md](CHECKPOINT_v6_74.md) |
 | 6.73 | [CHECKPOINT_v6_73.md](CHECKPOINT_v6_73.md) |
 | 6.72 | [CHECKPOINT_v6_72.md](CHECKPOINT_v6_72.md) |
