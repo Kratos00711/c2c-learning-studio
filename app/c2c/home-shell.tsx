@@ -46,7 +46,7 @@ export function HomeShell() {
     </nav>
     <main id="home-main" tabIndex={-1} className="md:ml-[72px]">
       <span className="sr-only">Learning workspaces</span>
-      <HomeStory go={() => window.location.assign('/studio')} onChapter={setChapter} wave={water.wave} />
+      <HomeStory go={path => window.location.assign(path)} onChapter={setChapter} wave={water.wave} />
     </main>
     <WaterLayer wave={water.wave} />
   </div>;
