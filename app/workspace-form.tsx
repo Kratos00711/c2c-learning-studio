@@ -162,6 +162,16 @@ export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boo
     setRecoveryMode(false);
   }
 
+  async function signOutEverywhere() {
+    if (!allowLeavingWorkspace() || !window.confirm('This will sign out this account on every device. Continue?')) return;
+    const result = await post('/api/auth/sign-out-all', 'Signed out on all devices.');
+    if (!result) return;
+    updateActive(null);
+    setOrganisations([]);
+    setWorkspace('student');
+    setRecoveryMode(false);
+  }
+
   async function checkWorkspace(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!allowLeavingWorkspace()) return;
@@ -199,6 +209,7 @@ export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boo
           }}>{recoveryMode ? 'Password reset form open' : 'Reset password'}</button>}
           {account?.status === 'ready' && !account.value.mfaVerified && <button type="button" className="secondary" disabled={busy} onClick={() => void beginTotpSetup()}>Set up authenticator</button>}
           <button type="button" className="secondary" disabled={busy} onClick={() => void signOut()}>Sign out</button>
+          <button type="button" className="secondary" disabled={busy} onClick={() => void signOutEverywhere()}>Sign out on all devices</button>
         </div>
         {pendingTotpFactors.length > 0 && <div className="mt-4 grid gap-2 border-t border-line pt-4">
           <h3 className="font-display text-lg font-bold">Unfinished authenticator setup</h3>

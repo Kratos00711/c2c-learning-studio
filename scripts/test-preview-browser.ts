@@ -541,14 +541,14 @@ try {
   await page.getByRole('button', { name: 'Account and workspace' }).click();
   stage = 'unsaved lab navigation guard';
   page.once('dialog', dialog => void dialog.dismiss());
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(studentNav).toBeVisible();
   page.once('dialog', dialog => void dialog.dismiss());
   await workspace.selectOption('organisation');
   await expect(workspace).toHaveValue('student');
   await expect(studentNav).toBeVisible();
   page.once('dialog', dialog => void dialog.accept());
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(status).toHaveText('Signed out.');
   console.log('ok - unsaved lab changes guard sign-out and workspace switching');
   // The provider will not accept reuse of a TOTP within its current window.
@@ -805,9 +805,15 @@ try {
   await accessibility('platform admin overview');
   stage = 'signing out after MFA';
   await page.getByRole('button', { name: 'Account and workspace' }).click();
-  await page.getByRole('button', { name: 'Sign out' }).click();
-  await expect(status).toHaveText('Signed out.');
-  console.log('ok - browser MFA, organisation studio, admin access and sign-out');
+  await page.route('**/api/auth/sign-out-all', async route => {
+    assert.equal(route.request().method(), 'POST');
+    return route.fulfill({ json: { signedOut: true, scope: 'global' } });
+  });
+  page.once('dialog', dialog => void dialog.accept());
+  await page.getByRole('button', { name: 'Sign out on all devices' }).click();
+  await expect(status).toHaveText('Signed out on all devices.');
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+  console.log('ok - browser MFA, organisation studio, admin access and all-device sign-out UI');
 } catch (error) {
   // Do not dump request bodies, cookies, credentials or MFA values on failure.
   if (error instanceof Error) console.error('Browser assertion:', error.message.split('\n').slice(0, 8).join(' '));

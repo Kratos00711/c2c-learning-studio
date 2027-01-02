@@ -1234,6 +1234,17 @@ async function smoke() {
     await post('sign-out revokes the real Supabase session', 'auth/sign-out', 200, studentCookie);
     await post('the signed-out token can no longer reach the app', studentPath, 401, studentCookie);
 
+    const firstSession = await auth.signInWithPassword(login);
+    const secondSession = await auth.signInWithPassword(login);
+    assert.ok(!firstSession.error && firstSession.data.session && !secondSession.error && secondSession.data.session,
+      'Two independent synthetic sessions are required for global sign-out verification');
+    assert.notEqual(firstSession.data.session.access_token, secondSession.data.session.access_token,
+      'Global sign-out test sessions must be distinct');
+    await post('global sign-out clears the active device', 'auth/sign-out-all', 200,
+      `venture-session=${firstSession.data.session.access_token}`);
+    await post('global sign-out revokes another device session', 'workspaces/list', 401,
+      `venture-session=${secondSession.data.session.access_token}`, { workspace: 'student' });
+
     const loginResult = await auth.signInWithPassword(login);
     assert.ok(!loginResult.error && loginResult.data.user?.id === subject && loginResult.data.session, 'Synthetic MFA enrollment sign-in failed');
     sdkSession = true;

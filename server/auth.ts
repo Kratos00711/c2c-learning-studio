@@ -107,9 +107,9 @@ export async function completePasswordRecovery(access: string, refresh: string, 
   return { ok: true as const };
 }
 
-export async function revokeSession(token: string) {
+export async function revokeSession(token: string, scope: 'local' | 'global' = 'local') {
   const { auth } = authProvider();
-  const { error } = await auth.admin.signOut(token, 'local');
+  const { error } = await auth.admin.signOut(token, scope);
   if (!error || error.status === 401 || error.status === 404) return;
   // Auth can report a dangling session foreign key when a prior sign-out or
   // factor cleanup already removed the session. Treat that as success only
