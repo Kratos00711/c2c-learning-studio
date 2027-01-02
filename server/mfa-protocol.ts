@@ -59,12 +59,12 @@ export async function beginTotpSetup(config: MfaProviderConfig, token: string, f
   const pending = factors.filter(item => item.status === 'unverified').map(item => item.id);
   if (pending.length) return { state: 'pending', factorIds: pending };
 
-  const factor = await request<{ id?: unknown; status?: unknown; factor_type?: unknown; totp?: { qr_code?: unknown; secret?: unknown; uri?: unknown } }>(
+  const factor = await request<{ id?: unknown; type?: unknown; totp?: { qr_code?: unknown; secret?: unknown; uri?: unknown } }>(
     config, token, 'factors', 'POST', { factor_type: 'totp', friendly_name: 'c2c authenticator', issuer: 'c2c' }, fetcher);
   const rawQr = typeof factor.totp?.qr_code === 'string' ? factor.totp.qr_code : '';
   const secret = typeof factor.totp?.secret === 'string' ? factor.totp.secret : '';
   const uri = typeof factor.totp?.uri === 'string' ? factor.totp.uri : '';
-  if (typeof factor.id !== 'string' || !uuid.test(factor.id) || factor.status !== 'unverified' || factor.factor_type !== 'totp'
+  if (typeof factor.id !== 'string' || !uuid.test(factor.id) || factor.type !== 'totp'
       || !/^[A-Z2-7]{16,256}={0,6}$/.test(secret) || !/^otpauth:\/\/totp\/[\x21-\x7e]{1,900}$/.test(uri)) {
     throw new MfaProviderError(502);
   }

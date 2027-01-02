@@ -21,7 +21,7 @@ test('TOTP enrollment returns a one-time setup secret and validated SVG QR data'
   const result = await beginTotpSetup(config, 'header.payload.signature', async (url, init) => {
     calls.push({ url: String(url), init });
     if (calls.length === 1) return response({ factors: [] });
-    return response({ id: factorId, factor_type: 'totp', status: 'unverified', totp: {
+    return response({ id: factorId, type: 'totp', totp: {
       qr_code: '<svg xmlns="http://www.w3.org/2000/svg"><rect width="4" height="4"/></svg>',
       secret,
       uri: 'otpauth://totp/c2c%3Astudent%40example.test?secret=JBSWY3DPEHPK3PXP&issuer=c2c',
@@ -58,7 +58,7 @@ test('an unfinished TOTP factor is returned for explicit cancellation before res
 test('TOTP setup does not pass provider SVG with external references or active markup to the browser', async () => {
   const result = await beginTotpSetup(config, 'header.payload.signature', async (_url, init) =>
     String(init?.method) === 'GET' ? response({ factors: [] }) : response({
-      id: factorId, factor_type: 'totp', status: 'unverified',
+      id: factorId, type: 'totp', status: 'unverified',
       totp: { qr_code: '<svg><image href="https://tracker.invalid/pixel"/></svg>', secret, uri: 'otpauth://totp/c2c?secret=JBSWY3DPEHPK3PXP' },
     }));
   assert.equal(result.state, 'created');
@@ -68,7 +68,7 @@ test('TOTP setup does not pass provider SVG with external references or active m
 test('malformed enrollment details fail closed', async () => {
   await assert.rejects(() => beginTotpSetup(config, 'header.payload.signature', async (_url, init) =>
     String(init?.method) === 'GET' ? response({ factors: [] }) : response({
-      id: factorId, factor_type: 'totp', status: 'unverified',
+      id: factorId, type: 'totp', status: 'unverified',
       totp: { secret: 'not-a-secret', uri: 'javascript:alert(1)' },
     })), MfaProviderError);
 });

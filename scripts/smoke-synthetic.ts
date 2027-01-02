@@ -1119,6 +1119,7 @@ async function smoke() {
   let subject: string | undefined;
   let fixtureCommitted = false;
   let factorId: string | undefined;
+  let cleanupFactorsAllowed = false;
   let sdkSession = false;
   try {
     await owner.connect();
@@ -1234,60 +1235,69 @@ async function smoke() {
     await post('the signed-out token can no longer reach the app', studentPath, 401, studentCookie);
 
     const loginResult = await auth.signInWithPassword(login);
-    assert.ok(!loginResult.error && loginResult.data.user?.id === subject, 'Synthetic MFA enrollment sign-in failed');
+    assert.ok(!loginResult.error && loginResult.data.user?.id === subject && loginResult.data.session, 'Synthetic MFA enrollment sign-in failed');
     sdkSession = true;
     const priorFactors = await auth.mfa.listFactors();
     assert.ok(!priorFactors.error && priorFactors.data.all.length === 0, 'Use a dedicated account without existing factors');
-    const enrolled = await auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Venture disposable smoke test' });
-    assert.ok(!enrolled.error && enrolled.data.type === 'totp', 'Synthetic TOTP enrollment failed');
-    factorId = enrolled.data.id;
-    const secret = enrolled.data.totp.secret;
+    cleanupFactorsAllowed = true;
+    const sessionCookie = `venture-session=${loginResult.data.session.access_token}`;
+    const enrolled = await post('self-service MFA setup begins through the app API', 'auth/mfa', 200, sessionCookie, { action: 'begin' });
+    assert.equal(enrolled.payload.state, 'created', 'Self-service MFA setup should create a pending factor');
+    const setup = enrolled.payload.setup as { factorId?: unknown; secret?: unknown } | undefined;
+    assert.ok(setup && typeof setup.factorId === 'string' && typeof setup.secret === 'string', 'Self-service setup should return a factor ID and one-time secret');
+    factorId = setup.factorId;
+    const secret = setup.secret;
     if (Date.now() % 30_000 > 25_000) await delay(30_000 - Date.now() % 30_000 + 200);
     const enrollmentStep = Math.floor(Date.now() / 30_000);
-    const verified = await auth.mfa.challengeAndVerify({ factorId, code: totp(secret, enrollmentStep) });
-    assert.ok(!verified.error, 'Synthetic TOTP enrollment verification failed');
+    const verified = await post('self-service MFA verifies a TOTP code through the app API', 'auth/mfa', 200, sessionCookie,
+      { action: 'verify', factorId, code: totp(secret, enrollmentStep) });
+    const verifiedCookie = verified.cookie;
+    if (!verifiedCookie?.startsWith('venture-session=')) throw new Error('Successful enrollment did not replace the app session cookie');
+    const promoted = await auth.setSession({ access_token: verifiedCookie.slice('venture-session='.length), refresh_token: loginResult.data.session.refresh_token });
+    assert.ok(!promoted.error && promoted.data.session?.user.id === subject, 'MFA-promoted session should remain bound to the same synthetic user');
 
     // The previous code has already been used to confirm enrollment.
     await delay(Math.max(0, (enrollmentStep + 1) * 30_000 + 350 - Date.now()));
-    const { cookie: staffCookie } = await post('real TOTP sign-in completes through the built app', 'auth/sign-in', 200, undefined,
+    const { cookie: signedInStaffCookie } = await post('real TOTP sign-in completes through the built app', 'auth/sign-in', 200, undefined,
       { ...login, code: totp(secret, Math.floor(Date.now() / 30_000)) });
-    assert.ok(staffCookie && staffCookie.startsWith('venture-session='));
-    const staffList = await post('MFA member discovers only own organisations', 'workspaces/list', 200, staffCookie, { workspace: 'organisation' });
+    assert.ok(signedInStaffCookie && signedInStaffCookie.startsWith('venture-session='));
+    const staffCookie = signedInStaffCookie;
+    const staffList = await post('MFA member discovers only own organisations', 'workspaces/list', 200, signedInStaffCookie, { workspace: 'organisation' });
     assert.deepEqual(staffList.payload.workspaces, [{ organisationId: ownOrg }]);
-    await post('MFA and organisation membership grant access to the own tenant', staffPath, 200, staffCookie);
-    await post('MFA does not grant cross-tenant organisation access', 'workspaces/organisation/' + otherOrg, 403, staffCookie);
-    await post('MFA does not grant a platform admin role', 'workspaces/admin', 403, staffCookie);
-    await post('admin overview rejects forged actor input', 'workflow/adminOrganisations', 400, staffCookie, { subject });
-    await post('admin page rejects forged actor input', 'workflow/adminOrganisationPage', 400, staffCookie, { after: null, subject });
-    await post('MFA non-admin cannot list organisations', 'workflow/adminOrganisations', 403, staffCookie, {});
-    await post('MFA non-admin cannot page organisations', 'workflow/adminOrganisationPage', 403, staffCookie, { after: null });
-    await post('MFA non-admin cannot change organisation status', 'workflow/adminSetOrganisationStatus', 403, staffCookie, deniedStatus);
+    await post('MFA and organisation membership grant access to the own tenant', staffPath, 200, signedInStaffCookie);
+    await post('MFA does not grant cross-tenant organisation access', 'workspaces/organisation/' + otherOrg, 403, signedInStaffCookie);
+    await post('MFA does not grant a platform admin role', 'workspaces/admin', 403, signedInStaffCookie);
+    await post('admin overview rejects forged actor input', 'workflow/adminOrganisations', 400, signedInStaffCookie, { subject });
+    await post('admin page rejects forged actor input', 'workflow/adminOrganisationPage', 400, signedInStaffCookie, { after: null, subject });
+    await post('MFA non-admin cannot list organisations', 'workflow/adminOrganisations', 403, signedInStaffCookie, {});
+    await post('MFA non-admin cannot page organisations', 'workflow/adminOrganisationPage', 403, signedInStaffCookie, { after: null });
+    await post('MFA non-admin cannot change organisation status', 'workflow/adminSetOrganisationStatus', 403, signedInStaffCookie, deniedStatus);
     await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject=$1", [subject]);
     await owner.query('INSERT INTO venture_data.platform_admins(person_id,active) VALUES($1,true)', [person]);
     try {
-      const adminOverview = await post('active MFA administrator sees organisation overview', 'workflow/adminOrganisations', 200, staffCookie, {});
-      const adminPage = await post('active MFA administrator pages organisation overview', 'workflow/adminOrganisationPage', 200, staffCookie, { after: null });
+      const adminOverview = await post('active MFA administrator sees organisation overview', 'workflow/adminOrganisations', 200, signedInStaffCookie, {});
+      const adminPage = await post('active MFA administrator pages organisation overview', 'workflow/adminOrganisationPage', 200, signedInStaffCookie, { after: null });
       assert.ok(adminPage.payload.result.organisations.some((item: { organisationId: string; active: boolean }) => item.organisationId === ownOrg && item.active));
       assert.equal(Array.isArray(adminPage.payload.result.organisations), true);
       assert.equal(typeof adminPage.payload.result.nextAfter === 'string' || adminPage.payload.result.nextAfter === null, true);
       assert.ok(adminOverview.payload.result.some((item: { organisationId: string; active: boolean }) => item.organisationId === ownOrg && item.active));
       assert.ok(adminOverview.payload.result.every((item: object) => Object.keys(item).sort().join(',') === 'active,organisationId'));
-      await post('organisation status rejects forged actor input', 'workflow/adminSetOrganisationStatus', 400, staffCookie, { ...deniedStatus, subject });
-      const suspended = await post('administrator suspends synthetic organisation', 'workflow/adminSetOrganisationStatus', 200, staffCookie, deniedStatus);
+      await post('organisation status rejects forged actor input', 'workflow/adminSetOrganisationStatus', 400, signedInStaffCookie, { ...deniedStatus, subject });
+      const suspended = await post('administrator suspends synthetic organisation', 'workflow/adminSetOrganisationStatus', 200, signedInStaffCookie, deniedStatus);
       assert.deepEqual(suspended.payload.result, { organisationId: ownOrg, active: false, changed: true, replayed: false });
-      await post('suspended organisation denies existing staff session', staffPath, 403, staffCookie);
-      const suspendRetry = await post('suspension request retries idempotently', 'workflow/adminSetOrganisationStatus', 200, staffCookie, deniedStatus);
+      await post('suspended organisation denies existing staff session', staffPath, 403, signedInStaffCookie);
+      const suspendRetry = await post('suspension request retries idempotently', 'workflow/adminSetOrganisationStatus', 200, signedInStaffCookie, deniedStatus);
       assert.equal(suspendRetry.payload.result.replayed, true);
-      await post('status request id cannot be reused with different intent', 'workflow/adminSetOrganisationStatus', 409, staffCookie, { ...deniedStatus, active: true });
+      await post('status request id cannot be reused with different intent', 'workflow/adminSetOrganisationStatus', 409, signedInStaffCookie, { ...deniedStatus, active: true });
       const restore = { ...deniedStatus, active: true, requestId: randomUUID(), reason: 'Synthetic restore' };
-      await post('administrator reactivates synthetic organisation', 'workflow/adminSetOrganisationStatus', 200, staffCookie, restore);
-      await post('reactivated organisation restores staff access', staffPath, 200, staffCookie);
+      await post('administrator reactivates synthetic organisation', 'workflow/adminSetOrganisationStatus', 200, signedInStaffCookie, restore);
+      await post('reactivated organisation restores staff access', staffPath, 200, signedInStaffCookie);
       const { rows: [audit] } = await owner.query('SELECT count(*)::int AS events FROM venture_audit.organisation_status_events WHERE org_id=$1 AND actor=$2', [ownOrg, person]);
       assert.equal(audit.events, 2, 'Status changes must produce exactly two audit events');
       await owner.query('UPDATE venture_data.platform_admins SET active=false WHERE person_id=$1', [person]);
-      await post('revoked administrator cannot list organisations', 'workflow/adminOrganisations', 403, staffCookie, {});
-      await post('revoked administrator cannot page organisations', 'workflow/adminOrganisationPage', 403, staffCookie, { after: null });
-      await post('revoked administrator cannot change organisation status', 'workflow/adminSetOrganisationStatus', 403, staffCookie, { ...restore, requestId: randomUUID() });
+      await post('revoked administrator cannot list organisations', 'workflow/adminOrganisations', 403, signedInStaffCookie, {});
+      await post('revoked administrator cannot page organisations', 'workflow/adminOrganisationPage', 403, signedInStaffCookie, { after: null });
+      await post('revoked administrator cannot change organisation status', 'workflow/adminSetOrganisationStatus', 403, signedInStaffCookie, { ...restore, requestId: randomUUID() });
     } finally { await owner.query('DELETE FROM venture_data.platform_admins WHERE person_id=$1', [person]); }
     await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject=$1", [subject]);
     if (workflow) await runWorkflow(owner, staffCookie);
@@ -1298,7 +1308,12 @@ async function smoke() {
     app?.kill();
     try {
       try {
-        if (factorId && subject) await unenrollSmokeFactor(auth, subject, factorId);
+        if (subject && cleanupFactorsAllowed) {
+          const factors = await auth.mfa.listFactors();
+          if (factors.error) throw factors.error;
+          const disposable = factors.data.all.filter(item => item.factor_type === 'totp').map(item => item.id);
+          for (const id of disposable) await unenrollSmokeFactor(auth, subject, id);
+        }
       } finally {
         if (sdkSession) await auth.signOut({ scope: 'local' });
       }
