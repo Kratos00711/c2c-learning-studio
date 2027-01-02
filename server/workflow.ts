@@ -132,6 +132,7 @@ const commands = {
   reviewLabWithRubric: 'SELECT venture_cmd.review_text_lab_with_rubric($1::uuid,$2::uuid,$3::uuid,$4::jsonb,$5::text) AS result',
   createSupportRequest: 'SELECT venture_cmd.create_support_request($1::uuid,$2::uuid,$3::text,$4::uuid,$5::text,$6::text,$7::text) AS result',
   supportRequestPage: 'SELECT venture_cmd.support_request_page($1::uuid,$2::uuid,$3::text,$4::timestamptz,$5::uuid) AS result',
+  studentSupportRequestDetail: 'SELECT venture_cmd.student_support_request_detail($1::uuid,$2::uuid,$3::uuid) AS result',
   adminSupportRequestPage: 'SELECT venture_cmd.admin_support_request_page($1::uuid,$2::timestamptz,$3::uuid) AS result',
   respondSupportRequest: 'SELECT venture_cmd.respond_support_request($1::uuid,$2::uuid,$3::int,$4::uuid,$5::text,$6::text) AS result',
   releaseLab: 'SELECT venture_cmd.release_lab_grade($1::uuid,$2::uuid,$3::uuid) AS result',
@@ -190,6 +191,8 @@ function fields(command: keyof typeof commands, value: unknown): unknown[] | nul
     if(count!==3||!id(body.orgId)||!['student','organisation'].includes(String(body.workspace))||!(cursor===null||(cursor&&typeof cursor==='object'&&!Array.isArray(cursor)&&Object.keys(cursor).length===2&&utcTime((cursor as Record<string,unknown>).createdAt)&&id((cursor as Record<string,unknown>).ticketId))))return null;
     return [body.orgId,body.workspace,cursor===null?null:(cursor as {createdAt:string}).createdAt,cursor===null?null:(cursor as {ticketId:string}).ticketId];
   }
+  if (command === 'studentSupportRequestDetail')
+    return count===2&&id(body.orgId)&&id(body.ticketId)?[body.orgId,body.ticketId]:null;
   if (command === 'createSupportRequest') {
     if(count!==6||!id(body.orgId)||!['student','organisation'].includes(String(body.workspace))||!id(body.ticketId)||!['support','complaint'].includes(String(body.category))||!label(body.title,120)||typeof body.details!=='string'||!body.details.trim()||body.details.length>4000||body.details.includes('\u0000'))return null;
     return [body.orgId,body.workspace,body.ticketId,body.category,body.title.trim(),body.details.trim()];
