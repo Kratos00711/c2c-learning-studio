@@ -593,7 +593,7 @@ try {
     {id:'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',type:'lab_grade_released',courseId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',courseTitle:'Browser course',labTitle:'Released lab',occurredAt:'2026-01-01T00:00:00.000Z',read:notificationsRead},
     {id:'cccccccc-cccc-4ccc-8ccc-cccccccccccc',type:'lab_grade_corrected',courseId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',courseTitle:'Browser course',labTitle:'Corrected lab',occurredAt:'2026-01-02T00:00:00.000Z',read:notificationsRead},
     {id:'dddddddd-dddd-4ddd-8ddd-dddddddddddd',type:'quiz_grade_released',courseId:'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',courseTitle:'Browser course',quizTitle:'Released quiz',occurredAt:'2026-01-03T00:00:00.000Z',read:notificationsRead},
-    {id:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',type:'support_response',supportTitle:'Browser support response fixture',occurredAt:'2026-01-04T00:00:00.000Z',read:notificationsRead},
+    {id:'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',type:'support_response',occurredAt:'2026-01-04T00:00:00.000Z',read:notificationsRead},
   ],nextAfter:null,unreadCount:notificationsRead?0:4}}}));
   const supportNotificationTicket='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
   const supportNotificationResponse='The support team has replied to this synthetic request.';
@@ -611,7 +611,7 @@ try {
   await expect(notificationPanel.getByText('Lab grade released')).toBeVisible();
   await expect(notificationPanel.getByText('Lab grade correction approved')).toBeVisible();
   await expect(notificationPanel.getByText('Quiz grade released')).toBeVisible();
-  await expect(notificationPanel.getByText('Support request answered')).toBeVisible();
+  await expect(notificationPanel.getByText('Support response received')).toBeVisible();
   await expect(notificationPanel.getByText('Released quiz',{exact:true})).toBeVisible();
   await expect(notificationPanel.getByText('4 unread')).toBeVisible();
   await notificationPanel.getByRole('listitem').filter({ hasText: 'Released quiz' }).getByRole('button', { name: 'Open Practice' }).click();
@@ -624,7 +624,7 @@ try {
   await expect(studentNav.getByRole('button', { name: 'Feedback', exact: true })).toHaveAttribute('aria-current', 'page');
   await studentNav.getByRole('button', { name: 'Notifications', exact: true }).click();
   const supportResponsePage = page.waitForResponse(response => new URL(response.url()).pathname === '/api/workflow/supportRequestPage');
-  await notificationPanel.getByRole('listitem').filter({ hasText: 'Browser support response fixture' }).getByRole('button', { name: 'Open Support' }).click();
+  await notificationPanel.getByRole('listitem').filter({ hasText: 'Support response received' }).getByRole('button', { name: 'Open Support' }).click();
   assert.equal((await supportResponsePage).status(), 200, 'Support notification should load the requester support page');
   await expect(studentNav.getByRole('button', { name: 'Support', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByText(supportNotificationResponse, { exact: true })).toBeVisible();

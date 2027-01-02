@@ -5,7 +5,7 @@ import { sendWorkflow } from '../workflow-http';
 
 type Notification = { id: string; occurredAt: string; read: boolean } & (
   | { type: 'lab_grade_released' | 'lab_grade_corrected' | 'quiz_grade_released'; courseId: string; courseTitle: string; labTitle: string | null; quizTitle: string | null }
-  | { type: 'support_response'; supportTitle: string }
+  | { type: 'support_response' }
 );
 type Cursor = { occurredAt: string; id: string; type: Notification['type'] } | null;
 type Page = { notifications: Notification[]; nextAfter: Cursor; unreadCount: number };
@@ -15,11 +15,7 @@ function label(item: Notification) {
   if (item.type === 'quiz_grade_released') return 'Quiz grade released';
   if (item.type === 'lab_grade_released') return 'Lab grade released';
   if (item.type === 'lab_grade_corrected') return 'Lab grade correction approved';
-  return 'Support request answered';
-}
-
-function subject(item: Notification) {
-  return item.type === 'support_response' ? item.supportTitle : item.quizTitle ?? item.labTitle;
+  return 'Support response received';
 }
 
 function destination(item: Notification): NotificationDestination {
@@ -71,7 +67,7 @@ export function StudentNotifications({ orgId, onOpenDestination }: { orgId: stri
     {error && <div role="alert" className="rounded-[10px] border border-line bg-bg p-4"><p>{error}</p><button className="secondary mt-2" type="button" onClick={() => { setError(''); setGeneration(value => value + 1); }}>Try again</button></div>}
     {data && !data.notifications.length && <p>No notifications yet.</p>}
     {data && data.notifications.length > 0 && <ul className="grid gap-3">{data.notifications.map(item => <li key={`${item.type}:${item.id}`} className={`rounded-[10px] border border-line p-4 ${item.read ? 'bg-surface' : 'bg-bg'}`}>
-      <p className="font-semibold">{label(item)}</p><p className="mt-1">{subject(item)}</p>{item.type !== 'support_response' && <p className="text-sm text-muted">{item.courseTitle}</p>}<p className="mt-2 text-xs text-muted"><Time value={item.occurredAt} /> · {item.read ? 'Read' : 'Unread'}</p>
+      <p className="font-semibold">{label(item)}</p>{item.type !== 'support_response' && <><p className="mt-1">{item.quizTitle ?? item.labTitle}</p><p className="text-sm text-muted">{item.courseTitle}</p></>}<p className="mt-2 text-xs text-muted"><Time value={item.occurredAt} /> · {item.read ? 'Read' : 'Unread'}</p>
       <button type="button" className="secondary mt-3" onClick={() => onOpenDestination(destination(item))}>
         {actionLabel(item)}
       </button>
