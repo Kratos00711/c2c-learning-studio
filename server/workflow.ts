@@ -172,7 +172,7 @@ function fields(command: keyof typeof commands, value: unknown): unknown[] | nul
   if (command === 'adminOrganisations') return count === 0 ? [] : null;
   if (command === 'studentNotificationsPage') {
     const cursor=body.after;
-    if(count!==2||!id(body.orgId)||!(cursor===null||(cursor&&typeof cursor==='object'&&!Array.isArray(cursor)&&Object.keys(cursor).length===3&&notificationCursorTime((cursor as Record<string,unknown>).occurredAt)&&id((cursor as Record<string,unknown>).id)&&['lab_grade_released','lab_grade_corrected','quiz_grade_released'].includes(String((cursor as Record<string,unknown>).type)))))return null;
+    if(count!==2||!id(body.orgId)||!(cursor===null||(cursor&&typeof cursor==='object'&&!Array.isArray(cursor)&&Object.keys(cursor).length===3&&notificationCursorTime((cursor as Record<string,unknown>).occurredAt)&&id((cursor as Record<string,unknown>).id)&&['lab_grade_released','lab_grade_corrected','quiz_grade_released','support_response'].includes(String((cursor as Record<string,unknown>).type)))))return null;
     return cursor===null?[body.orgId,null,null,null]:[body.orgId,(cursor as {occurredAt:string}).occurredAt,(cursor as {id:string}).id,(cursor as {type:string}).type];
   }
   if (command === 'markStudentNotificationsRead') return count===1&&id(body.orgId)?[body.orgId]:null;

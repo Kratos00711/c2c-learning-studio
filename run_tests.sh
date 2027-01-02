@@ -525,3 +525,13 @@ awk '
  /^Bail out!/ {failed++}
  END {if (plans!=1 || plan!=4 || passed!=plan || failed>0) {print "FAIL: organisation approval gateway coverage plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " organisation approval gateway coverage assertions"}
 ' "$out"
+
+"${psql[@]}" -f supabase/migrations/20270113000000_synthetic_student_support_notifications.sql
+"${psql[@]}" -f tests/052_student_support_notifications.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=40 || passed!=plan || failed>0) {print "FAIL: student support notifications plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " student support notification pgTAP assertions"}
+' "$out"

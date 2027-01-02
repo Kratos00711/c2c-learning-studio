@@ -411,6 +411,12 @@ migrations.push({
   query: "SELECT obj_description(to_regprocedure('venture_cmd.admin_set_organisation_approval(uuid,uuid,text,uuid,text)'),'pg_proc')='venture synthetic admin organisation approval decision 20270112000000' AND obj_description(to_regprocedure('venture_cmd.admin_organisation_approval_history_page(uuid,uuid,timestamptz,uuid)'),'pg_proc')='venture synthetic admin organisation approval history 20270112000000' AS present,obj_description(to_regprocedure('venture_cmd.admin_set_organisation_approval(uuid,uuid,text,uuid,text)'),'pg_proc') AS marker",
 });
 
+migrations.push({
+  file: '20270113000000_synthetic_student_support_notifications.sql',
+  marker: 'venture synthetic student support response notifications 20270113000000',
+  query: "SELECT obj_description(to_regprocedure('venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'),'pg_proc')='venture synthetic student support response notifications 20270113000000' AND position('venture_cmd.require_approved_org(p_org)' IN (SELECT prosrc FROM pg_proc WHERE oid='venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'::regprocedure))>0 AND has_column_privilege('venture_lab_student','venture_data.support_requests','staff_response_at','SELECT') AND NOT has_column_privilege('venture_lab_student','venture_data.support_requests','staff_response','SELECT') AND NOT has_column_privilege('venture_lab_student','venture_data.support_requests','details','SELECT') AND EXISTS(SELECT FROM pg_policy WHERE polrelid='venture_data.support_requests'::regclass AND polname='student_notification_support_response_read') AS present,obj_description(to_regprocedure('venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'),'pg_proc') AS marker",
+});
+
 const db = new Client(syntheticAdminConfig());
 try {
   await db.connect();
