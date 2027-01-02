@@ -1,12 +1,12 @@
 # Figma Make export audit
 
-**Reviewed:** 2027-01-02  
+**Reviewed:** 2027-01-02; source build and full lockfile metadata checked in this continuation.
 **Source:** `design-reference/figma-make-original/` (user-provided Figma Make export)  
 **Purpose:** Separate the visual design reference from the functioning product and record what was inspected before aligning the Next.js app.
 
 ## Scope and limits
 
-The extracted reference contains 33 files. The source tree includes `App.tsx`, `portal.tsx`, `public.tsx`, `story.tsx`, `theme.tsx`, `ui.tsx`, `index.css`, and `main.tsx`, with Vite, TypeScript, Tailwind and pnpm configuration. This is a source-level review of the main application modules and package manifest. It is not a full security audit, a clean-room reproduction, a dependency license audit, or proof that the original prototype builds today. No production service was contacted and the export was not run as an application during this audit.
+The extracted reference contains 33 tracked files. The source tree includes `App.tsx`, `portal.tsx`, `public.tsx`, `story.tsx`, `theme.tsx`, `ui.tsx`, `index.css`, and `main.tsx`, with Vite, TypeScript, Tailwind and pnpm configuration. The primary source modules and manifest were reviewed; the entire frozen lockfile now has a package-license metadata inventory, and the export production build was run. This is not a full security audit or legal clearance of assets and license obligations. No production service was contacted.
 
 ## What the export is
 
@@ -43,13 +43,17 @@ The type system names Bricolage Grotesque for headings, DM Sans for body text an
 
 ## Dependencies and rights still to check
 
-The manifest lists React and React DOM as runtime dependencies and Vite, its React/Tailwind plugins, Tailwind CSS, TypeScript, type packages and Oxfmt as development dependencies. It has no test script. The manifest and lockfile do not declare a project license. This audit did not enumerate and classify every transitive package license, validate export asset rights, or review Google Fonts terms/availability. Keep the export as a reference unless repository policy and the relevant rights are checked before copying source or assets into the product.
+The manifest lists React and React DOM as runtime dependencies and Vite, its React/Tailwind plugins, Tailwind CSS, TypeScript, type packages and Oxfmt as development dependencies. Exact resolved versions are in `pnpm-lock.yaml`. The manifest and lockfile do not declare a project license. The full locked inventory has 104 unique package/version entries: 86 MIT, 12 MPL-2.0, 2 Apache-2.0, 2 ISC, 1 BSD-3-Clause and 1 0BSD according to version-specific npm registry metadata; none were missing a license field or failed metadata lookup. See [the complete dependency-license inventory](FIGMA_EXPORT_DEPENDENCY_LICENSES.md). These metadata values are not legal advice or a review of each license text and notice. In particular, check the MPL-2.0 files and notices before redistributing relevant package code; all such entries are build-tool packages, not runtime app dependencies.
+
+The only exported static image assets are `public/c2c.svg` (332 bytes) and `public/favicon.png` (2,410 bytes); both are present in the user-provided export, and their original creator/rights provenance is not encoded in the files. No remote image asset was found in the reviewed source. `src/index.css` imports Bricolage Grotesque, DM Sans and JetBrains Mono from Google Fonts at runtime. The main Next.js app currently uses the same external font import. Before a real-user launch, decide whether to self-host these fonts and verify font license/notice, privacy and provider terms. Do not treat inclusion in the export as proof of ownership or redistribution rights.
 
 ## Verification status
 
-- File inventory: 33 files in the extracted export.
-- Main source-module and package-manifest review: complete for the scope stated above.
-- Original export build and test: not run; the package defines no test script.
-- Full dependency/license and asset-rights review: open.
+- File inventory: 33 tracked files in the extracted export.
+- Main source modules, package manifest and all 104 unique locked package/version license metadata entries: reviewed; no missing metadata fields or failed registry lookups.
+- `corepack pnpm install --frozen-lockfile --ignore-scripts`: passed; the lockfile stayed frozen.
+- `corepack pnpm build`: passed (Vite 8.1.7; 21 modules transformed; output JS 267.68 kB / 82.91 kB gzip and CSS 33.70 kB / 7.34 kB gzip).
+- Original export test: not available; package defines no test script.
+- Asset ownership/provenance and full license-text/notice obligations: open. Google Fonts are externally loaded, so provider terms and privacy posture still need review.
 - Product app workflow/security claims: governed by the main app, migrations, tests and checkpoint evidence, not by this prototype audit.
 

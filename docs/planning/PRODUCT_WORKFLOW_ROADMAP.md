@@ -1,6 +1,6 @@
 # c2c: Figma-to-product workflow and roadmap
 
-Status: living implementation and gap record; reviewed through checkpoint v6.75. The Figma Make project “Build Venture Studio” is the agreed visual direction. Checkpoint records and current source/test evidence govern feature claims; this roadmap does not certify unverified work as complete.
+Status: living implementation and gap record; reviewed through checkpoint v6.76. The Figma Make project “Build Venture Studio” is the agreed visual direction. Checkpoint records and current source/test evidence govern feature claims; this roadmap does not certify unverified work as complete.
 
 ## 1. What was inspected
 
@@ -38,7 +38,7 @@ Heading font Bricolage Grotesque; body DM Sans; code JetBrains Mono. Preserve th
 
 ## 4. Existing implementation vs gaps
 
-The latest verified development checkpoint is [v6.75](../checkpoints/CHECKPOINT_v6_75.md), on branch `wip/cohort-timetable`. The app uses Next.js, React, TypeScript, Supabase Auth/Postgres, a server-only database gateway, fixed workflow commands, restrictive database roles, tenant-scoped SQL functions and forced RLS where recorded by the migrations. Checkpoints v6.1–v6.75 are the detailed evidence trail; they are incremental synthetic-development records, not production-readiness certification.
+The latest verified development checkpoint is [v6.76](../checkpoints/CHECKPOINT_v6_76.md), on branch `wip/cohort-timetable`. The app uses Next.js, React, TypeScript, Supabase Auth/Postgres, a server-only database gateway, fixed workflow commands, restrictive database roles, tenant-scoped SQL functions and forced RLS where recorded by the migrations. Checkpoints v6.1–v6.76 are the detailed evidence trail; they are incremental synthetic-development records, not production-readiness certification.
 
 **Implemented in the application:** the c2c public home story, theme and motion controls, accessible keyboard navigation and responsive workspace shell; public `/about` and `/contact`; student Today, Learn, Practice, Feedback, Notifications and private Support; organisation Overview, course/lesson/quiz/lab authoring, enrollment, cohorts, timetables, People and Review; platform-admin organisation status/history, account revocation, support queue and account access. Learning flows include versioned lesson/quiz/lab content, learner quiz attempts and receipts, lab drafts/submissions, review/rubrics, grade release and paged correction history, private completion policies/records, and scoped staff completion insights. Current student, staff/admin, and workspace-discovery lists have paginated paths in the newer workflow. The latest source audit found remaining `LIMIT 100` references in legacy or explicit rollback paths; `/studio` is still a prototype workspace shell, not a live customer deployment.
 
@@ -69,7 +69,7 @@ Keep application and privileged database access server-side; never ship DB URLs,
 
 ### Foundation and public pages
 
-- Complete the export's source/assets, dependency and license audit; capture Figma baselines and interactions at desktop/tablet/mobile and record source version. Compare Next.js versus Vite routing and migrate components into the existing Next.js app in small changes, without overwriting WIP. The first c2c-themed real-login shell is available at `/studio`.
+- The 33-file export builds from its frozen lockfile, and version-specific license metadata is inventoried for all 104 locked package/version entries. Still verify original logo/favicon ownership and Google Fonts terms/privacy before redistribution or real-user launch. Capture Figma baselines and interactions at desktop/tablet/mobile; compare Next.js versus Vite routing and keep migrating selected interactions into the existing Next.js app without importing simulated auth/data. The first c2c-themed real-login shell is available at `/studio`.
 - Port tokens, typography, theme initialization, accessible wave/reduced-motion, scroll story, sidebar, navigation, `/` command search and c2c logo. Check hydration, small screens, performance and keyboard focus. Remove or gate the prototype DEV controls outside development.
 - Home, About, Contact and signed-in Support are integrated. Privacy/terms material needs a factual data-flow inventory and qualified legal review; do not publish placeholder legal promises. Anonymous contact and invite request remain open pending consent, abuse, storage/delivery and retention decisions; do not show simulated success.
 

@@ -10,7 +10,7 @@
   </p>
 </div>
 
-> **Development prototype.** The default branch is at checkpoint v6.32. Later product work v6.37–v6.75 is still under review in [PR #9](https://github.com/Kratos00711/c2c-learning-studio/pull/9). The preview captures and PDF below show that synthetic review-branch build, not the current default-branch build. There is no production deployment or production learner data.
+> **Development prototype.** The default branch is at checkpoint v6.32. Later product work v6.37–v6.76 is still under review in [PR #9](https://github.com/Kratos00711/c2c-learning-studio/pull/9). The preview captures and PDF below show that synthetic review-branch build, not the current default-branch build. There is no production deployment or production learner data.
 
 ## Product preview
 
@@ -45,11 +45,11 @@ c2c connects practical learning, assessment and human feedback in one course wor
 ### Organisation workflow
 
 1. An eligible organisation author creates a course and content editions.
-2. Staff enrol eligible students and assign eligible authors to a course team with separate review and manager permissions. Cohort grouping and timetable scheduling are in the v6.37–v6.75 review branch.
+2. Staff enrol eligible students and assign eligible authors to a course team with separate review and manager permissions. Cohort grouping and timetable scheduling are in the v6.37–v6.76 review branch.
 3. Students submit work; assigned reviewers inspect submissions and apply rubric scores or feedback.
 4. Staff release grades. Corrections require a separate authorised decision, and lifecycle changes are protected against stale writes and concurrent transitions.
 
-The versioned checkpoint index is the source of truth for what has shipped on `main`. PR #9 contains the later course-cohort/timetable workflows, support notifications and ticket navigation, private paginated quiz attempt history, course-scoped staff management, and the final c2c-only interface labels. It remains unmerged.
+The versioned checkpoint index is the source of truth for what has shipped on `main`. PR #9 contains the later course-cohort/timetable workflows, support notifications and ticket navigation, private paginated quiz attempt history, course-scoped staff management, the final c2c-only interface labels, and the audited Figma source reference. It remains unmerged.
 
 ## Architecture and trust boundaries
 
@@ -83,7 +83,7 @@ No production database, Cloudflare, Kubernetes, paid infrastructure or deploymen
 
 **Default branch checkpoint v6.32:** its checkpoint records 685 SQL assertions and 53 concurrency tests, 39 Node tests, a successful typecheck/build, a pinned synthetic migration, and synthetic browser/hosted regression. See [checkpoint v6.32](docs/checkpoints/CHECKPOINT_v6_32.md) and its linked evidence logs for the exact scope.
 
-**Pending PR #9 through v6.75:** the work branch reports the Docker suite through SQL test 055, 120/120 concurrency checks and a local restore drill; 66 Node tests; typecheck/build; browser regression; and hosted synthetic workflow checks. These are branch-specific results, not proof that those commits are in `main` or that the product is ready for real users.
+**Pending PR #9 through v6.76:** the work branch reports the Docker suite through SQL test 055, 120/120 concurrency checks and a local restore drill; 66 Node tests; typecheck/build; browser regression; hosted synthetic workflow checks; and a frozen Figma export install/build with a full lockfile license-metadata inventory. These are branch-specific results, not proof that those commits are in `main` or that the product is ready for real users.
 
 ### What remains before real users
 
