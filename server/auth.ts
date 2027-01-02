@@ -1,7 +1,8 @@
 import 'server-only';
 import { createClient } from '@supabase/supabase-js';
-import { accessToken, appOrigin, loopback, uuid } from './config.ts';
+import { accessToken, appOrigin, loopback } from './config.ts';
 import { retryAuthRead } from './auth-retry.ts';
+import { isVerifiedIdentityClaims } from './auth-claims.ts';
 
 export const sessionCookie = 'venture-session';
 
@@ -51,11 +52,7 @@ export async function verifyIdentity(token: string) {
   if (!data.user || data.user.is_anonymous) return null;
 
   const claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
-  if (claims.iss !== issuer || claims.aud !== 'authenticated' ||
-      claims.sub !== data.user.id || !uuid.test(claims.sub) ||
-      typeof claims.session_id !== 'string' || !uuid.test(claims.session_id) ||
-      claims.session_id === '00000000-0000-0000-0000-000000000000' ||
-      typeof claims.exp !== 'number' || claims.exp <= Date.now() / 1000) return null;
+  if (!isVerifiedIdentityClaims(claims, { issuer, subject: data.user.id })) return null;
   return { subject: data.user.id, email: data.user.email ?? null, mfa: claims.aal === 'aal2' };
 }
 
