@@ -1,83 +1,118 @@
 <div align="center">
-  <img src="docs/handoff/brand-banner.svg" alt="c2c Learning Studio: Learn by building real things" width="100%">
-  <h1>c2c / Venture Learning Studio</h1>
-  <p><strong>Course authoring · student practice · human review</strong></p>
+  <img src="docs/handoff/brand-banner.svg" alt="c2c — learn by building useful things" width="100%">
+  <h1>c2c</h1>
+  <p><strong>Learn by building. Practice with feedback. Grow through real work.</strong></p>
   <p>
-    <a href="docs/handoff/VENTURE_TEAM_HANDOFF_v6_73.pdf">Open the visual team handoff (PDF)</a>
-    · <a href="docs/planning/PRODUCT_WORKFLOW_ROADMAP.md">Product roadmap</a>
-    · <a href="docs/checkpoints/CHECKPOINT_v6_73.md">Latest verified checkpoint: v6.73</a>
+    <a href="docs/handoff/C2C_TEAM_HANDOFF_v6_73.pdf">Visual team handoff (PDF)</a>
+    · <a href="docs/architecture/ARCHITECTURE.md">Architecture notes</a>
+    · <a href="docs/checkpoints/README.md">Versioned checkpoints</a>
+    · <a href="CONTRIBUTING.md">Contributing</a>
   </p>
 </div>
 
-> **Development prototype:** v6.73 adds the student's private, paginated quiz attempt history and is verified against the designated synthetic project. This remains a prototype: it is not a production deployment or a production-readiness claim.
+> **Development prototype.** The default branch is at checkpoint v6.32. Later product work v6.37–v6.73 is still under review in [PR #9](https://github.com/Kratos00711/c2c-learning-studio/pull/9). The preview captures and PDF below show that synthetic review-branch build, not the current default-branch build. There is no production deployment or production learner data.
 
-## See the product
+## Product preview
 
-The interface keeps c2c’s editorial code-editor style, warm paper / charcoal themes, green accents and keyboard-aware navigation.
+The chosen design uses warm paper and charcoal, green accents, code-editor typography, a responsive workspace sidebar and restrained motion. The same visual language appears across public pages and signed-in workspaces.
 
 <div align="center">
-  <img src="docs/handoff/assets/c2c-home-desktop.png" alt="c2c landing page with editorial code-editor design" width="32%">
-  <img src="docs/handoff/assets/c2c-student-portal.png" alt="Student dashboard with Today, Learn, Practice, Feedback and Support navigation" width="32%">
-  <img src="docs/handoff/assets/c2c-organisation-portal.png" alt="Organisation overview with Build, People, Review and Insights navigation" width="32%">
+  <img src="docs/handoff/assets/c2c-home-desktop.png" alt="c2c public landing page in the synthetic preview" width="32%">
+  <img src="docs/handoff/assets/c2c-student-portal.png" alt="c2c student workspace with learning and practice navigation" width="32%">
+  <img src="docs/handoff/assets/c2c-organisation-portal.png" alt="c2c organisation workspace with course building and review navigation" width="32%">
 </div>
 
-These captures come from the local synthetic preview evidence in this repository. They show interface states, not production users or production data.
+These are synthetic preview captures. They contain no production learner records. The latest screenshot set and handoff correspond to PR #9 and should be treated as a design/product preview until that PR is integrated.
 
-## How the system fits together
+## Product capabilities by state
 
-![Architecture: Browser → Next.js server → restricted workflow commands → synthetic Supabase Auth and PostgreSQL. The browser has no database credentials.](docs/handoff/architecture.svg)
+c2c connects practical learning, assessment and human feedback in one course workflow. Organisations create learning material; students work through it; authorised staff review submissions and release feedback.
 
-**Core rule:** the organisation selector is context, not permission. The Next.js server verifies identity and request shape; database commands check current role, membership, enrollment, organisation state and lifecycle. Database credentials remain server-only.
-
-## What’s implemented
-
-| Student | Organisation | Platform admin |
+| Workspace | On `main` (v6.32) | Added in PR #9, still under review |
 |---|---|---|
-| Today, Learn, Practice, Feedback, Notifications, Support and Account | Course, lesson, quiz and lab authoring; enrollment; cohorts and timetable | Organisation approval state/history, access review, revocation and private support queue |
-| Published lesson editions, timed quiz attempts and saved lab-source submissions | Assigned review queues, rubric scores, grade release and correction decisions | MFA-protected, scoped operator commands and audit history |
-| Released grades, correction state and private completion records | Scoped completion insights and learner progress | Internal decisions do not verify identity or documents |
+| **Student** | Enrolled-course access, published lessons and self-marked progress; quiz attempts; text-lab source submissions; released grade feedback and corrections; private assessment-based completion records. | Course cohort timetable, support-response notifications and ticket navigation, private paginated quiz-attempt history. |
+| **Organisation author** | Course/lesson/quiz/lab authoring, learner enrollment, scoped submission review, rubric feedback, grade release and correction decisions. | Cohort and cohort-member workflows, scheduling, learner-history refinements. |
+| **Platform administrator** | Organisation overview, active/suspended status changes and status history. | Organisation approval, account-access review/revocation, eligibility renewal, scoped support requests and response workflow. |
 
-Lab source is stored and reviewed as text; **code execution and file upload are not available**. Lesson progress is self-marked. Completion is a separate private assessment-based record. v6.72 added exact requester-scoped support-ticket navigation from notifications; v6.73 added private student quiz attempt history without exposing answers or grades.
+### Student learning loop
 
-## Architecture and tools
+1. Sign in and open a course for which the account has an active enrollment.
+2. Read ordered published lessons. Lesson progress is self-marked; it is not treated as an earned credential.
+3. Submit quiz answers or text-based lab work. Published assessment editions and attempt receipts preserve the relevant version.
+4. Read feedback after staff release it. Correction requests follow their own recorded review and decision flow.
+5. If explicit versioned assessment rules are satisfied, receive a private completion record. Its current satisfaction is checked against released evidence; it is not a public certificate.
 
-- **UI:** Next.js, React and TypeScript. The browser sends authenticated requests and never receives database URLs or privileged keys.
-- **Application boundary:** fixed API/workflow commands validate inputs, verify Supabase Auth sessions, apply MFA and rate limits, and call parameterized SQL.
-- **Data boundary:** PostgreSQL functions enforce tenant scope, lifecycle, locks and audit. Restrictive roles and forced row-level security are used where documented by migrations.
-- **Development:** Docker Desktop runs disposable PostgreSQL + pgTAP tests; Node runs unit and gateway checks; Playwright runs local browser regressions; GitHub Actions repeats repository, app and Docker checks.
-- **Hosted checks:** only the designated synthetic Supabase project. No production DB, paid infrastructure, Cloudflare or Kubernetes is used in this phase.
+### Organisation workflow
+
+1. An eligible organisation author creates a course and content editions.
+2. Staff enrol eligible students. Cohort grouping and timetable scheduling are in the v6.37–v6.73 review branch.
+3. Students submit work; assigned reviewers inspect submissions and apply rubric scores or feedback.
+4. Staff release grades. Corrections require a separate authorised decision, and lifecycle changes are protected against stale writes and concurrent transitions.
+
+The versioned checkpoint index is the source of truth for what has shipped on `main`. PR #9 contains the later course-cohort/timetable workflows, support notifications and ticket navigation, and private paginated quiz attempt history. It remains unmerged.
+
+## Architecture and trust boundaries
+
+![Architecture showing the browser calling the Next.js server, which validates identity and sends fixed workflow commands to restricted PostgreSQL functions. Supabase Auth verifies identity, and database credentials stay server-side.](docs/handoff/architecture.svg)
+
+**The organisation selector is context, not permission.** The browser sends a requested workflow and organisation ID. The Next.js server verifies the Supabase Auth session, validates the request, enforces MFA for privileged commands and applies request budgets. Parameterised, allow-listed database calls then check current role, organisation state, membership, eligibility, enrollment and workflow lifecycle. The browser receives only the result needed by its screen; it never receives a database URL or privileged database key.
+
+| Layer | Responsibility | Boundary |
+|---|---|---|
+| **Browser and React UI** | Display pages, collect inputs and call fixed app routes. Show loading, empty, error, conflict and confirmation states. | Does not connect directly to PostgreSQL or decide access from a selected workspace. |
+| **Next.js server** | Verify Auth identity, require MFA where configured, validate exact request shapes, rate-limit and call known commands. | Does not accept an actor ID or role from a request as proof of authority; does not expose a generic SQL/RPC endpoint. |
+| **PostgreSQL** | Store tenant-scoped learning records, enforce lifecycle rules and execute narrowly granted functions. | Validates organisation/course access against the signed-in actor and current records. |
+| **Supabase** | Provide Auth and hosted PostgreSQL for the designated synthetic development project. | Is not a production deployment; using Supabase alone does not make the prototype launch-ready. |
+
+The app is a modular Next.js application, not a set of independently deployed microservices. `app/` contains pages and interactive workflows; `server/` contains server-only auth/database adapters; `supabase/migrations/` defines the PostgreSQL model and commands; `tests/` and `scripts/` hold database, concurrency, smoke and browser verification.
+
+## Stack and tools
+
+- **Next.js, React and TypeScript:** page routing, server request handling and interactive screens.
+- **Supabase Auth:** synthetic sign-in, session checks and MFA for privileged staff/admin actions.
+- **PostgreSQL:** tenant data and database-enforced workflow rules. Database access is server-only.
+- **Docker Desktop + PostgreSQL + pgTAP:** disposable local database tests. The harness creates and removes its own test project.
+- **Node.js:** unit/gateway tests, migration checks, synthetic smoke scripts and browser test runners.
+- **Playwright and accessibility checks:** local browser coverage for real sign-in flows and selected simulated UI responses. Each checkpoint identifies which parts were simulated.
+- **GitHub Actions:** repository safety, application checks, Docker SQL/concurrency and restore checks.
+- **Figma Make export:** visual reference for color, typography, layout and motion. The export itself uses simulated in-memory data; it is not the live backend.
+
+No production database, Cloudflare, Kubernetes, paid infrastructure or deployment is used in this development phase. Vercel remains a possible host for an eligible non-commercial prototype only; deployment and provider terms still need review.
 
 ## Verification status
 
-**v6.73 verified synthetic workflow:** Docker PostgreSQL SQL suite through test 054 (23 assertions), 120/120 concurrency checks, and local restore drill passed. Unit tests passed 66/66; typecheck, production build and local preview browser regression passed, including the attempt-history screen and keyset continuation. The synthetic migration and hosted end-to-end flow passed for submitted and in-progress quiz editions, tenant isolation, cursor validation and answer/grade omission. No production database or paid infrastructure was used.
+**Default branch checkpoint v6.32:** its checkpoint records 685 SQL assertions and 53 concurrency tests, 39 Node tests, a successful typecheck/build, a pinned synthetic migration, and synthetic browser/hosted regression. See [checkpoint v6.32](docs/checkpoints/CHECKPOINT_v6_32.md) and its linked evidence logs for the exact scope.
 
-Checkpoint v6.73 records this feature's evidence. Its verification covers the feature and stated regression scope; it does not establish production readiness.
+**Pending PR #9 through v6.73:** the PR reports the Docker suite through SQL test 054, 120/120 concurrency checks and a local restore drill; 66 Node tests; typecheck/build; browser regression; and synthetic hosted workflow checks. These are branch-specific results, not proof that those commits are in `main` or that the product is ready for real users.
 
-Run from the repository root:
+### What remains before real users
+
+- Independent security, abuse and tenant-isolation review; broad mobile, accessibility and load acceptance.
+- Identity/document verification, organisation applicant intake and partner onboarding.
+- Real recovery-email delivery, privacy controls, data-retention/deletion and support escalation policy.
+- Monitoring, incident response and a hosted backup/restore drill.
+- Lab execution and file uploads. Lab submissions currently store source text; code execution and file upload remain unavailable.
+- Product and provider-terms review before any prototype deployment. No production deployment or launch-readiness claim is made.
+
+## Run local checks
+
+From the repository root, with the supported Node version and dependencies installed:
 
 ```powershell
+npm ci
 npm test
 npm run typecheck
 npm run build
 .\scripts\test-local-restore.ps1 -WithConcurrency
 ```
 
-The restore script creates and removes its own disposable Docker Compose project. For hosted synthetic verification, read the matching checkpoint and [synthetic development runbook](docs/operations/SYNTHETIC_DEVELOPMENT_RUNBOOK.md) first; it requires ignored local environment files. Never point these commands at production.
+The last command uses Docker for a disposable local PostgreSQL database, runs SQL/concurrency suites and a restore drill, then removes only that disposable project. Hosted preview/smoke commands require ignored local environment files and a synthetic project. Read the [synthetic development guide](docs/development/SYNTHETIC_PREVIEW.md) before using them; never point a test command at production.
 
-## What remains before real users
+## Read next
 
-- Independent security, abuse and tenant-isolation review; broader mobile, accessibility and load acceptance.
-- Recovery-email delivery, retention/deletion and user privacy controls.
-- Monitoring, incident response, support operations and a hosted backup/restore drill.
-- Organisation identity/document checks, applicant intake and partner/legal readiness.
-- Product decisions and safe design for code execution and file uploads; both stay unavailable.
-- Validate applicable provider terms and cost limits before any prototype deployment. No deployment is included here.
+1. [Visual team handoff](docs/handoff/C2C_TEAM_HANDOFF_v6_73.pdf) for the screen map and team orientation.
+2. [Checkpoint index](docs/checkpoints/README.md) for versioned evidence and scope.
+3. [Architecture notes](docs/architecture/ARCHITECTURE.md) and [documentation map](docs/README.md) for implementation decisions.
+4. [Security policy](SECURITY.md), [contributing guide](CONTRIBUTING.md) and [third-party notices](THIRD_PARTY_NOTICES.md) before changing or sharing the code.
 
-## Start here
-
-1. Read the [visual team handoff](docs/handoff/VENTURE_TEAM_HANDOFF_v6_73.pdf).
-2. Read [checkpoint v6.73](docs/checkpoints/CHECKPOINT_v6_73.md) for the latest implementation evidence.
-3. Follow the [workflow roadmap](docs/planning/PRODUCT_WORKFLOW_ROADMAP.md) and [documentation map](docs/README.md).
-4. Use the [contribution guide](CONTRIBUTING.md), [security policy](SECURITY.md) and [public-source workflow](docs/development/PUBLICATION.md) for repository work.
-
-Project-owned source uses the [GNU GPL v3.0](LICENSE) (`GPL-3.0-only`). Third-party terms are tracked in [notices](THIRD_PARTY_NOTICES.md). Historical v4.1 handoff text remains in the [archive](docs/archive/) and should not be used as current test evidence.
+Project-owned source is licensed under [GNU GPL v3.0](LICENSE) (`GPL-3.0-only`).
