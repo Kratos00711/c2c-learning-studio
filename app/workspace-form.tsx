@@ -80,6 +80,16 @@ export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boo
     await post('/api/auth/recover', 'If an invited account matches that email, a recovery link has been sent.', { action: 'request', email: email.trim() });
   }
 
+  async function signOut() {
+    if (!allowLeavingWorkspace()) return;
+    const result = await post('/api/auth/sign-out', 'Signed out.');
+    if (!result) return;
+    updateActive(null);
+    setOrganisations([]);
+    setWorkspace('student');
+    setRecoveryMode(false);
+  }
+
   async function checkWorkspace(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!allowLeavingWorkspace()) return;
@@ -109,8 +119,25 @@ export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boo
           <div className="sm:col-span-2"><dt className="text-muted">Multi-factor authentication</dt><dd className="font-medium">{account.value.mfaVerified ? 'Verified for this session' : 'Not verified for this session'}</dd></div>
         </dl>}
         <p className="mt-3 text-xs text-muted">These details came from the verified workspace access check. They do not grant workspace access; each action still checks permissions on the server.</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          {account?.status === 'ready' && account.value.email && <button type="button" className="secondary" disabled={busy} onClick={() => {
+            setEmail(account.value.email!);
+            setRecoveryMode(true);
+            setStatus('');
+          }}>{recoveryMode ? 'Password reset form open' : 'Reset password'}</button>}
+          <button type="button" className="secondary" disabled={busy} onClick={() => void signOut()}>Sign out</button>
+        </div>
+        {recoveryMode && <form method="post" action="/api/auth/recover" onSubmit={submitRecovery} className="mt-4 grid gap-3 border-t border-line pt-4">
+          <h3 className="font-display text-lg font-bold">Reset password</h3>
+          <p className="text-sm text-muted">A recovery link will be sent to this email. We show the same confirmation whether or not the account can be recovered.</p>
+          <label>Email<input name="email" type="email" required maxLength={254} autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} /></label>
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={busy}>Send recovery link</button>
+            <button type="button" className="secondary" disabled={busy} onClick={() => { setRecoveryMode(false); setStatus(''); }}>Close reset form</button>
+          </div>
+        </form>}
       </section>}
-      {recoveryMode ? <form method="post" action="/api/auth/recover" onSubmit={submitRecovery} className="grid gap-3">
+      {!active && recoveryMode ? <form method="post" action="/api/auth/recover" onSubmit={submitRecovery} className="grid gap-3">
         <h2 className="mb-1 text-xl font-semibold">Recover your account</h2>
         <p className="text-sm text-muted">Enter the email used for your invited account. We will show the same confirmation either way.</p>
         <label>Email<input name="email" type="email" required maxLength={254} autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} /></label>
@@ -118,7 +145,7 @@ export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boo
           <button type="submit" disabled={busy}>Send recovery link</button>
           <button type="button" className="secondary" disabled={busy} onClick={() => { setRecoveryMode(false); setStatus(''); }}>Back to sign in</button>
         </div>
-      </form> : <form method="post" action="/api/auth/sign-in" onSubmit={submitLogin} className="grid gap-3">
+      </form> : !active && <form method="post" action="/api/auth/sign-in" onSubmit={submitLogin} className="grid gap-3">
         <h2 className="mb-1 text-xl font-semibold">Sign in</h2>
         <label>Email<input name="email" type="email" required maxLength={254} autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} /></label>
         <label>Password<input name="password" type="password" required maxLength={1024} autoComplete="current-password" /></label>
@@ -126,15 +153,9 @@ export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boo
         <div className="mt-1 flex flex-wrap gap-3">
           <button type="submit" disabled={busy}>Sign in</button>
           <button type="button" className="secondary" disabled={busy} onClick={() => { setStatus(''); setRecoveryMode(true); }}>Forgot password?</button>
-          <button type="button" className="secondary" disabled={busy} onClick={() => {
-            if (!allowLeavingWorkspace()) return;
-            updateActive(null);
-            setOrganisations([]);
-            void post('/api/auth/sign-out', 'Signed out.');
-          }}>Sign out</button>
         </div>
       </form>}
-      <form onSubmit={checkWorkspace} className="mt-7 grid gap-3 border-t border-slate-200 pt-6">
+      <form id="workspace-access-form" onSubmit={checkWorkspace} className="mt-7 grid gap-3 border-t border-slate-200 pt-6">
         <h2 className="text-xl font-semibold">Check workspace access</h2>
         <label>Workspace
           <select value={workspace} disabled={busy} onChange={event => {

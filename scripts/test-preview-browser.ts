@@ -74,7 +74,7 @@ try {
       console.error(`Synthetic admin access returned HTTP ${response.status()}.`);
   });
   const status = page.locator('section[aria-label="Workspace access"] [data-account-status]');
-  const workspace = page.locator('form').nth(1).locator('select').first();
+  const workspace = page.locator('#workspace-access-form select').first();
   const accessibility = async (label: string) => {
     const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
     if (result.violations.length) {
@@ -221,6 +221,22 @@ try {
   await expect(accountSummary).toContainText(previewEmail, { timeout: 20000 });
   await expect(accountSummary).toContainText('Student');
   await expect(accountSummary).toContainText('Not verified for this session');
+  let activePasswordRecoveryRequests = 0;
+  await page.route('**/api/auth/recover', async route => {
+    const request = route.request().postDataJSON();
+    assert.deepEqual(request, { action: 'request', email: previewEmail });
+    activePasswordRecoveryRequests++;
+    return route.fulfill({ json: { requested: true } });
+  });
+  await accountSummary.getByRole('button', { name: 'Reset password' }).click();
+  const activeRecoveryForm = page.locator('form[action="/api/auth/recover"]');
+  await expect(activeRecoveryForm.getByLabel('Email', { exact: true })).toHaveValue(previewEmail);
+  await activeRecoveryForm.getByRole('button', { name: 'Send recovery link' }).click();
+  await expect(page.locator('[data-account-status]')).toHaveText('If an invited account matches that email, a recovery link has been sent.');
+  assert.equal(activePasswordRecoveryRequests, 1);
+  await accountSummary.getByRole('button', { name: 'Close reset form' }).click();
+  await page.unroute('**/api/auth/recover');
+  console.log('ok - signed-in account settings opens password recovery for the verified email (request simulated)');
   await page.getByRole('button', { name: 'Account and workspace' }).click();
   stage = 'simulated dashboard error';
   const dashboardAlert = page.locator('section[aria-label="Student portal"] [role="alert"]');
@@ -760,7 +776,7 @@ try {
   }
   await expect(adminPreviewRow).toContainText(previewOrg, { timeout: 20000 });
   const refreshResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/workflow/adminOrganisationPage');
-  await adminPortal.getByRole('button', { name: 'Refresh' }).click();
+  await adminPortal.getByRole('button', { name: 'Refresh', exact: true }).click();
   assert.equal((await refreshResponse).status(), 200);
   await expect(adminPreviewRow).toContainText(previewOrg, { timeout: 20000 });
   await accessibility('platform admin overview');

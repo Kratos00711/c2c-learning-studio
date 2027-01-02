@@ -168,11 +168,14 @@ try {
   await history.getByRole('button', { name: 'Load older events' }).click();
   await expect(events).toHaveCount(22, { timeout: 20000 });
   await expect(history.getByRole('button', { name: 'Load older events' })).toHaveCount(0);
+  await history.getByRole('button', { name: 'Close history' }).click();
+  await expect(historyButton).toBeFocused();
   console.log('ok - scoped audit history shows real changes and orders older events across pages');
   stage = 'opening organisation support workspace';
-  await page.getByRole('button', { name: 'Account and workspace' }).click();
-  const accessForm = page.getByRole('region', { name: 'Workspace access' });
-  const workspaceForm = accessForm.locator('form').nth(1);
+  const accountToggle = page.getByRole('button', { name: 'Account and workspace' });
+  await accountToggle.click();
+  await expect(accountToggle).toHaveAttribute('aria-expanded', 'true');
+  const workspaceForm = page.locator('#workspace-access-form');
   await workspaceForm.locator('select').nth(0).selectOption('organisation');
   stage = 'finding organisation workspace for support test';
   await page.getByRole('button', { name: 'Find my organisations' }).click();

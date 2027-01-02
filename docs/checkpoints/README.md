@@ -2,10 +2,11 @@
 
 Versioned development records, newest first. Each document states its own verification scope; historical checkpoints are not claims about current launch readiness.
 
-Latest fully verified product checkpoint on the development branch: [v6.51](CHECKPOINT_v6_51.md). The [v6.48 account recovery](CHECKPOINT_v6_48.md) UI and server flow remain implemented, but a real synthetic email/link reset still awaits an explicitly authorized mailbox. The immutable v6.32 tag preserves the initial public baseline.
+Latest fully verified product checkpoint on the development branch: [v6.52](CHECKPOINT_v6_52.md). The real synthetic recovery email/link/password-update flow still awaits an explicitly authorized mailbox. The immutable v6.32 tag preserves the initial public baseline.
 
 | Checkpoint | Record |
 | --- | --- |
+| 6.52 | [CHECKPOINT_v6_52.md](CHECKPOINT_v6_52.md) |
 | 6.51 | [CHECKPOINT_v6_51.md](CHECKPOINT_v6_51.md) |
 | 6.50 | [CHECKPOINT_v6_50.md](CHECKPOINT_v6_50.md) |
 | 6.49 | [CHECKPOINT_v6_49.md](CHECKPOINT_v6_49.md) |
