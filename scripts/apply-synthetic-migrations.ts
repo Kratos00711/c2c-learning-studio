@@ -363,6 +363,12 @@ migrations.push({
   query: "SELECT obj_description(to_regclass('venture_data.enrollment_completion_policy_assignments'),'pg_class')='venture synthetic enrollment completion policy assignments 20270106000000' AND obj_description(to_regprocedure('venture_cmd.assign_enrollment_completion_policy(uuid,uuid,uuid,uuid,integer,integer,uuid)'),'pg_proc')='venture synthetic enrollment completion policy assignment 20270106000000' AS present,obj_description(to_regclass('venture_data.enrollment_completion_policy_assignments'),'pg_class') AS marker",
 });
 
+migrations.push({
+  file: '20270107000000_synthetic_cohort_invitations.sql',
+  marker: 'venture synthetic cohort invitations 20270107000000',
+  query: "SELECT obj_description(to_regclass('venture_data.cohort_invitations'),'pg_class')='venture synthetic cohort invitations 20270107000000' AND obj_description(to_regprocedure('venture_cmd.create_cohort_invitation(uuid,uuid,uuid,uuid,uuid,integer,bytea,uuid)'),'pg_proc')='venture synthetic cohort invitation create 20270107000000' AS present,obj_description(to_regclass('venture_data.cohort_invitations'),'pg_class') AS marker",
+});
+
 const db = new Client(syntheticAdminConfig());
 try {
   await db.connect();

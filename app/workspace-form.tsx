@@ -5,6 +5,7 @@ import { WorkflowPanel } from './workflow-panel';
 import { StudentPortal } from './c2c/student-portal';
 import { OrganisationPortal } from './c2c/organisation-portal';
 import { AdminPortal } from './c2c/admin-portal';
+import { CohortInvitationAccept } from './cohort-invitation-accept';
 
 const headers = { 'Content-Type': 'application/json', 'X-Venture-Request': '1' };
 const messages: Record<string, string> = {
@@ -321,6 +322,7 @@ export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boo
       </form>
       <p role="status" data-account-status className="mt-3 text-sm text-slate-700">{busy ? 'Working…' : status}</p>
       </div>
+      {active && !('admin' in active) && !active.author && <CohortInvitationAccept />}
       {active && ('admin' in active ? <AdminPortal /> : portal
         ? active.author ? <OrganisationPortal key={active.orgId} orgId={active.orgId} onUnsavedChange={setHasUnsavedChanges} /> : <StudentPortal key={active.orgId} orgId={active.orgId} onUnsavedChange={setHasUnsavedChanges} />
         : <WorkflowPanel key={active.orgId + active.author} {...active} onUnsavedChange={setHasUnsavedChanges} />)}

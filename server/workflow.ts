@@ -1,6 +1,7 @@
 import 'server-only';
+import { createHash } from 'node:crypto';
 import { verifyIdentity } from './auth';
-import { uuid } from './config';
+import { appOrigin, uuid } from './config';
 import { quizCommands, query } from './database';
 import { authorization, boundedJson, rejectRequest, reply } from './http';
 import { lessonRevisionsEnabled } from '../app/lesson-revisions';
@@ -15,6 +16,10 @@ const commands = {
   cohortPage: 'SELECT venture_cmd.course_cohort_page($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::text) AS result',
   cohortMembers: 'SELECT venture_cmd.course_cohort_members($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid) AS result',
   manageCohort: 'SELECT venture_cmd.manage_course_cohort($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::int,$6::uuid,$7::text,$8::text,$9::uuid) AS result',
+  createCohortInvitation: 'SELECT venture_cmd.create_cohort_invitation($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6::int,$7::bytea,$8::uuid) AS result',
+  cohortInvitationPage: 'SELECT venture_cmd.cohort_invitation_page($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid) AS result',
+  revokeCohortInvitation: 'SELECT venture_cmd.revoke_cohort_invitation($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6::uuid) AS result',
+  acceptCohortInvitation: 'SELECT venture_cmd.accept_cohort_invitation($1::uuid,$2::bytea) AS result',
   studentCourseLessonPageV2: 'SELECT venture_cmd.student_course_lesson_page($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid) AS result',
   courseProgressPageV2: 'SELECT venture_cmd.student_course_progress_page($1::uuid,$2::uuid,$3::uuid,$4::text) AS result',
   staffCompletionLearners: 'SELECT venture_cmd.staff_completion_learners($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::text,$6::text) AS result',
@@ -132,7 +137,7 @@ const commands = {
   rejectCorrection: 'SELECT venture_cmd.reject_lab_correction($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::text) AS result',
 } as const;
 const authorRevisionCommands = new Set<keyof typeof commands>(['lessonRevisionState', 'lessonRevisionHistory', 'lessonRevisionHistoryPage', 'saveLessonRevisionDraft', 'publishLessonRevision']);
-const completionAuthorCommands = new Set<keyof typeof commands>(['cohortTimetable','manageCohortSession','cohortPage','cohortMembers','manageCohort','completionPolicy', 'publishCompletionPolicy', 'completionPolicyHistory', 'completionPolicyAssignment', 'assignCompletionPolicy', 'staffCompletionLearners', 'staffCompletionStatus', 'staffCompletionStatusAssigned', 'staffCompletionRecord', 'staffCompletionHistory']);
+const completionAuthorCommands = new Set<keyof typeof commands>(['cohortTimetable','manageCohortSession','cohortPage','cohortMembers','manageCohort','createCohortInvitation','cohortInvitationPage','revokeCohortInvitation','completionPolicy', 'publishCompletionPolicy', 'completionPolicyHistory', 'completionPolicyAssignment', 'assignCompletionPolicy', 'staffCompletionLearners', 'staffCompletionStatus', 'staffCompletionStatusAssigned', 'staffCompletionRecord', 'staffCompletionHistory']);
 const authorQuizRevisionCommands = new Set<keyof typeof commands>(['quizRevisionState', 'quizRevisionEdition', 'saveQuizRevisionDraft', 'publishQuizRevision', 'quizRevisionHistory', 'studioQuizzesV2', 'studioQuizCatalogPage']);
 const authorLabRevisionCommands = new Set<keyof typeof commands>(['labRevisionState', 'labRevisionEdition', 'saveLabRevisionDraft', 'publishLabRevision', 'labRevisionHistory', 'studioLabsV2', 'studioLabCatalogPage', 'reviewSearchPageV2']);
 const revisionCommands = new Set<keyof typeof commands>([...authorRevisionCommands, 'studentCourseLessonsV2', 'studentLessonsV2', 'courseProgressV2', 'courseProgressPageV2', 'studentCourseLessonPageV2', 'studentCourseLessonSearchPageV1', 'completeLessonRevision']);
@@ -146,6 +151,13 @@ const version = (value: unknown, min: number): value is number =>
 const utcTime=(value:unknown):value is string=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)&&value>='2000-01-01T00:00:00.000Z'&&value<'2100-01-01T00:00:00.000Z'&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value;
 const correctionCursorTime=(value:unknown):value is string=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(value)&&value>='2000-01-01T00:00:00.000000Z'&&value<'2100-01-01T00:00:00.000000Z'&&Number.isFinite(Date.parse(value))&&new Date(Date.parse(value)).toISOString().slice(0,19)===value.slice(0,19);
 const notificationCursorTime=(value:unknown):value is string=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(value)&&value>='2000-01-01T00:00:00.000000Z'&&value<'2100-01-01T00:00:00.000000Z'&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,23)===value.slice(0,23);
+
+function invitationTokenHash(value: unknown): Buffer | null {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(value)) return null;
+  const bytes = Buffer.from(value, 'base64url');
+  if (bytes.length !== 32 || bytes.toString('base64url') !== value) return null;
+  return createHash('sha256').update(bytes).digest();
+}
 
 function fields(command: keyof typeof commands, value: unknown): unknown[] | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -175,6 +187,10 @@ function fields(command: keyof typeof commands, value: unknown): unknown[] | nul
   if (command === 'createSupportRequest') {
     if(count!==6||!id(body.orgId)||!['student','organisation'].includes(String(body.workspace))||!id(body.ticketId)||!['support','complaint'].includes(String(body.category))||!label(body.title,120)||typeof body.details!=='string'||!body.details.trim()||body.details.length>4000||body.details.includes('\u0000'))return null;
     return [body.orgId,body.workspace,body.ticketId,body.category,body.title.trim(),body.details.trim()];
+  }
+  if (command === 'acceptCohortInvitation') {
+    const tokenHash = invitationTokenHash(body.token);
+    return count===1&&tokenHash ? [tokenHash] : null;
   }
   if (command === 'adminOrganisationPage') return count === 1 && (body.after === null || id(body.after)) ? [body.after] : null;
   if (command === 'adminPersonAccessPage') return count === 1 && (body.after === null || id(body.after)) ? [body.after] : null;
@@ -217,6 +233,17 @@ function fields(command: keyof typeof commands, value: unknown): unknown[] | nul
       if(!(titled||member||state)||!(titled?label(body.title,120):body.title===null)||!(member?id(body.learnerId):body.learnerId===null))return null;
       return [body.orgId,body.courseId,body.cohortId,body.expectedVersion,body.requestId,body.action,titled?(body.title as string).trim():null,body.learnerId];
     }
+    case 'createCohortInvitation': {
+      const tokenHash = invitationTokenHash(body.token);
+      return count===7&&id(body.courseId)&&id(body.cohortId)&&id(body.learnerId)&&version(body.expectedCohortVersion,1)&&id(body.requestId)&&tokenHash
+        ? [body.orgId,body.courseId,body.cohortId,body.learnerId,body.expectedCohortVersion,tokenHash,body.requestId] : null;
+    }
+    case 'cohortInvitationPage':
+      return count===4&&id(body.courseId)&&id(body.cohortId)&&(body.after===null||id(body.after))
+        ? [body.orgId,body.courseId,body.cohortId,body.after] : null;
+    case 'revokeCohortInvitation':
+      return count===5&&id(body.courseId)&&id(body.cohortId)&&id(body.inviteId)&&id(body.requestId)
+        ? [body.orgId,body.courseId,body.cohortId,body.inviteId,body.requestId] : null;
     case 'studentCourseLessonPageV2':
       return count===4 && id(body.courseId) && (body.after===null||id(body.after)) && (body.focus===null||id(body.focus)) && (body.after===null||body.focus===null) ? [body.orgId,body.courseId,body.after,body.focus] : null;
     case 'studentCourseLessonSearchPageV1':
@@ -507,7 +534,8 @@ export async function workflow(request: Request, action: string) {
     const command = action as keyof typeof commands;
     // Never allow publication while the deployed learner views still use v1.
     if (revisionCommands.has(command) && !lessonRevisionsEnabled) return reply(404, { error: 'not_found' });
-    const params = fields(command, await boundedJson(request, command === 'saveLabRevisionDraft' || command === 'createCodeLabWithCases' ? 640000 : command === 'submitLab' || command === 'submitVersionedLab' || command === 'saveLabDraft' || command === 'createCodeLab' ? 397312 : command === 'publishCompletionPolicy' || command === 'createLesson' || command === 'saveLessonRevisionDraft' ? 32768 : 4096));
+    const body = await boundedJson(request, command === 'saveLabRevisionDraft' || command === 'createCodeLabWithCases' ? 640000 : command === 'submitLab' || command === 'submitVersionedLab' || command === 'saveLabDraft' || command === 'createCodeLab' ? 397312 : command === 'publishCompletionPolicy' || command === 'createLesson' || command === 'saveLessonRevisionDraft' ? 32768 : 4096);
+    const params = fields(command, body);
     if (!params) return reply(400, { error: command==='manageCohortSession'?'session_invalid':'invalid_input' });
     const token = (await authorization(request))?.match(/^Bearer ([A-Za-z0-9._-]{1,8192})$/)?.[1];
     if (!token) return reply(401, { error: 'unauthorized' });
@@ -519,8 +547,13 @@ export async function workflow(request: Request, action: string) {
     // Attempt start uses the read budget so starting a quiz cannot consume its last submission slot.
     const budget = command === 'adminSetOrganisationStatus' || command === 'adminRevokePersonAccess' || command === 'adminRenewPersonEligibility' || command === 'createSupportRequest' || command === 'respondSupportRequest' || command === 'createCourse' || command === 'createQuiz' || command === 'enroll' || command === 'createLab' || command === 'createLesson' || command === 'completeLesson' || command === 'submitLab' || command === 'submitVersionedLab' || command === 'saveLabDraft' || command === 'discardLabDraft' || command === 'reviewLab' || command === 'reviewLabWithRubric' || command === 'releaseLab' || command === 'proposeCorrection' || command === 'approveCorrection' || command === 'rejectCorrection' || command === 'markStudentNotificationsRead' ? 'submit' : 'read';
     const revisionWrite = command === 'saveLabRevisionDraft' || command === 'publishLabRevision' || command === 'saveQuizRevisionDraft' || command === 'publishQuizRevision' || command === 'swapCourseLessons' || command === 'swapCourseLessonPair' || command === 'createCodeLab' || command === 'createCodeLabWithCases' || command === 'saveLessonRevisionDraft' || command === 'publishLessonRevision' || command === 'completeLessonRevision';
-    if (!await quizCommands.takeBudget(revisionWrite || command === 'manageCohortSession' || command === 'manageCohort' || command === 'issueCompletion' || command === 'issueCompletionAssigned' || command === 'assignCompletionPolicy' || command === 'releaseQuizGrade' || command === 'publishCompletionPolicy' ? 'submit' : budget, actor.subject)) return reply(429, { error: 'rate_limited' });
+    if (!await quizCommands.takeBudget(revisionWrite || command === 'manageCohortSession' || command === 'manageCohort' || command === 'createCohortInvitation' || command === 'revokeCohortInvitation' || command === 'acceptCohortInvitation' || command === 'issueCompletion' || command === 'issueCompletionAssigned' || command === 'assignCompletionPolicy' || command === 'releaseQuizGrade' || command === 'publishCompletionPolicy' ? 'submit' : budget, actor.subject)) return reply(429, { error: 'rate_limited' });
     const { rows } = await query(commands[command], [actor.subject, ...params]);
+    if (command === 'createCohortInvitation') {
+      const rawToken = (body as Record<string, unknown>).token as string;
+      const inviteUrl = `${appOrigin()}/studio#cohort-invite=${rawToken}`;
+      return reply(200, { result: { ...rows[0].result, inviteUrl } });
+    }
     return reply(200, { result: rows[0].result });
   } catch (error) {
     const code = (error as { code?: string } | null)?.code;
@@ -532,6 +565,7 @@ export async function workflow(request: Request, action: string) {
     if (code === 'P6371') return reply(409, {error:'timetable_changed'});
     if ((code === '55000'||code==='23505') && action==='manageCohortSession') return reply(409,{error:'session_conflict'});
     if ((code === '55000' || code === '23505') && action === 'manageCohort') return reply(409, { error: 'cohort_conflict' });
+    if ((code === '55000' || code === '23505') && (action === 'createCohortInvitation' || action === 'revokeCohortInvitation')) return reply(409, { error: 'cohort_invitation_conflict' });
     if (code === '55000' && (action === 'reviewLab' || action === 'reviewLabWithRubric')) return reply(409, { error: 'review_conflict' });
     if (code === '55000' && (action === 'createSupportRequest' || action === 'respondSupportRequest')) return reply(409, { error: 'support_request_conflict' });
     if (code === '55000' && action === 'publishCompletionPolicy') return reply(409, { error: 'completion_policy_conflict' });

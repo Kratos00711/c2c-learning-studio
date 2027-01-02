@@ -434,3 +434,13 @@ awk '
  /^Bail out!/ {failed++}
  END {if (plans!=1 || plan!=60 || passed!=plan || failed>0) {print "FAIL: completion policy assignment plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " completion policy assignment pgTAP assertions"}
 ' "$out"
+
+"${psql[@]}" -f supabase/migrations/20270107000000_synthetic_cohort_invitations.sql
+"${psql[@]}" -f tests/043_cohort_invitations.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=45 || passed!=plan || failed>0) {print "FAIL: cohort invitation plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " cohort invitation pgTAP assertions"}
+' "$out"

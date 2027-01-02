@@ -3,6 +3,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {sendWorkflow,WorkflowHttpError} from './workflow-http';
 import {CohortTimetable} from './cohort-timetable';
+import {CohortInvitations} from './cohort-invitations';
 type Course={courseId:string;title:string};
 type CoursePage={courses:Course[];nextAfter:string|null};
 type Cohort={cohortId:string;title:string;active:boolean;version:number};
@@ -76,6 +77,7 @@ export function CourseCohorts({orgId,onUnsavedChange,onPendingChange}:{orgId:str
     {selected.active&&<><label>Enrolled learner ID prefix<input value={prefix} maxLength={36} disabled={busy||!!pending} onChange={event=>setPrefix(event.target.value)}/></label><button type="button" className="secondary justify-self-start" disabled={busy||!!pending} onClick={()=>loadCandidates()}>Find enrolled cohort learners</button>
      {candidates&&<><p className="text-xs text-muted">{candidates.members.length} enrolled learners loaded · applied prefix: {appliedPrefix||'all'} · 25 per page</p><ul className="grid gap-2">{candidates.members.map(item=><li key={item.studentId} className="flex flex-wrap items-center justify-between gap-2"><span className="break-all font-mono text-xs">{item.studentId}</span><button type="button" className="secondary" disabled={busy||!!pending||nameDirty||createDirty||members?.members.some(member=>member.learnerId===item.studentId)} aria-label={`Add cohort learner ${item.studentId}`} onClick={()=>change('add',item.studentId)}>Add cohort learner</button></li>)}</ul>{!candidates.members.length&&<p>No enrolled learners match this prefix.</p>}{candidates.nextAfter&&<button type="button" className="secondary justify-self-start" disabled={busy||!!pending} onClick={()=>loadCandidates(true)}>Load more enrolled cohort learners</button>}</>}
     </>}
+    <CohortInvitations key={`${orgId}:${courseId}:${selected.cohortId}`} orgId={orgId} courseId={courseId} cohort={selected}/>
    </section>}
   </>}
   {dirty&&!pending&&<button type="button" className="secondary justify-self-start" disabled={busy} onClick={()=>{if(discard())setTitle(selected?.title??'');}}>Discard cohort form changes</button>}
