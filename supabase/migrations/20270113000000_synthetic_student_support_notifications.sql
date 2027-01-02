@@ -20,7 +20,7 @@ GRANT UPDATE(staff_response_at) ON venture_data.support_requests TO venture_supp
 -- The student notification function owner may inspect only the minimum
 -- columns needed to project a generic event, and RLS excludes org workspace
 -- tickets even if an owner query is accidentally broadened.
-GRANT SELECT(ticket_id,requester_id,org_id,workspace,response_by,staff_response_at)
+GRANT SELECT(ticket_id,requester_id,org_id,workspace,staff_response_at)
  ON venture_data.support_requests TO venture_lab_student;
 DROP POLICY IF EXISTS student_notification_support_response_read ON venture_data.support_requests;
 CREATE POLICY student_notification_support_response_read ON venture_data.support_requests
@@ -76,7 +76,7 @@ BEGIN
   SELECT request.ticket_id,'support_response'::text,request.staff_response_at,NULL::uuid,NULL::text,NULL::text,NULL::text
   FROM venture_data.support_requests request
   WHERE request.requester_id=actor AND request.org_id=p_org AND request.workspace='student'
-   AND request.response_by IS NOT NULL AND request.staff_response_at IS NOT NULL
+   AND request.staff_response_at IS NOT NULL
  ), visible AS MATERIALIZED(
   SELECT * FROM events WHERE p_after_at IS NULL OR (occurred_at,source_id,kind)<(p_after_at,p_after_id,p_after_type)
  ), numbered AS(

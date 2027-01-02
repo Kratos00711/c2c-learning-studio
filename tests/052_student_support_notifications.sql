@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(40);
+SELECT plan(41);
 \set org '95200000-0000-4000-8000-000000000001'
 \set other_org '95200000-0000-4000-8000-000000000002'
 \set course '95200000-0000-4000-8000-000000000003'
@@ -76,6 +76,7 @@ SELECT ok(NOT has_table_privilege('venture_gateway','venture_data.support_reques
 SELECT ok(NOT has_column_privilege('venture_lab_student','venture_data.support_requests','staff_response','SELECT'),'notification owner cannot read response body');
 SELECT ok(NOT has_column_privilege('venture_lab_student','venture_data.support_requests','details','SELECT'),'notification owner cannot read ticket body');
 SELECT ok(NOT has_column_privilege('venture_lab_student','venture_data.support_requests','title','SELECT'),'notification owner cannot read ticket title');
+SELECT ok(NOT has_column_privilege('venture_lab_student','venture_data.support_requests','response_by','SELECT'),'notification owner cannot read responder identity');
 SELECT ok(has_column_privilege('venture_lab_student','venture_data.support_requests','staff_response_at','SELECT'),'notification owner can read only response event timestamp among response fields');
 SELECT ok(NOT has_function_privilege('authenticated','venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)','EXECUTE'),'browser SQL role cannot call notification function');
 SELECT ok(NOT has_function_privilege('anon','venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)','EXECUTE'),'anonymous SQL role cannot call notification function');

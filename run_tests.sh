@@ -533,5 +533,5 @@ awk '
  /^ok [0-9]+/ {passed++}
  /^not ok [0-9]+/ {failed++}
  /^Bail out!/ {failed++}
- END {if (plans!=1 || plan!=40 || passed!=plan || failed>0) {print "FAIL: student support notifications plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " student support notification pgTAP assertions"}
+ END {if (plans!=1 || plan!=41 || passed!=plan || failed>0) {print "FAIL: student support notifications plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " student support notification pgTAP assertions"}
 ' "$out"
