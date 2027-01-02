@@ -43,6 +43,7 @@ export function SupportDesk({ orgId, workspace, initialTicketId = null }: { orgI
 
   async function load(after: Cursor = null, append = false) {
     detailGeneration.current++;
+    setFocusedTicketId(null);
     setLoading(!append); setBusy(append); setError('');
     try {
       const result = (await sendWorkflow<{ result: Page }>('workflow/supportRequestPage', { orgId, workspace, after })).result;
