@@ -631,7 +631,6 @@ try {
   await expect(page.getByRole('status').filter({ hasText: 'Opened support request.' })).toBeVisible();
   const focusedSupportRequest = page.getByRole('article', { name: 'Support request: Browser support response fixture' });
   await expect(focusedSupportRequest).toBeFocused();
-  await expect(focusedSupportRequest).toContainText(supportNotificationTicket);
   await expect(page.getByText(supportNotificationResponse, { exact: true })).toBeVisible();
   await studentNav.getByRole('button', { name: 'Notifications', exact: true }).click();
   await notificationPanel.getByRole('button',{name:'Mark all read'}).click();

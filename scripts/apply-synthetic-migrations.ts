@@ -288,7 +288,7 @@ migrations.push({
 migrations.push({
   file: '20270101060000_synthetic_student_notification_cursor_precision.sql',
   marker: 'venture synthetic student notification cursor precision 20270101060000',
-  query: "SELECT obj_description(to_regprocedure('venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'),'pg_proc')='venture synthetic student notification cursor precision 20270101060000' AS present,obj_description(to_regprocedure('venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'),'pg_proc') AS marker",
+  query: "SELECT obj_description(to_regprocedure('venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'),'pg_proc') IN ('venture synthetic student notification cursor precision 20270101060000','venture synthetic student support response notifications 20270113000000') AS present,obj_description(to_regprocedure('venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'),'pg_proc') AS marker",
 });
 
 migrations.push({
@@ -306,7 +306,7 @@ migrations.push({
 migrations.push({
   file: '20270101090000_synthetic_quiz_grade_notifications.sql',
   marker: 'venture synthetic student quiz grade notifications 20270101090000',
-  query: "SELECT obj_description(to_regprocedure('venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'),'pg_proc')='venture synthetic student quiz grade notifications 20270101090000' AS present,obj_description(to_regprocedure('venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'),'pg_proc') AS marker",
+  query: "SELECT obj_description(to_regprocedure('venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'),'pg_proc') IN ('venture synthetic student quiz grade notifications 20270101090000','venture synthetic student support response notifications 20270113000000') AS present,obj_description(to_regprocedure('venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'),'pg_proc') AS marker",
 });
 
 migrations.push({
@@ -414,10 +414,20 @@ migrations.push({
 migrations.push({
   file: '20270113000000_synthetic_student_support_notifications.sql',
   marker: 'venture synthetic student support response notifications 20270113000000',
-  query: "SELECT obj_description(to_regprocedure('venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'),'pg_proc')='venture synthetic student support response notifications 20270113000000' AND position('venture_cmd.require_approved_org(p_org)' IN (SELECT prosrc FROM pg_proc WHERE oid='venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'::regprocedure))>0 AND has_column_privilege('venture_lab_student','venture_data.support_requests','staff_response_at','SELECT') AND NOT has_column_privilege('venture_lab_student','venture_data.support_requests','staff_response','SELECT') AND NOT has_column_privilege('venture_lab_student','venture_data.support_requests','response_by','SELECT') AND NOT has_column_privilege('venture_lab_student','venture_data.support_requests','details','SELECT') AND EXISTS(SELECT FROM pg_policy WHERE polrelid='venture_data.support_requests'::regclass AND polname='student_notification_support_response_read') AS present,obj_description(to_regprocedure('venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'),'pg_proc') AS marker",
+  query: "SELECT obj_description(to_regprocedure('venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'),'pg_proc')='venture synthetic student support response notifications 20270113000000' AND EXISTS(SELECT FROM pg_attribute WHERE attrelid=to_regclass('venture_data.support_requests') AND attname='staff_response_at' AND NOT attisdropped) AND EXISTS(SELECT FROM pg_policy WHERE polrelid=to_regclass('venture_data.support_requests') AND polname='student_notification_support_response_read') AS present,obj_description(to_regprocedure('venture_cmd.student_notifications_page(uuid,uuid,timestamptz,uuid,text)'),'pg_proc') AS marker",
+});
+
+migrations.push({
+  file: '20270114000000_synthetic_student_support_request_detail.sql',
+  marker: 'venture synthetic scoped student support request detail 20270114000000',
+  query: "SELECT obj_description(to_regprocedure('venture_cmd.student_support_request_detail(uuid,uuid,uuid)'),'pg_proc')='venture synthetic scoped student support request detail 20270114000000' AND position('venture_cmd.require_approved_org(p_org)' IN coalesce((SELECT prosrc FROM pg_proc WHERE oid=to_regprocedure('venture_cmd.student_support_request_detail(uuid,uuid,uuid)')),''))>0 AND coalesce(has_function_privilege('venture_gateway',to_regprocedure('venture_cmd.student_support_request_detail(uuid,uuid,uuid)'),'EXECUTE'),false) AND NOT coalesce(has_function_privilege('anon',to_regprocedure('venture_cmd.student_support_request_detail(uuid,uuid,uuid)'),'EXECUTE'),false) AND NOT coalesce(has_function_privilege('authenticated',to_regprocedure('venture_cmd.student_support_request_detail(uuid,uuid,uuid)'),'EXECUTE'),false) AND NOT has_table_privilege('venture_gateway','venture_data.support_requests','SELECT') AS present,obj_description(to_regprocedure('venture_cmd.student_support_request_detail(uuid,uuid,uuid)'),'pg_proc') AS marker",
 });
 
 const db = new Client(syntheticAdminConfig());
+const supersededMarkers = new Map<string, Set<string>>([
+  ['20270101060000_synthetic_student_notification_cursor_precision.sql', new Set(['venture synthetic student support response notifications 20270113000000'])],
+  ['20270101090000_synthetic_quiz_grade_notifications.sql', new Set(['venture synthetic student support response notifications 20270113000000'])],
+]);
 try {
   await db.connect();
   await db.query("BEGIN; SET LOCAL lock_timeout = '5s'; SET LOCAL statement_timeout = '15s'");
@@ -426,8 +436,9 @@ try {
   if (base.marker !== 'venture synthetic development 20261216153203') throw new Error('Foundation marker mismatch');
   for (const migration of migrations) {
     const { rows: [state] } = await db.query(migration.query);
-    if (state.present && state.marker !== migration.marker) throw new Error('Unrecognised migration state');
+    if (state.present && state.marker !== migration.marker && !supersededMarkers.get(migration.file)?.has(state.marker)) throw new Error('Unrecognised migration state');
     if (!state.present) {
+      console.log('Applying ' + migration.file + ' (state marker: ' + String(state.marker ?? 'none') + ')');
       const source = (await readFile(new URL('../supabase/migrations/' + migration.file, import.meta.url), 'utf8')).replace(/^\uFEFF/, '');
       const body = source.match(/^BEGIN;\r?\n([\s\S]+)\r?\nCOMMIT;\s*$/)?.[1];
       if (!body) throw new Error('Expected one migration transaction');

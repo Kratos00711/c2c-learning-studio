@@ -539,7 +539,7 @@ awk '
 "${psql[@]}" -f supabase/migrations/20270114000000_synthetic_student_support_request_detail.sql
 "${psql[@]}" -f tests/053_student_support_request_detail.sql | tee "$out"
 awk '
- /^1\.\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
  /^ok [0-9]+/ {passed++}
  /^not ok [0-9]+/ {failed++}
  /^Bail out!/ {failed++}

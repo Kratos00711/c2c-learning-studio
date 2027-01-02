@@ -1088,6 +1088,11 @@ async function runWorkflow(owner: Client, staffCookie: string) {
     assert.ok(supportNotification,'own student support response notification is present');
     assert.equal(supportNotification.read,false,'support response remains unread after the earlier read watermark');
     for(const privateField of ['title','details','staffResponse','responseBy','requesterId','supportTitle']) assert.equal(privateField in supportNotification,false,`support notification omits ${privateField}`);
+    const exactSupportRequest=await post('support notification opens its exact requester-scoped ticket','workflow/studentSupportRequestDetail',200,cookie,{orgId:ownOrg,ticketId:supportTicket});
+    const exactRequest=exactSupportRequest.payload.result.request;
+    if (!exactRequest) throw new assert.AssertionError({message:'support notification resolves its own ticket'});
+    assert.equal(exactRequest.ticketId,supportTicket);
+    assert.equal(exactRequest.staffResponse,supportResponse.response);
   } finally { await owner.query('DELETE FROM venture_data.platform_admins WHERE person_id=$1',[person]); }
   await post('independent reviewer signs out', 'auth/sign-out', 200, login.cookie);
   await authClient.signOut({ scope: 'local' });
