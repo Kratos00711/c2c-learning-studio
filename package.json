@@ -7,7 +7,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --experimental-strip-types --test gateway/core.test.ts app/lab-syntax.test.ts app/quiz-clock.test.ts app/cohort-time.test.ts app/workflow-http.test.ts app/lab-revision-content.test.ts app/completion-rules.test.ts app/recovery-token.test.ts server/auth-retry.test.ts scripts/safe-test-server-diagnostics.test.ts scripts/repository-safety.test.mjs",
+    "test": "node --experimental-strip-types --test gateway/core.test.ts app/lab-syntax.test.ts app/quiz-clock.test.ts app/cohort-time.test.ts app/workflow-http.test.ts app/lab-revision-content.test.ts app/completion-rules.test.ts app/recovery-token.test.ts server/auth-retry.test.ts server/mfa-protocol.test.ts scripts/safe-test-server-diagnostics.test.ts scripts/repository-safety.test.mjs",
     "typecheck": "next typegen && tsc --noEmit",
     "check:supabase": "node --env-file=.env.local --conditions=react-server --experimental-strip-types scripts/check-supabase.ts",
     "provision:synthetic": "node --env-file=.env.local --env-file=.env.staging-admin.local --conditions=react-server --experimental-strip-types scripts/provision-synthetic.ts",

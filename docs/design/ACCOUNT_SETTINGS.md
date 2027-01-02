@@ -6,15 +6,21 @@ The signed-in account panel is available from the workspace switcher in every po
 
 From this panel, an account with a verified email can open a password recovery form prefilled with that email. Sending the form calls the existing `/api/auth/recover` request path. The UI uses the same confirmation for every address, so it does not reveal whether an account exists. The user remains in the current workspace until the recovery link is used. Sign out calls the server endpoint first; the portal clears its active workspace only after the request succeeds. If the user has an unconfirmed edit, the existing leave-workspace confirmation still applies.
 
+An account whose current session has not verified MFA can start TOTP authenticator enrollment from the panel. Supabase Auth creates an unverified factor and returns a one-time setup secret and QR image. The secret stays in in-memory UI state and is not persisted to browser storage; the response is marked `no-store`. The user proves setup by entering a six-digit code. Only after Supabase verifies it does the server validate the returned token, confirm that it belongs to the same account and has MFA assurance, and replace the HttpOnly session cookie. If an old unfinished factor exists, the user must cancel it before restarting; cancellation is restricted to unverified factors owned by the current session.
+
 ## Security and limits
 
 - The browser receives only the authenticated email and current-session MFA result from a successful workspace access check.
 - Passwords and recovery tokens are never displayed in the account panel or persisted in browser storage.
 - The recovery request remains subject to the existing pre-authentication rate limit and generic response.
+- MFA setup requests require the same-origin custom request header, a valid existing session, per-user write rate limiting, and server-verified factor ownership. Provider errors are reduced to bounded public status codes.
+- Setup codes and factor secrets are not logged. TOTP setup responses are not cached. Provider SVG is screened for active and external-reference markup before it is returned as a data URL.
+- MFA verification replaces the session cookie only after the returned token is independently verified for the same user with MFA assurance. Supabase may revoke other sessions when a factor is verified; the UI tells the user to sign in again on other devices.
 - No recovery message is sent merely by opening the reset form. The user must select **Send recovery link**.
 - Automated browser coverage intercepts the recovery request, so it proves UI behavior only. It does not prove email delivery or an actual password change. A synthetic mailbox and redirect allow-list still need an authorized live recovery test.
-- Email change, display name, profile photo, authenticator enrollment/recovery, and session inventory/revocation management are not included yet.
+- Automated browser coverage intercepts the MFA endpoint, so it proves the form and account state behavior only. Protocol unit tests cover enrollment, one-time setup data validation, challenge/verify, ownership checks and cancellation. The real hosted synthetic MFA enrollment has deliberately not been run because verifying a factor can revoke other sessions; that needs a disposable authorized test identity and cleanup plan.
+- Email change, display name, profile photo, authenticator recovery after loss, and session inventory/revocation management are not included yet.
 
 ## Verification
 
-`npm run preview:browser` exercises account summary display, the active-account reset form and generic response with the request simulated, unsaved-change guards, workspace switching, and confirmed sign-out. The existing synthetic hosted workflow separately verifies real password and TOTP sign-in and server-side session revocation.
+`npm run preview:browser` exercises account summary display, simulated reset and authenticator setup requests, unsaved-change guards, workspace switching, and confirmed sign-out. The existing synthetic hosted workflow separately verifies real password and TOTP sign-in and server-side session revocation. `server/mfa-protocol.test.ts` validates the server-side TOTP protocol without changing a hosted factor.

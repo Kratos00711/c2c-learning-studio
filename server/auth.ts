@@ -15,6 +15,10 @@ function authConfiguration() {
   return { origin: url.origin, key };
 }
 
+export function authProviderConfiguration() {
+  return authConfiguration();
+}
+
 function authProvider() {
   const { origin, key } = authConfiguration();
   const { auth } = createClient(origin, key, {

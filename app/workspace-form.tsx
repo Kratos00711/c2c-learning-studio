@@ -14,11 +14,15 @@ const messages: Record<string, string> = {
   invalid_input: 'Check the fields and try again.',
   rate_limited: 'Too many requests. Try again in a minute.',
   temporarily_unavailable: 'The development service is temporarily unavailable.',
+  invalid_code: 'That authenticator code was not accepted. Check the code and try again.',
+  factor_conflict: 'An authenticator is already enabled or a setup is already pending. Refresh account settings and try again.',
+  factor_unavailable: 'That authenticator setup is no longer available for this account.',
 };
 
 type ActiveWorkspace = { orgId: string; author: boolean } | { admin: true };
 type AccountSummary = { email: string | null; mfaVerified: boolean };
 type AccountState = { status: 'ready'; value: AccountSummary } | { status: 'error' };
+type TotpSetup = { factorId: string; qrCode: string | null; secret: string; uri: string };
 
 export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boolean; onActiveChange?: (active: ActiveWorkspace | null) => void } = {}) {
   const [workspace, setWorkspace] = useState('student');
@@ -27,6 +31,9 @@ export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boo
   const [active, setActive] = useState<ActiveWorkspace | null>(null);
   const [account, setAccount] = useState<AccountState | null>(null);
   const [accountOpen, setAccountOpen] = useState(true);
+  const [totpSetup, setTotpSetup] = useState<TotpSetup | null>(null);
+  const [pendingTotpFactors, setPendingTotpFactors] = useState<string[]>([]);
+  const [totpCode, setTotpCode] = useState('');
   const [recoveryMode, setRecoveryMode] = useState(false);
   const [email, setEmail] = useState('');
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
@@ -80,6 +87,71 @@ export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boo
     await post('/api/auth/recover', 'If an invited account matches that email, a recovery link has been sent.', { action: 'request', email: email.trim() });
   }
 
+  async function beginTotpSetup() {
+    setStatus('');
+    setBusy(true);
+    try {
+      const response = await fetch('/api/auth/mfa', { method: 'POST', headers, body: JSON.stringify({ action: 'begin' }) });
+      const payload: unknown = await response.json();
+      const result = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {};
+      if (!response.ok) { setStatus(messages[typeof result.error === 'string' ? result.error : ''] ?? messages.temporarily_unavailable); return; }
+      if (result.state === 'already_enabled') {
+        if (account?.status === 'ready') setAccount({ status: 'ready', value: { ...account.value, mfaVerified: true } });
+        setStatus('An authenticator is already enabled for this account.');
+      } else if (result.state === 'pending' && Array.isArray(result.factorIds) && result.factorIds.every(id => typeof id === 'string')) {
+        setPendingTotpFactors(result.factorIds as string[]);
+        setTotpSetup(null);
+        setStatus('A previous setup is unfinished. Cancel it here, then start a new setup.');
+      } else if (result.state === 'created' && result.setup && typeof result.setup === 'object') {
+        const setup = result.setup as Record<string, unknown>;
+        if (typeof setup.factorId !== 'string' || (setup.qrCode !== null && typeof setup.qrCode !== 'string') ||
+            typeof setup.secret !== 'string' || typeof setup.uri !== 'string') {
+          setStatus(messages.temporarily_unavailable);
+          return;
+        }
+        setPendingTotpFactors([]);
+        setTotpSetup({ factorId: setup.factorId, qrCode: setup.qrCode, secret: setup.secret, uri: setup.uri });
+        setStatus('Scan the QR code or enter the setup key in your authenticator app, then verify a code.');
+      } else setStatus(messages.temporarily_unavailable);
+    } catch { setStatus(messages.temporarily_unavailable); }
+    finally { setBusy(false); }
+  }
+
+  async function cancelTotpFactor(factorId: string) {
+    setStatus('');
+    setBusy(true);
+    try {
+      const response = await fetch('/api/auth/mfa', { method: 'POST', headers, body: JSON.stringify({ action: 'cancel', factorId }) });
+      const payload: unknown = await response.json();
+      const result = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {};
+      if (!response.ok) { setStatus(messages[typeof result.error === 'string' ? result.error : ''] ?? messages.temporarily_unavailable); return; }
+      setPendingTotpFactors(ids => ids.filter(id => id !== factorId));
+      setTotpSetup(null);
+      setTotpCode('');
+      setStatus('Unfinished authenticator setup cancelled.');
+    } catch { setStatus(messages.temporarily_unavailable); }
+    finally { setBusy(false); }
+  }
+
+  async function verifyTotp(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!totpSetup) return;
+    setStatus('');
+    setBusy(true);
+    try {
+      const response = await fetch('/api/auth/mfa', { method: 'POST', headers, body: JSON.stringify({ action: 'verify', factorId: totpSetup.factorId, code: totpCode }) });
+      const payload: unknown = await response.json();
+      const result = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {};
+      if (!response.ok) { setStatus(messages[typeof result.error === 'string' ? result.error : ''] ?? messages.temporarily_unavailable); return; }
+      if (account?.status === 'ready') setAccount({ status: 'ready', value: { ...account.value, mfaVerified: true } });
+      setTotpSetup(null);
+      setPendingTotpFactors([]);
+      setTotpCode('');
+      setStatus('Authenticator verified. This session now uses multi-factor authentication. Sign in again on other devices.');
+    } catch { setStatus(messages.temporarily_unavailable); }
+    finally { setBusy(false); }
+  }
+
   async function signOut() {
     if (!allowLeavingWorkspace()) return;
     const result = await post('/api/auth/sign-out', 'Signed out.');
@@ -125,8 +197,25 @@ export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boo
             setRecoveryMode(true);
             setStatus('');
           }}>{recoveryMode ? 'Password reset form open' : 'Reset password'}</button>}
+          {account?.status === 'ready' && !account.value.mfaVerified && <button type="button" className="secondary" disabled={busy} onClick={() => void beginTotpSetup()}>Set up authenticator</button>}
           <button type="button" className="secondary" disabled={busy} onClick={() => void signOut()}>Sign out</button>
         </div>
+        {pendingTotpFactors.length > 0 && <div className="mt-4 grid gap-2 border-t border-line pt-4">
+          <h3 className="font-display text-lg font-bold">Unfinished authenticator setup</h3>
+          <p className="text-sm text-muted">The setup key is only shown once. Cancel this unfinished factor before starting over.</p>
+          {pendingTotpFactors.map(id => <button key={id} type="button" className="secondary justify-self-start" disabled={busy} onClick={() => void cancelTotpFactor(id)}>Cancel unfinished setup</button>)}
+        </div>}
+        {totpSetup && <form onSubmit={verifyTotp} className="mt-4 grid gap-3 border-t border-line pt-4">
+          <h3 className="font-display text-lg font-bold">Set up an authenticator</h3>
+          <p className="text-sm text-muted">Scan this code with your authenticator app. If scanning is unavailable, enter the setup key manually. Keep the key private.</p>
+          {totpSetup.qrCode && <img src={totpSetup.qrCode} alt="Authenticator setup QR code" className="h-48 w-48 rounded-md border border-line bg-white p-2" />}
+          <div><span className="block text-sm text-muted">Manual setup key</span><code className="mt-1 block break-all rounded bg-bg p-2 text-sm">{totpSetup.secret}</code></div>
+          <label>6-digit authenticator code<input name="totp-code" type="text" inputMode="numeric" pattern="[0-9]{6}" autoComplete="one-time-code" required maxLength={6} value={totpCode} onChange={event => setTotpCode(event.target.value)} /></label>
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" disabled={busy || totpCode.length !== 6}>Verify authenticator</button>
+            <button type="button" className="secondary" disabled={busy} onClick={() => void cancelTotpFactor(totpSetup.factorId)}>Cancel setup</button>
+          </div>
+        </form>}
         {recoveryMode && <form method="post" action="/api/auth/recover" onSubmit={submitRecovery} className="mt-4 grid gap-3 border-t border-line pt-4">
           <h3 className="font-display text-lg font-bold">Reset password</h3>
           <p className="text-sm text-muted">A recovery link will be sent to this email. We show the same confirmation whether or not the account can be recovered.</p>

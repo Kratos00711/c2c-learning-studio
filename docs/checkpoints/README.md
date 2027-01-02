@@ -2,10 +2,11 @@
 
 Versioned development records, newest first. Each document states its own verification scope; historical checkpoints are not claims about current launch readiness.
 
-Latest fully verified product checkpoint on the development branch: [v6.52](CHECKPOINT_v6_52.md). The real synthetic recovery email/link/password-update flow still awaits an explicitly authorized mailbox. The immutable v6.32 tag preserves the initial public baseline.
+Latest fully verified product checkpoint on the development branch: [v6.53](CHECKPOINT_v6_53.md). The hosted recovery email flow and real MFA enrollment with a disposable synthetic identity still need dedicated verification. The immutable v6.32 tag preserves the initial public baseline.
 
 | Checkpoint | Record |
 | --- | --- |
+| 6.53 | [CHECKPOINT_v6_53.md](CHECKPOINT_v6_53.md) |
 | 6.52 | [CHECKPOINT_v6_52.md](CHECKPOINT_v6_52.md) |
 | 6.51 | [CHECKPOINT_v6_51.md](CHECKPOINT_v6_51.md) |
 | 6.50 | [CHECKPOINT_v6_50.md](CHECKPOINT_v6_50.md) |

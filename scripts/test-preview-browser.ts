@@ -221,6 +221,29 @@ try {
   await expect(accountSummary).toContainText(previewEmail, { timeout: 20000 });
   await expect(accountSummary).toContainText('Student');
   await expect(accountSummary).toContainText('Not verified for this session');
+  let authenticatorRequests = 0;
+  await page.route('**/api/auth/mfa', async route => {
+    const request = route.request().postDataJSON() as Record<string, unknown>;
+    authenticatorRequests++;
+    if (request.action === 'begin') return route.fulfill({ json: { state: 'created', setup: {
+      factorId: '123e4567-e89b-42d3-a456-426614174000', qrCode: null,
+      secret: 'JBSWY3DPEHPK3PXP', uri: 'otpauth://totp/c2c?secret=JBSWY3DPEHPK3PXP',
+    } } });
+    if (request.action === 'verify') {
+      assert.equal(request.code, '123456');
+      return route.fulfill({ json: { verified: true } });
+    }
+    return route.fulfill({ status: 400, json: { error: 'invalid_input' } });
+  });
+  await accountSummary.getByRole('button', { name: 'Set up authenticator' }).click();
+  await expect(accountSummary).toContainText('JBSWY3DPEHPK3PXP');
+  await accountSummary.getByLabel('6-digit authenticator code').fill('123456');
+  await accountSummary.getByRole('button', { name: 'Verify authenticator' }).click();
+  await expect(accountSummary).toContainText('Verified for this session');
+  await expect(status).toContainText('Authenticator verified.');
+  assert.equal(authenticatorRequests, 2);
+  await page.unroute('**/api/auth/mfa');
+  console.log('ok - account authenticator setup and verification UI (provider response simulated)');
   let activePasswordRecoveryRequests = 0;
   await page.route('**/api/auth/recover', async route => {
     const request = route.request().postDataJSON();
