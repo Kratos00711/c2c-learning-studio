@@ -24,7 +24,7 @@ const approver = { subject: randomUUID(), person: randomUUID(), email: 'workflow
 const regressionReads = new Set([
   'workflow/cohortPage','workflow/cohortMembers','workflow/cohortTimetable','workflow/studentCohorts','workflow/studentCohortTimetable',
   'workflow/courseProgressPageV2','workflow/studentCourseLessonPageV2','workflow/studentCourseLessonSearchPageV1','workflow/studentDashboardLessonPage',
-  'workflow/studentQuizPage','workflow/studentLabPage','workflow/studentLabGradePage','workflow/studentNotificationsPage',
+  'workflow/studentQuizPage','workflow/studentQuizAttemptHistoryPage','workflow/studentLabPage','workflow/studentLabGradePage','workflow/studentNotificationsPage',
   'workflow/staffCompletionLearners','workflow/staffCompletionStatus','workflow/staffCompletionRecord','workflow/staffCompletionHistory',
   'workflow/completionStatus','workflow/completionRecord','workflow/completionRecordHistory',
   'workflow/quizGradeReviewPage','workflow/studentQuizGradePage',
@@ -818,6 +818,17 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   assert.ok(newEditions.result.every((q: object) => !Object.hasOwn(q, 'correct') && !Object.hasOwn(q, 'options') && !Object.hasOwn(q, 'prompt')));
   const { payload: newAttempt } = await post('learner starts the new immutable quiz edition', 'workflow/startQuizV2', 200, cookie, { orgId: ownOrg, quizId: edition.result.quizId });
   assert.equal(newAttempt.result.prompt, quizDraft.prompt); assert.notEqual(newAttempt.result.attemptId, originalReceipt);
+  const { payload: quizAttemptHistory } = await post('learner loads private paginated quiz attempt history', 'workflow/studentQuizAttemptHistoryPage', 200, cookie,
+    { orgId: ownOrg, afterDeadline: null, afterAttemptId: null });
+  assert.equal(quizAttemptHistory.result.attempts.length, 2);
+  assert.equal(quizAttemptHistory.result.attempts.find((item: { attemptId: string }) => item.attemptId === originalReceipt)?.status, 'submitted');
+  assert.equal(quizAttemptHistory.result.attempts.find((item: { attemptId: string }) => item.attemptId === newAttempt.result.attemptId)?.status, 'in_progress');
+  assert.ok(quizAttemptHistory.result.attempts.every((item: object) => !Object.hasOwn(item, 'prompt') && !Object.hasOwn(item, 'options') && !Object.hasOwn(item, 'score')));
+  const { payload: otherTenantQuizHistory } = await post('quiz history is tenant-scoped', 'workflow/studentQuizAttemptHistoryPage', 200, cookie,
+    { orgId: otherOrg, afterDeadline: null, afterAttemptId: null });
+  assert.deepEqual(otherTenantQuizHistory.result.attempts, []);
+  await post('quiz history rejects a partial cursor', 'workflow/studentQuizAttemptHistoryPage', 400, cookie,
+    { orgId: ownOrg, afterDeadline: null, afterAttemptId: randomUUID() });
   await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject=$1",[authorSubject]);
   const {payload:beforeLabEditions}=await post('learner reads lab edition metadata','workflow/labsV2',200,cookie,{orgId:ownOrg});
   assert.equal(beforeLabEditions.result.find((l:{labId:string})=>l.labId===labId)?.edition,1);

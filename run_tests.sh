@@ -545,3 +545,13 @@ awk '
  /^Bail out!/ {failed++}
  END {if (plans!=1 || plan!=24 || passed!=plan || failed>0) {print "FAIL: student support detail plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " student support detail pgTAP assertions"}
 ' "$out"
+
+"${psql[@]}" -f supabase/migrations/20270115000000_synthetic_student_quiz_attempt_history.sql
+"${psql[@]}" -f tests/054_student_quiz_attempt_history.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=23 || passed!=plan || failed>0) {print "FAIL: student quiz attempt history plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " student quiz attempt history pgTAP assertions"}
+' "$out"

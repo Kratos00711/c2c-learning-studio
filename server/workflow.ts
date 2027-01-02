@@ -54,6 +54,7 @@ const commands = {
   studentDashboardLessonPage: 'SELECT venture_cmd.student_dashboard_lesson_page($1::uuid,$2::uuid,$3::uuid,$4::uuid) AS result',
   studentCourseLessonSearchPageV1: 'SELECT venture_cmd.student_course_lesson_search_page($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6::text,$7::text) AS result',
   studentQuizPage: 'SELECT venture_cmd.student_quiz_page($1::uuid,$2::uuid,$3::uuid) AS result',
+  studentQuizAttemptHistoryPage: 'SELECT venture_cmd.student_quiz_attempt_history_page($1::uuid,$2::uuid,$3::timestamptz,$4::uuid) AS result',
   studentLabPage: 'SELECT venture_cmd.student_lab_page($1::uuid,$2::uuid,$3::uuid) AS result',
   studentLabSubmissionHistoryPage: 'SELECT venture_cmd.student_lab_submission_history_page($1::uuid,$2::uuid,$3::timestamptz,$4::uuid) AS result',
   studentAccountSummary: 'SELECT venture_cmd.student_account_summary($1::uuid,$2::uuid) AS result',
@@ -223,6 +224,12 @@ function fields(command: keyof typeof commands, value: unknown): unknown[] | nul
     const firstPage=afterSubmittedAt===null&&afterSubmissionId===null;
     return count===3&&id(body.orgId)&&(firstPage||(correctionCursorTime(afterSubmittedAt)&&id(afterSubmissionId)))
       ?[body.orgId,firstPage?null:afterSubmittedAt,firstPage?null:afterSubmissionId]:null;
+  }
+  if(command==='studentQuizAttemptHistoryPage'){
+    const afterDeadline=body.afterDeadline,afterAttemptId=body.afterAttemptId;
+    const firstPage=afterDeadline===null&&afterAttemptId===null;
+    return count===3&&id(body.orgId)&&(firstPage||(correctionCursorTime(afterDeadline)&&id(afterAttemptId)))
+      ?[body.orgId,firstPage?null:afterDeadline,firstPage?null:afterAttemptId]:null;
   }
   if (command === 'studentQuizPage' || command === 'studentLabPage' || command === 'studentLabGradePage') return count===2&&id(body.orgId)&&(body.after===null||id(body.after))?[body.orgId,body.after]:null;
   if (!id(body.orgId)) return null;

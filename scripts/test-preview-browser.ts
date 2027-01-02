@@ -543,6 +543,30 @@ try {
   await expect(page.getByRole('button', { name: 'Submit answer' })).toHaveCount(0);
   await expect(page.getByRole('listitem').filter({ hasText: 'Expiry UI fixture' }).getByRole('button', { name: 'Closed', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Close quiz' }).click();
+  const historyIds = ['66666666-6666-4666-8666-000000000001', '66666666-6666-4666-8666-000000000002'];
+  await page.route('**/api/workflow/studentQuizAttemptHistoryPage', async route => {
+    const request = route.request().postDataJSON() as { afterAttemptId: string | null };
+    const first = request.afterAttemptId === null;
+    const item = first ? {
+      attemptId: historyIds[0], quizId: '77777777-7777-4777-8777-000000000001', title: 'Completed history quiz',
+      courseTitle: 'Synthetic', deadline: '2026-02-01T00:00:00.000Z', submittedAt: '2026-01-31T23:40:00.000Z',
+      status: 'submitted', receipt: historyIds[0],
+    } : {
+      attemptId: historyIds[1], quizId: '77777777-7777-4777-8777-000000000002', title: 'Expired history quiz',
+      courseTitle: 'Synthetic', deadline: '2026-01-31T00:00:00.000Z', submittedAt: null,
+      status: 'closed', receipt: null,
+    };
+    return route.fulfill({ json: { result: { attempts: [item], nextAfter: first ? { deadline: item.deadline, attemptId: item.attemptId } : null } } });
+  });
+  await page.getByRole('button', { name: 'Load quiz history' }).click();
+  const history = page.getByRole('region', { name: 'Quiz attempt history' });
+  await expect(history.getByRole('article', { name: 'Quiz attempt: Completed history quiz' })).toBeVisible();
+  await expect(history.getByText(`Receipt: ${historyIds[0]}`)).toBeVisible();
+  await history.getByRole('button', { name: 'Load more attempts' }).click();
+  await expect(history.getByRole('article', { name: 'Quiz attempt: Expired history quiz' })).toBeVisible();
+  await expect(history.getByText('2 attempts loaded · 25 per page.')).toBeVisible();
+  await page.unroute('**/api/workflow/studentQuizAttemptHistoryPage');
+  console.log('ok - student quiz history shows private receipts and keyset-paged prior attempts (responses simulated)');
   await page.unroute('**/api/workflow/studentQuizPage');
   await page.unroute('**/api/workflow/startQuizV2');
   await page.route('**/api/workflow/studentQuizPage', route => route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"temporarily_unavailable"}' }));

@@ -12,6 +12,7 @@ import { CompletionPolicyEditor } from './completion-policy';
 import { EnrollmentCompletionAssignment } from './enrollment-completion-assignment';
 import { QuizGradeReview } from './quiz-grade-results';
 import { StudentLabSubmissionHistory } from './c2c/student-lab-submission-history';
+import { StudentQuizAttemptHistory } from './c2c/student-quiz-attempt-history';
 import type { LabLanguage } from './lab-syntax';
 import { effectiveQuizStatus, localQuizDeadline, type QuizStatus } from './quiz-clock';
 
@@ -915,6 +916,7 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
           <button disabled={busy} type="submit" className="justify-self-start">Submit answer</button>
           </form>}
         </div>}
+        {!author && <StudentQuizAttemptHistory orgId={orgId} />}
         <h3 className="text-lg font-semibold">Text labs</h3>
         <button className="secondary justify-self-start" disabled={busy} type="button" onClick={() => void run(async () => {
           const available = await workflow<StudentLabPage>('studentLabPage', { after: null });

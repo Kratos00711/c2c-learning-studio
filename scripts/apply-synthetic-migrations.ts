@@ -423,6 +423,12 @@ migrations.push({
   query: "SELECT obj_description(to_regprocedure('venture_cmd.student_support_request_detail(uuid,uuid,uuid)'),'pg_proc')='venture synthetic scoped student support request detail 20270114000000' AND position('venture_cmd.require_approved_org(p_org)' IN coalesce((SELECT prosrc FROM pg_proc WHERE oid=to_regprocedure('venture_cmd.student_support_request_detail(uuid,uuid,uuid)')),''))>0 AND coalesce(has_function_privilege('venture_gateway',to_regprocedure('venture_cmd.student_support_request_detail(uuid,uuid,uuid)'),'EXECUTE'),false) AND NOT coalesce(has_function_privilege('anon',to_regprocedure('venture_cmd.student_support_request_detail(uuid,uuid,uuid)'),'EXECUTE'),false) AND NOT coalesce(has_function_privilege('authenticated',to_regprocedure('venture_cmd.student_support_request_detail(uuid,uuid,uuid)'),'EXECUTE'),false) AND NOT has_table_privilege('venture_gateway','venture_data.support_requests','SELECT') AS present,obj_description(to_regprocedure('venture_cmd.student_support_request_detail(uuid,uuid,uuid)'),'pg_proc') AS marker",
 });
 
+migrations.push({
+  file: '20270115000000_synthetic_student_quiz_attempt_history.sql',
+  marker: 'venture synthetic private paged student quiz attempt history 20270115000000',
+  query: "SELECT obj_description(to_regprocedure('venture_cmd.student_quiz_attempt_history_page(uuid,uuid,timestamptz,uuid)'),'pg_proc')='venture synthetic private paged student quiz attempt history 20270115000000' AND to_regclass('venture_data.student_quiz_attempt_history_idx') IS NOT NULL AND coalesce(has_function_privilege('venture_gateway',to_regprocedure('venture_cmd.student_quiz_attempt_history_page(uuid,uuid,timestamptz,uuid)'),'EXECUTE'),false) AND NOT coalesce(has_function_privilege('anon',to_regprocedure('venture_cmd.student_quiz_attempt_history_page(uuid,uuid,timestamptz,uuid)'),'EXECUTE'),false) AND NOT coalesce(has_function_privilege('authenticated',to_regprocedure('venture_cmd.student_quiz_attempt_history_page(uuid,uuid,timestamptz,uuid)'),'EXECUTE'),false) AND NOT has_table_privilege('venture_gateway','venture_data.attempts','SELECT') AS present,obj_description(to_regprocedure('venture_cmd.student_quiz_attempt_history_page(uuid,uuid,timestamptz,uuid)'),'pg_proc') AS marker",
+});
+
 const db = new Client(syntheticAdminConfig());
 const supersededMarkers = new Map<string, Set<string>>([
   ['20270101060000_synthetic_student_notification_cursor_precision.sql', new Set(['venture synthetic student support response notifications 20270113000000'])],
