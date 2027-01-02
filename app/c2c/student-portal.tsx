@@ -33,7 +33,7 @@ const pages: { id: Page; label: string; icon: string; keywords: string }[] = [
   { id: 'learn', label: 'Learn', icon: 'teach', keywords: 'courses lessons' },
   { id: 'practice', label: 'Practice', icon: 'works', keywords: 'quiz quizzes labs drafts assignment' },
   { id: 'feedback', label: 'Feedback', icon: 'contact', keywords: 'released grades score receipt submission history' },
-  { id: 'notifications', label: 'Notifications', icon: 'bell', keywords: 'unread grade released correction activity' },
+  { id: 'notifications', label: 'Notifications', icon: 'bell', keywords: 'unread grade released correction support response activity' },
   { id: 'support', label: 'Support', icon: 'contact', keywords: 'help complaint platform request support ticket' },
   { id: 'account', label: 'Account', icon: 'user', keywords: 'account email eligibility access settings' },
 ];
