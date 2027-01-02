@@ -53,6 +53,7 @@ const commands = {
   studentCourseLessonSearchPageV1: 'SELECT venture_cmd.student_course_lesson_search_page($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::uuid,$6::text,$7::text) AS result',
   studentQuizPage: 'SELECT venture_cmd.student_quiz_page($1::uuid,$2::uuid,$3::uuid) AS result',
   studentLabPage: 'SELECT venture_cmd.student_lab_page($1::uuid,$2::uuid,$3::uuid) AS result',
+  studentLabSubmissionHistoryPage: 'SELECT venture_cmd.student_lab_submission_history_page($1::uuid,$2::uuid,$3::timestamptz,$4::uuid) AS result',
   studentLabGradePage: 'SELECT venture_cmd.student_lab_grade_page($1::uuid,$2::uuid,$3::uuid) AS result',
   studentNotificationsPage: 'SELECT venture_cmd.student_notifications_page($1::uuid,$2::uuid,$3::timestamptz,$4::uuid,$5::text) AS result',
   markStudentNotificationsRead: 'SELECT venture_cmd.mark_student_notifications_read($1::uuid,$2::uuid) AS result',
@@ -210,6 +211,12 @@ function fields(command: keyof typeof commands, value: unknown): unknown[] | nul
     const cursor=body.after;
     if(count!==3||!id(body.orgId)||!id(body.submissionId)||!(cursor===null||(cursor&&typeof cursor==='object'&&!Array.isArray(cursor)&&Object.keys(cursor).length===2&&correctionCursorTime((cursor as Record<string,unknown>).createdAt)&&id((cursor as Record<string,unknown>).correctionId))))return null;
     return cursor===null?[body.orgId,body.submissionId,null,null]:[body.orgId,body.submissionId,(cursor as {createdAt:string}).createdAt,(cursor as {correctionId:string}).correctionId];
+  }
+  if(command==='studentLabSubmissionHistoryPage'){
+    const afterSubmittedAt=body.afterSubmittedAt,afterSubmissionId=body.afterSubmissionId;
+    const firstPage=afterSubmittedAt===null&&afterSubmissionId===null;
+    return count===3&&id(body.orgId)&&(firstPage||(correctionCursorTime(afterSubmittedAt)&&id(afterSubmissionId)))
+      ?[body.orgId,firstPage?null:afterSubmittedAt,firstPage?null:afterSubmissionId]:null;
   }
   if (command === 'studentQuizPage' || command === 'studentLabPage' || command === 'studentLabGradePage') return count===2&&id(body.orgId)&&(body.after===null||id(body.after))?[body.orgId,body.after]:null;
   if (!id(body.orgId)) return null;

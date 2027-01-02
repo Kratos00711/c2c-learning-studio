@@ -454,3 +454,13 @@ awk '
  /^Bail out!/ {failed++}
  END {if (plans!=1 || plan!=22 || passed!=plan || failed>0) {print "FAIL: quiz family attempt policy plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " quiz family attempt policy pgTAP assertions"}
 ' "$out"
+
+"${psql[@]}" -f supabase/migrations/20270109000000_synthetic_student_lab_submission_history.sql
+"${psql[@]}" -f tests/045_student_lab_submission_history.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=20 || passed!=plan || failed>0) {print "FAIL: student lab submission history plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " student lab submission history pgTAP assertions"}
+' "$out"

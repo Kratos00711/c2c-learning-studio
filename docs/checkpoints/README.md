@@ -2,10 +2,11 @@
 
 Versioned development records, newest first. Each document states its own verification scope; historical checkpoints are not claims about current launch readiness.
 
-Latest development checkpoint: [v6.65](CHECKPOINT_v6_65.md), which adds an optional quiz-family attempt cap across immutable editions. Docker SQL/concurrency/restore, unit tests, typecheck, production build, pinned synthetic migration and the synthetic browser workflow passed; see the checkpoint for exact scope. Hosted recovery email still needs a synthetic mailbox and callback URL. The immutable v6.32 tag preserves the initial public baseline.
+Latest development checkpoint: [v6.66](CHECKPOINT_v6_66.md), which adds paginated student lab submission history with edition-specific source retrieval. Docker SQL/concurrency/restore, unit tests, typecheck, production build, synthetic migration verification and hosted synthetic browser regression passed; see the checkpoint for exact scope. Hosted recovery email still needs a synthetic mailbox and callback URL. The immutable v6.32 tag preserves the initial public baseline.
 
 | Checkpoint | Record |
 | --- | --- |
+| 6.66 | [CHECKPOINT_v6_66.md](CHECKPOINT_v6_66.md) |
 | 6.65 | [CHECKPOINT_v6_65.md](CHECKPOINT_v6_65.md) |
 | 6.64 | [CHECKPOINT_v6_64.md](CHECKPOINT_v6_64.md) |
 | 6.63 | [CHECKPOINT_v6_63.md](CHECKPOINT_v6_63.md) |

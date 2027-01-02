@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { sendWorkflow } from '../workflow-http';
+import { StudentLabSubmissionHistory } from './student-lab-submission-history';
 
 type RubricScore = { id: string; label: string; description: string; maxPoints: number; score: number };
 type Grade = { labId: string; title: string; courseTitle: string | null; edition: number; score: number; feedback: string; releasedAt: string; rubricScores?: RubricScore[]; correctionStatus?: 'none' | 'pending' | 'approved' | 'rejected'; correctionUpdatedAt?: string | null };
@@ -116,5 +117,6 @@ export function StudentFeedback({ orgId }: { orgId: string }) {
     ) : <ul className="grid gap-3">{state.grades.map(grade => <FeedbackCard key={grade.labId} orgId={orgId} grade={grade} />)}</ul>}
     {state&&!('error' in state)&&state.nextAfter&&<button type="button" className="secondary justify-self-start" disabled={loadingMore} onClick={()=>void loadMore()}>{loadingMore?'Loading more feedback…':'Load more released feedback'}</button>}
     {state&&!('error' in state)&&state.grades.length>0&&<p className="text-xs text-muted">{state.grades.length} released lab grades loaded · 25 per page.</p>}
+    <StudentLabSubmissionHistory key={orgId} orgId={orgId} />
   </section>;
 }

@@ -11,6 +11,7 @@ import { LabRevisionEditor } from './lab-revision-editor';
 import { CompletionPolicyEditor } from './completion-policy';
 import { EnrollmentCompletionAssignment } from './enrollment-completion-assignment';
 import { QuizGradeReview } from './quiz-grade-results';
+import { StudentLabSubmissionHistory } from './c2c/student-lab-submission-history';
 import type { LabLanguage } from './lab-syntax';
 import { effectiveQuizStatus, localQuizDeadline, type QuizStatus } from './quiz-clock';
 
@@ -1018,6 +1019,7 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
           return 'More released lab grades loaded.';
         })}>Load more released lab grades</button>}
         {grades.length > 0 && <p className="text-xs text-muted">{grades.length} released grades loaded · 25 per page.</p>}
+        {(view === 'all' || view === 'feedback') && <StudentLabSubmissionHistory key={orgId} orgId={orgId} />}
         </div>
       </>}
       <p role="status" className="text-sm text-slate-700">{busy ? 'Working…' : status}</p>

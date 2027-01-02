@@ -56,7 +56,7 @@ const migrations = [
   {
     file: '20261217071110_synthetic_other_lifecycle_locks.sql',
     marker: 'venture synthetic quiz lifecycle locks 20261217071110',
-    query: "SELECT obj_description(to_regprocedure('venture_cmd.start_studio_quiz(uuid,uuid,uuid)'),'pg_proc') IS NOT NULL AS present, obj_description(to_regprocedure('venture_cmd.start_studio_quiz(uuid,uuid,uuid)'),'pg_proc') AS marker",
+    query: "SELECT obj_description(to_regprocedure('venture_cmd.start_studio_quiz(uuid,uuid,uuid)'),'pg_proc') IN ('venture synthetic quiz lifecycle locks 20261217071110','venture synthetic quiz family attempt policy start guard 20270108000000') AS present, CASE obj_description(to_regprocedure('venture_cmd.start_studio_quiz(uuid,uuid,uuid)'),'pg_proc') WHEN 'venture synthetic quiz family attempt policy start guard 20270108000000' THEN 'venture synthetic quiz lifecycle locks 20261217071110' ELSE obj_description(to_regprocedure('venture_cmd.start_studio_quiz(uuid,uuid,uuid)'),'pg_proc') END AS marker",
   },
   {
     file: '20261217163104_synthetic_lessons_progress.sql',
@@ -264,7 +264,7 @@ migrations.push({
 migrations.push({
   file: '20270101020000_synthetic_student_workspace_pages.sql',
   marker: 'venture synthetic student quiz page 20270101020000',
-  query: "SELECT to_regprocedure('venture_cmd.student_quiz_page(uuid,uuid,uuid)') IS NOT NULL AS present,obj_description(to_regprocedure('venture_cmd.student_quiz_page(uuid,uuid,uuid)'),'pg_proc') AS marker",
+  query: "SELECT obj_description(to_regprocedure('venture_cmd.student_quiz_page(uuid,uuid,uuid)'),'pg_proc') IN ('venture synthetic student quiz page 20270101020000','venture synthetic student quiz page family attempt metadata 20270108000000') AS present,CASE obj_description(to_regprocedure('venture_cmd.student_quiz_page(uuid,uuid,uuid)'),'pg_proc') WHEN 'venture synthetic student quiz page family attempt metadata 20270108000000' THEN 'venture synthetic student quiz page 20270101020000' ELSE obj_description(to_regprocedure('venture_cmd.student_quiz_page(uuid,uuid,uuid)'),'pg_proc') END AS marker",
 });
 
 migrations.push({
@@ -373,6 +373,12 @@ migrations.push({
   file: '20270108000000_synthetic_quiz_family_attempt_policy.sql',
   marker: 'venture synthetic quiz family attempt policy 20270108000000',
   query: "SELECT obj_description(to_regclass('venture_data.quiz_attempt_policies'),'pg_class')='venture synthetic quiz family attempt policy 20270108000000' AND obj_description(to_regprocedure('venture_cmd.quiz_attempt_policy_state(uuid,uuid,uuid)'),'pg_proc')='venture synthetic quiz family attempt policy 20270108000000' AND obj_description(to_regprocedure('venture_cmd.save_quiz_attempt_policy(uuid,uuid,uuid,integer)'),'pg_proc')='venture synthetic quiz family attempt policy 20270108000000' AND obj_description(to_regprocedure('venture_cmd.start_studio_quiz(uuid,uuid,uuid)'),'pg_proc')='venture synthetic quiz family attempt policy start guard 20270108000000' AS present,obj_description(to_regclass('venture_data.quiz_attempt_policies'),'pg_class') AS marker",
+});
+
+migrations.push({
+  file: '20270109000000_synthetic_student_lab_submission_history.sql',
+  marker: 'venture synthetic student own lab submission history page 20270109000000',
+  query: "SELECT to_regclass('venture_data.text_lab_submission_student_history_idx') IS NOT NULL AND obj_description(to_regprocedure('venture_cmd.student_lab_submission_history_page(uuid,uuid,timestamptz,uuid)'),'pg_proc')='venture synthetic student own lab submission history page 20270109000000' AND obj_description(to_regprocedure('venture_cmd.lock_student_lab_history(uuid,uuid)'),'pg_proc')='venture synthetic internal student lab history lifecycle lock 20270109000000' AS present,obj_description(to_regprocedure('venture_cmd.student_lab_submission_history_page(uuid,uuid,timestamptz,uuid)'),'pg_proc') AS marker",
 });
 
 const db = new Client(syntheticAdminConfig());
