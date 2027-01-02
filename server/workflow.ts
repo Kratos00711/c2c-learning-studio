@@ -19,10 +19,13 @@ const commands = {
   courseProgressPageV2: 'SELECT venture_cmd.student_course_progress_page($1::uuid,$2::uuid,$3::uuid,$4::text) AS result',
   staffCompletionLearners: 'SELECT venture_cmd.staff_completion_learners($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::text,$6::text) AS result',
   staffCompletionStatus: 'SELECT venture_cmd.staff_completion_status($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::int) AS result',
+  staffCompletionStatusAssigned: 'SELECT venture_cmd.staff_completion_status_assigned($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::int,$6::int) AS result',
   staffCompletionRecord: 'SELECT venture_cmd.staff_completion_record($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::int) AS result',
   staffCompletionHistory: 'SELECT venture_cmd.staff_completion_history($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::int) AS result',
   completionStatus: 'SELECT venture_cmd.completion_status($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
+  completionStatusAssigned: 'SELECT venture_cmd.completion_status_assigned($1::uuid,$2::uuid,$3::uuid,$4::int,$5::int) AS result',
   issueCompletion: 'SELECT venture_cmd.issue_completion_record($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
+  issueCompletionAssigned: 'SELECT venture_cmd.issue_completion_record_assigned($1::uuid,$2::uuid,$3::uuid,$4::int,$5::int) AS result',
   completionRecord: 'SELECT venture_cmd.completion_record($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
   completionRecordHistory: 'SELECT venture_cmd.completion_record_history($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
   quizGradeReviewPage: 'SELECT venture_cmd.quiz_grade_review_page($1::uuid,$2::uuid,$3::uuid,$4::uuid) AS result',
@@ -32,6 +35,9 @@ const commands = {
   publishCompletionPolicy: 'SELECT venture_cmd.publish_completion_policy($1::uuid,$2::uuid,$3::uuid,$4::int,$5::uuid,$6::jsonb) AS result',
   completionPolicyHistory: 'SELECT venture_cmd.completion_policy_history($1::uuid,$2::uuid,$3::uuid,$4::int) AS result',
   studentCompletionPolicy: 'SELECT venture_cmd.student_completion_policy($1::uuid,$2::uuid,$3::uuid) AS result',
+  studentCompletionAssignment: 'SELECT venture_cmd.student_completion_policy_assignment($1::uuid,$2::uuid,$3::uuid) AS result',
+  completionPolicyAssignment: 'SELECT venture_cmd.completion_policy_assignment($1::uuid,$2::uuid,$3::uuid,$4::uuid) AS result',
+  assignCompletionPolicy: 'SELECT venture_cmd.assign_enrollment_completion_policy($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::int,$6::int,$7::uuid) AS result',
   adminOrganisations: 'SELECT venture_cmd.admin_organisations($1::uuid) AS result',
   adminOrganisationPage: 'SELECT venture_cmd.admin_organisation_page($1::uuid,$2::uuid) AS result',
   adminPersonAccessPage: 'SELECT venture_cmd.admin_person_access_page($1::uuid,$2::uuid) AS result',
@@ -126,7 +132,7 @@ const commands = {
   rejectCorrection: 'SELECT venture_cmd.reject_lab_correction($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::text) AS result',
 } as const;
 const authorRevisionCommands = new Set<keyof typeof commands>(['lessonRevisionState', 'lessonRevisionHistory', 'lessonRevisionHistoryPage', 'saveLessonRevisionDraft', 'publishLessonRevision']);
-const completionAuthorCommands = new Set<keyof typeof commands>(['cohortTimetable','manageCohortSession','cohortPage','cohortMembers','manageCohort','completionPolicy', 'publishCompletionPolicy', 'completionPolicyHistory', 'staffCompletionLearners', 'staffCompletionStatus', 'staffCompletionRecord', 'staffCompletionHistory']);
+const completionAuthorCommands = new Set<keyof typeof commands>(['cohortTimetable','manageCohortSession','cohortPage','cohortMembers','manageCohort','completionPolicy', 'publishCompletionPolicy', 'completionPolicyHistory', 'completionPolicyAssignment', 'assignCompletionPolicy', 'staffCompletionLearners', 'staffCompletionStatus', 'staffCompletionStatusAssigned', 'staffCompletionRecord', 'staffCompletionHistory']);
 const authorQuizRevisionCommands = new Set<keyof typeof commands>(['quizRevisionState', 'quizRevisionEdition', 'saveQuizRevisionDraft', 'publishQuizRevision', 'quizRevisionHistory', 'studioQuizzesV2', 'studioQuizCatalogPage']);
 const authorLabRevisionCommands = new Set<keyof typeof commands>(['labRevisionState', 'labRevisionEdition', 'saveLabRevisionDraft', 'publishLabRevision', 'labRevisionHistory', 'studioLabsV2', 'studioLabCatalogPage', 'reviewSearchPageV2']);
 const revisionCommands = new Set<keyof typeof commands>([...authorRevisionCommands, 'studentCourseLessonsV2', 'studentLessonsV2', 'courseProgressV2', 'courseProgressPageV2', 'studentCourseLessonPageV2', 'studentCourseLessonSearchPageV1', 'completeLessonRevision']);
@@ -226,11 +232,18 @@ function fields(command: keyof typeof commands, value: unknown): unknown[] | nul
       const value = command === 'staffCompletionStatus' ? body.expectedVersion : body.policyVersion;
       return count === 4 && id(body.courseId) && id(body.learnerId) && version(value,1) ? [body.orgId,body.courseId,body.learnerId,value] : null;
     }
+    case 'staffCompletionStatusAssigned':
+      return count === 5 && id(body.courseId) && id(body.learnerId) && version(body.expectedVersion,1) && version(body.assignmentVersion,0)
+        ? [body.orgId,body.courseId,body.learnerId,body.expectedVersion,body.assignmentVersion] : null;
     case 'staffCompletionHistory':
       return count === 4 && id(body.courseId) && id(body.learnerId) && (body.beforeVersion === null || version(body.beforeVersion,1)) ? [body.orgId,body.courseId,body.learnerId,body.beforeVersion] : null;
     case 'completionStatus':
     case 'issueCompletion':
       return count === 3 && id(body.courseId) && version(body.expectedVersion, 1) ? [body.orgId, body.courseId, body.expectedVersion] : null;
+    case 'completionStatusAssigned':
+    case 'issueCompletionAssigned':
+      return count === 4 && id(body.courseId) && version(body.expectedVersion,1) && version(body.assignmentVersion,0)
+        ? [body.orgId,body.courseId,body.expectedVersion,body.assignmentVersion] : null;
     case 'completionRecord':
       return count === 3 && id(body.courseId) && version(body.policyVersion, 1) ? [body.orgId, body.courseId, body.policyVersion] : null;
     case 'completionRecordHistory':
@@ -243,6 +256,14 @@ function fields(command: keyof typeof commands, value: unknown): unknown[] | nul
     case 'completionPolicy':
     case 'studentCompletionPolicy':
       return count === 2 && id(body.courseId) ? [body.orgId, body.courseId] : null;
+    case 'studentCompletionAssignment':
+      return count === 2 && id(body.courseId) ? [body.orgId,body.courseId] : null;
+    case 'completionPolicyAssignment':
+      return count === 3 && id(body.courseId) && id(body.learnerId) ? [body.orgId,body.courseId,body.learnerId] : null;
+    case 'assignCompletionPolicy':
+      return count === 6 && id(body.courseId) && id(body.learnerId) && version(body.expectedAssignmentVersion,0) &&
+        (body.policyVersion === null || version(body.policyVersion,1)) && id(body.requestId)
+        ? [body.orgId,body.courseId,body.learnerId,body.expectedAssignmentVersion,body.policyVersion,body.requestId] : null;
     case 'completionPolicyHistory':
       return count === 3 && id(body.courseId) && (body.beforeVersion === null || version(body.beforeVersion, 1))
         ? [body.orgId, body.courseId, body.beforeVersion] : null;
@@ -498,7 +519,7 @@ export async function workflow(request: Request, action: string) {
     // Attempt start uses the read budget so starting a quiz cannot consume its last submission slot.
     const budget = command === 'adminSetOrganisationStatus' || command === 'adminRevokePersonAccess' || command === 'adminRenewPersonEligibility' || command === 'createSupportRequest' || command === 'respondSupportRequest' || command === 'createCourse' || command === 'createQuiz' || command === 'enroll' || command === 'createLab' || command === 'createLesson' || command === 'completeLesson' || command === 'submitLab' || command === 'submitVersionedLab' || command === 'saveLabDraft' || command === 'discardLabDraft' || command === 'reviewLab' || command === 'reviewLabWithRubric' || command === 'releaseLab' || command === 'proposeCorrection' || command === 'approveCorrection' || command === 'rejectCorrection' || command === 'markStudentNotificationsRead' ? 'submit' : 'read';
     const revisionWrite = command === 'saveLabRevisionDraft' || command === 'publishLabRevision' || command === 'saveQuizRevisionDraft' || command === 'publishQuizRevision' || command === 'swapCourseLessons' || command === 'swapCourseLessonPair' || command === 'createCodeLab' || command === 'createCodeLabWithCases' || command === 'saveLessonRevisionDraft' || command === 'publishLessonRevision' || command === 'completeLessonRevision';
-    if (!await quizCommands.takeBudget(revisionWrite || command === 'manageCohortSession' || command === 'manageCohort' || command === 'issueCompletion' || command === 'releaseQuizGrade' || command === 'publishCompletionPolicy' ? 'submit' : budget, actor.subject)) return reply(429, { error: 'rate_limited' });
+    if (!await quizCommands.takeBudget(revisionWrite || command === 'manageCohortSession' || command === 'manageCohort' || command === 'issueCompletion' || command === 'issueCompletionAssigned' || command === 'assignCompletionPolicy' || command === 'releaseQuizGrade' || command === 'publishCompletionPolicy' ? 'submit' : budget, actor.subject)) return reply(429, { error: 'rate_limited' });
     const { rows } = await query(commands[command], [actor.subject, ...params]);
     return reply(200, { result: rows[0].result });
   } catch (error) {
@@ -507,12 +528,14 @@ export async function workflow(request: Request, action: string) {
     if (code === '22023') return reply(400, { error: action==='manageCohortSession'?'session_invalid':'invalid_input' });
     if (code === 'P6321') return reply(409, { error: 'completion_policy_changed' });
     if (code === 'P6322') return reply(409, { error: 'completion_requirements_unmet' });
+    if (code === 'P6323') return reply(409, { error: 'completion_assignment_changed' });
     if (code === 'P6371') return reply(409, {error:'timetable_changed'});
     if ((code === '55000'||code==='23505') && action==='manageCohortSession') return reply(409,{error:'session_conflict'});
     if ((code === '55000' || code === '23505') && action === 'manageCohort') return reply(409, { error: 'cohort_conflict' });
     if (code === '55000' && (action === 'reviewLab' || action === 'reviewLabWithRubric')) return reply(409, { error: 'review_conflict' });
     if (code === '55000' && (action === 'createSupportRequest' || action === 'respondSupportRequest')) return reply(409, { error: 'support_request_conflict' });
     if (code === '55000' && action === 'publishCompletionPolicy') return reply(409, { error: 'completion_policy_conflict' });
+    if (code === '55000' && action === 'assignCompletionPolicy') return reply(409, { error: 'completion_policy_conflict' });
     if (code === '55000' && action === 'releaseQuizGrade') return reply(409, { error: 'quiz_grade_unavailable' });
     if (code === '55000' && (action === 'saveLabRevisionDraft' || action === 'publishLabRevision')) return reply(409, { error: 'lab_revision_conflict' });
     if (code === '55000' && (action === 'saveQuizRevisionDraft' || action === 'publishQuizRevision')) return reply(409, { error: 'quiz_revision_conflict' });

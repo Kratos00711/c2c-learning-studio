@@ -21,6 +21,7 @@
     "preview:lab-revision-browser": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-lab-revisions-browser.ts",
     "preview:quiz-grade-browser": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-quiz-grades-browser.ts",
     "preview:completion-browser": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-completion-browser.ts",
+    "preview:completion-assignment-browser": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-completion-assignment-browser.ts",
     "preview:timetable-browser": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-timetable-browser.ts",
     "preview:cohorts-browser": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-cohorts-browser.ts",
     "preview:lesson-pages-browser": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-lesson-pages-browser.ts",

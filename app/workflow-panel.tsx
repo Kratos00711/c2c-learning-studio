@@ -9,6 +9,7 @@ import { LessonRevisionEditor } from './lesson-revision-editor';
 import { QuizRevisionEditor } from './quiz-revision-editor';
 import { LabRevisionEditor } from './lab-revision-editor';
 import { CompletionPolicyEditor } from './completion-policy';
+import { EnrollmentCompletionAssignment } from './enrollment-completion-assignment';
 import { QuizGradeReview } from './quiz-grade-results';
 import type { LabLanguage } from './lab-syntax';
 import { effectiveQuizStatus, localQuizDeadline, type QuizStatus } from './quiz-clock';
@@ -72,6 +73,7 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
   const [editingLab, setEditingLab] = useState<string | null>(null);
   const [labRevisionDirty, setLabRevisionDirty] = useState(false);
   const [completionDirty, setCompletionDirty] = useState(false);
+  const [completionAssignmentDirty, setCompletionAssignmentDirty] = useState(false);
   const [quizReleasePending, setQuizReleasePending] = useState(false);
   const [studioQuizzes, setStudioQuizzes] = useState<StudioQuiz[]>([]);
   const [studioLabs, setStudioLabs] = useState<StudioLab[]>([]);
@@ -119,7 +121,7 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const hasUnsavedReview = Object.values(reviewDrafts).some(Boolean);
-  const hasUnsavedDraft = quizReleasePending || completionDirty || revisionDirty || quizRevisionDirty || labRevisionDirty || hasUnsavedReview || labCases.length > 0 || Object.values(labDrafts).some(draft => draft.current !== (draft.content ?? ''));
+  const hasUnsavedDraft = quizReleasePending || completionDirty || completionAssignmentDirty || revisionDirty || quizRevisionDirty || labRevisionDirty || hasUnsavedReview || labCases.length > 0 || Object.values(labDrafts).some(draft => draft.current !== (draft.content ?? ''));
 
   useEffect(() => { onUnsavedChange?.(hasUnsavedDraft); }, [hasUnsavedDraft, onUnsavedChange]);
   useEffect(() => () => onUnsavedChange?.(false), [onUnsavedChange]);
@@ -589,6 +591,7 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
           <button disabled={busy || quizRevisionDirty || labRevisionDirty} type="submit" className="secondary justify-self-start">Load quizzes and labs</button>
         </form>}
         {courses.length > 0 && <CompletionPolicyEditor orgId={orgId} courses={courses} onUnsavedChange={setCompletionDirty} />}
+        {courses.length > 0 && <EnrollmentCompletionAssignment orgId={orgId} courses={courses} onUnsavedChange={setCompletionAssignmentDirty} />}
         {studioQuizzes.map(quiz => <section key={quiz.quizId} className="grid gap-2 border-t border-line pt-3">
           <h4 className="break-words font-semibold">Quiz: {quiz.title}</h4><p>Edition {quiz.edition ?? 1} · {quiz.published ? 'published' : 'unpublished'}</p>
           <button type="button" className="secondary justify-self-start" disabled={busy} aria-label={`Edit quiz editions ${quiz.title} ${quiz.quizId}`} onClick={() => {

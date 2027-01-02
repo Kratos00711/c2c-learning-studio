@@ -6,7 +6,8 @@ import { sendWorkflow, WorkflowHttpError } from './workflow-http';
 import { StudentCompletionRecord } from './student-completion-record';
 
 type Criterion = CompletionRequirement & { title: string; edition: number };
-type Policy = { version: number; publishedAt: string; quizzes: Criterion[]; labs: Criterion[] };
+export type Policy = { version: number; publishedAt: string; quizzes: Criterion[]; labs: Criterion[] };
+export type CompletionAssignment = { assignmentVersion: number; followsLatest: boolean; policyVersion: number | null; policy: Policy | null };
 type History = { policies: Policy[]; nextBeforeVersion: number | null };
 type Choice = { assessmentId: string; title: string; edition: number };
 type QuizCatalogPage = { quizzes: { quizId: string; title: string; published: boolean; edition: number }[]; nextAfter: { title: string; quizId: string } | null };
@@ -17,7 +18,7 @@ const rulesOf = (policy: Policy | null): CompletionRules => policy ? {
   labs: policy.labs.map(({ assessmentId, minimumScore }) => ({ assessmentId, minimumScore })),
 } : empty();
 
-function PolicyDetails({ policy }: { policy: Policy }) {
+export function PolicyDetails({ policy }: { policy: Policy }) {
   return <div className="grid gap-2 break-words">
     <p className="font-semibold">Completion rules version {policy.version}</p>
     <p className="text-xs text-muted">Published {new Date(policy.publishedAt).toLocaleString()}</p>
@@ -159,22 +160,25 @@ export function CompletionPolicyEditor({ orgId, courses, onUnsavedChange }: {
 }
 
 export function StudentCompletionPolicy({ orgId, courseId, onUnsavedChange }: { orgId: string; courseId: string; onUnsavedChange?: (pending: boolean) => void }) {
-  const [state, setState] = useState<{ policy: Policy | null } | null>(null), [error, setError] = useState(''), [reload, setReload] = useState(0);
+  const [state, setState] = useState<CompletionAssignment | null>(null), [error, setError] = useState(''), [reload, setReload] = useState(0);
   const [pending, setPending] = useState(false);
   useEffect(() => { onUnsavedChange?.(pending); }, [pending, onUnsavedChange]);
   useEffect(() => () => onUnsavedChange?.(false), [onUnsavedChange]);
   useEffect(() => {
     let current = true; setState(null); setError('');
-    void sendWorkflow<{ result: Policy | null }>('workflow/studentCompletionPolicy', { orgId, courseId }).then(value => {
-      if (current) setState({ policy: value.result });
+    void sendWorkflow<{ result: CompletionAssignment }>('workflow/studentCompletionAssignment', { orgId, courseId }).then(value => {
+      if (current) setState(value.result);
     }).catch((reason: unknown) => { if (current) setError(reason instanceof Error ? reason.message : 'Completion criteria are temporarily unavailable.'); });
     return () => { current = false; };
   }, [orgId, courseId, reload]);
   return <section aria-label="Course completion criteria" className="grid gap-2 rounded-lg border border-line p-4">
     <h4 className="font-semibold">Completion criteria</h4>
     <button type="button" className="secondary justify-self-start" disabled={pending} onClick={() => setReload(value => value + 1)}>Reload published completion criteria</button>
-    {error ? <div role="alert"><p>{error}</p><button className="secondary mt-2" type="button" onClick={() => setReload(value => value + 1)}>Retry completion criteria</button></div> : !state ? <p role="status">Loading completion criteria…</p> : state.policy ? <PolicyDetails policy={state.policy} /> : <p>No completion criteria have been published for this course.</p>}
-    {state?.policy && <StudentCompletionRecord key={`${courseId}:${state.policy.version}`} orgId={orgId} courseId={courseId} policyVersion={state.policy.version} onPendingChange={setPending} />}
-    <p className="text-sm text-muted">These are the current course requirements. Self-marking lessons does not award completion. Publishing a new assessment edition does not automatically change these criteria.</p>
+    {error ? <div role="alert"><p>{error}</p><button className="secondary mt-2" type="button" onClick={() => setReload(value => value + 1)}>Retry completion criteria</button></div> : !state ? <p role="status">Loading completion criteria…</p> : state.policy ? <>
+      <p className="text-sm font-semibold">{state.followsLatest ? `Follows latest published completion criteria (version ${state.policy.version}).` : `Assigned completion criteria version ${state.policy.version}.`}</p>
+      <PolicyDetails policy={state.policy} />
+    </> : <p>{state.followsLatest ? 'Follows latest published completion criteria; none have been published for this course yet.' : 'No completion criteria are assigned to this enrollment.'}</p>}
+    {state?.policy && <StudentCompletionRecord key={`${courseId}:${state.assignmentVersion}:${state.policy.version}`} orgId={orgId} courseId={courseId} policyVersion={state.policy.version} assignmentVersion={state.assignmentVersion} onPendingChange={setPending} />}
+    <p className="text-sm text-muted">These criteria are selected for your active enrollment. Self-marking lessons does not award completion. An older private record keeps the criteria version from when it was issued.</p>
   </section>;
 }

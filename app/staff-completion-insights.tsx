@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { sendWorkflow, WorkflowHttpError } from './workflow-http';
 import { EvidenceDetails, RecordDetails, type Check } from './student-completion-record';
 
-type Learner = { learnerId: string; latestIssuedVersion: number | null; latestIssuedAt: string | null; hasCurrentPolicyRecord: boolean };
+type Learner = { learnerId: string; latestIssuedVersion: number | null; latestIssuedAt: string | null; hasCurrentPolicyRecord: boolean; assignmentVersion: number; followsLatest: boolean; policyVersion: number | null };
 type Roster = { learners: Learner[]; nextAfter: string | null; currentPolicyVersion: number | null };
 type History = { records: { recordId: string; policyVersion: number; issuedAt: string }[]; nextBeforeVersion: number | null };
 type Scope = { prefix: string; status: string };
@@ -35,10 +35,10 @@ export function StaffCompletionInsights({ orgId }: { orgId: string }) {
       if(!more){setApplied(scope);setLearnerId(null);setHistory(null);setDetail(null);}
     });
   }
-  function inspect(id:string){
-    if(flight.current||!roster?.currentPolicyVersion)return;
-    setLearnerId(id);setHistory(null);setDetail(null);
-    void run(async()=>setDetail(await call<Check>('staffCompletionStatus',{courseId,learnerId:id,expectedVersion:roster.currentPolicyVersion})));
+  function inspect(learner:Learner){
+    if(flight.current||learner.policyVersion===null)return;
+    setLearnerId(learner.learnerId);setHistory(null);setDetail(null);
+    void run(async()=>setDetail(await call<Check>('staffCompletionStatusAssigned',{courseId,learnerId:learner.learnerId,expectedVersion:learner.policyVersion,assignmentVersion:learner.assignmentVersion})));
   }
   function loadHistory(id:string,more:boolean){
     if(flight.current)return;
@@ -64,8 +64,11 @@ export function StaffCompletionInsights({ orgId }: { orgId: string }) {
       <p>Current rules: {roster.currentPolicyVersion??'none published'} · {roster.learners.length} learners loaded.</p>
       {roster.learners.length?<ul className="grid gap-3">{roster.learners.map(learner=><li key={learner.learnerId} className="grid min-w-0 gap-2 rounded-lg border border-line p-4">
         <p className="break-all font-mono text-sm">Student: {learner.learnerId}</p>
-        <p>{learner.latestIssuedVersion===null?'No private record issued.':`Latest issue: rules version ${learner.latestIssuedVersion}. ${learner.hasCurrentPolicyRecord?'Uses current rules; validity has not been checked here.':'Uses older rules.'}`}</p>
-        <div className="flex flex-wrap gap-2"><button type="button" className="secondary" disabled={busy||roster.currentPolicyVersion===null} onClick={()=>inspect(learner.learnerId)} aria-label={`Check learner status ${learner.learnerId}`}>Check learner status</button>
+        <p>{learner.followsLatest
+          ? learner.policyVersion === null ? 'Follows latest criteria; none published.' : `Follows latest completion criteria, version ${learner.policyVersion}.`
+          : learner.policyVersion === null ? 'No completion criteria assigned.' : `Pinned to completion criteria version ${learner.policyVersion}.`}</p>
+        <p>{learner.latestIssuedVersion===null?'No private record issued.':`Latest issue: rules version ${learner.latestIssuedVersion}. ${learner.hasCurrentPolicyRecord?'Matches the assigned criteria; validity has not been checked here.':'Does not match the assigned criteria version.'}`}</p>
+        <div className="flex flex-wrap gap-2"><button type="button" className="secondary" disabled={busy||learner.policyVersion===null} onClick={()=>inspect(learner)} aria-label={`Check learner status ${learner.learnerId}`}>Check learner status</button>
         <button type="button" className="secondary" disabled={busy} onClick={()=>loadHistory(learner.learnerId,false)} aria-label={`Load learner history ${learner.learnerId}`}>Load learner history</button></div>
       </li>)}</ul>:<p>No active learners match the applied filters.</p>}
       {roster.nextAfter&&<button type="button" className="secondary justify-self-start" disabled={busy} onClick={()=>load(true)}>Load more completion learners</button>}

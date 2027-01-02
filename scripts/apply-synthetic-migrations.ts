@@ -357,6 +357,12 @@ migrations.push({
   query: "SELECT obj_description(to_regprocedure('venture_cmd.lab_correction_page(uuid,uuid,uuid,timestamptz,uuid)'),'pg_proc')='venture synthetic role-scoped correction history page 20270105010000' AS present,obj_description(to_regprocedure('venture_cmd.lab_correction_page(uuid,uuid,uuid,timestamptz,uuid)'),'pg_proc') AS marker",
 });
 
+migrations.push({
+  file: '20270106000000_synthetic_enrollment_completion_policy_assignments.sql',
+  marker: 'venture synthetic enrollment completion policy assignments 20270106000000',
+  query: "SELECT obj_description(to_regclass('venture_data.enrollment_completion_policy_assignments'),'pg_class')='venture synthetic enrollment completion policy assignments 20270106000000' AND obj_description(to_regprocedure('venture_cmd.assign_enrollment_completion_policy(uuid,uuid,uuid,uuid,integer,integer,uuid)'),'pg_proc')='venture synthetic enrollment completion policy assignment 20270106000000' AS present,obj_description(to_regclass('venture_data.enrollment_completion_policy_assignments'),'pg_class') AS marker",
+});
+
 const db = new Client(syntheticAdminConfig());
 try {
   await db.connect();
@@ -380,7 +386,10 @@ try {
   await db.query('COMMIT');
 } catch (error) {
   const diagnostic = error as { code?: string; message?: string };
-  console.error('Synthetic migration failed:', diagnostic.code ?? diagnostic.message);
+  const message = typeof diagnostic.message === 'string'
+    ? diagnostic.message.replace(/postgres(?:ql)?:\/\/\S+/gi, '[redacted connection]').slice(0, 240)
+    : 'No provider message';
+  console.error('Synthetic migration failed:', diagnostic.code ?? 'unknown', message);
   process.exitCode = 1;
 } finally {
   await db.end();

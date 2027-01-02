@@ -2,10 +2,11 @@
 
 Versioned development records, newest first. Each document states its own verification scope; historical checkpoints are not claims about current launch readiness.
 
-Latest development checkpoint: [v6.62](CHECKPOINT_v6_62.md), which adds paged workspace discovery and lab correction history. Docker SQL/concurrency/restore, unit tests, typecheck, production build and synthetic browser checks passed; see the checkpoint for precise scope. Hosted recovery email still needs a synthetic mailbox and callback URL. The immutable v6.32 tag preserves the initial public baseline.
+Latest development checkpoint: [v6.63](CHECKPOINT_v6_63.md), which adds per-enrollment immutable completion-criteria assignments. Docker SQL/concurrency/restore, unit tests, typecheck, production build and synthetic browser checks passed; see the checkpoint for precise scope. Hosted recovery email still needs a synthetic mailbox and callback URL. The immutable v6.32 tag preserves the initial public baseline.
 
 | Checkpoint | Record |
 | --- | --- |
+| 6.63 | [CHECKPOINT_v6_63.md](CHECKPOINT_v6_63.md) |
 | 6.62 | [CHECKPOINT_v6_62.md](CHECKPOINT_v6_62.md) |
 | 6.61 | [CHECKPOINT_v6_61.md](CHECKPOINT_v6_61.md) |
 | 6.60 | [CHECKPOINT_v6_60.md](CHECKPOINT_v6_60.md) |
