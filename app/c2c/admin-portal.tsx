@@ -5,6 +5,7 @@ import { sendWorkflow } from '../workflow-http';
 import { WorkspaceSearch } from './workspace-search';
 import { OrganisationStatusHistory } from './organisation-status-history';
 import { AdminSupportQueue } from './support-desk';
+import { AdminAccountAccess } from './admin-account-access';
 
 type Organisation = { organisationId: string; active: boolean };
 type OrganisationPage = { organisations: Organisation[]; nextAfter: string | null };
@@ -124,6 +125,7 @@ export function AdminPortal() {
       {pending.current && <p className="text-xs text-muted">If the outcome is uncertain, retry the same request or refresh the list before starting a different change.</p>}
     </form>}
     <AdminSupportQueue />
+    <AdminAccountAccess />
     <p role="status" className="text-sm text-muted">{status}</p>
   </section>;
 }

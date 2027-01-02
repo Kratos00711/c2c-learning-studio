@@ -2,10 +2,11 @@
 
 Versioned development records, newest first. Each document states its own verification scope; historical checkpoints are not claims about current launch readiness.
 
-Latest fully verified product checkpoint on the development branch: [v6.55](CHECKPOINT_v6_55.md). Hosted MFA enrollment/sign-in and global session revocation are verified on synthetic accounts with cleanup; hosted recovery email still needs a synthetic mailbox and callback URL. The immutable v6.32 tag preserves the initial public baseline.
+Latest fully verified product checkpoint on the development branch: [v6.56](CHECKPOINT_v6_56.md). Hosted admin account revocation, MFA, lifecycle regression, and browser checks passed on the pinned synthetic project with disposable fixtures cleaned up; hosted recovery email still needs a synthetic mailbox and callback URL. The immutable v6.32 tag preserves the initial public baseline.
 
 | Checkpoint | Record |
 | --- | --- |
+| 6.56 | [CHECKPOINT_v6_56.md](CHECKPOINT_v6_56.md) |
 | 6.55 | [CHECKPOINT_v6_55.md](CHECKPOINT_v6_55.md) |
 | 6.54 | [CHECKPOINT_v6_54.md](CHECKPOINT_v6_54.md) |
 | 6.53 | [CHECKPOINT_v6_53.md](CHECKPOINT_v6_53.md) |

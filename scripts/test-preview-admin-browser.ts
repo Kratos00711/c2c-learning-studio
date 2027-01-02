@@ -16,6 +16,9 @@ const subject = process.env.VENTURE_PREVIEW_SUBJECT;
 const previewOrg = process.env.VENTURE_PREVIEW_ORG;
 const fixtureOrg = '58000000-0000-4000-8000-000000000058';
 const fixtureOrgs = [fixtureOrg, ...Array.from({ length: 30 }, (_, i) => `57000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`)];
+const accessPerson = '59000000-0000-4000-8000-000000000059';
+const accessSubject = '59000000-0000-4000-8000-000000000159';
+const accessReason = 'Disposable browser account revocation';
 assert.ok(email && email.startsWith('preview-') && email.endsWith('@example.test') && password && secret && subject && previewOrg && previewOrg !== fixtureOrg);
 const origin = 'http://127.0.0.1:54818';
 const suspendReason = 'Disposable synthetic suspension test';
@@ -36,7 +39,11 @@ async function fixture(create: boolean) {
     const { rows } = await client.query('SELECT org_id FROM venture_data.organizations WHERE org_id=ANY($1::uuid[]) FOR UPDATE', [fixtureOrgs]);
     if (create) {
       assert.equal(rows.length, 0, 'Disposable organisation fixture identifiers are already occupied');
+      const { rows: [personState] } = await client.query('SELECT count(*)::int AS n FROM venture_data.people WHERE person_id=$1 OR auth_subject=$2', [accessPerson, accessSubject]);
+      assert.equal(personState.n, 0, 'Disposable access fixture identifiers are already occupied');
       await client.query('INSERT INTO venture_data.organizations(org_id,active) SELECT id,true FROM unnest($1::uuid[]) AS ids(id)', [fixtureOrgs]);
+      await client.query("INSERT INTO venture_data.people(person_id,auth_subject,active,eligible_until) VALUES($1,$2,true,now()+interval '1 day')", [accessPerson, accessSubject]);
+      await client.query('INSERT INTO venture_data.platform_admins(person_id,active) VALUES($1,true)', [accessPerson]);
       const member = await client.query(`INSERT INTO venture_data.org_members(org_id,person_id,active)
         SELECT $1,p.person_id,true FROM venture_data.people p WHERE p.auth_subject=$2`, [fixtureOrg, subject]);
       assert.equal(member.rowCount, 1, 'Preview identity must map to one synthetic person');
@@ -54,6 +61,13 @@ async function fixture(create: boolean) {
         (SELECT count(*) FROM venture_audit.organisation_status_events WHERE org_id=ANY($7::uuid[]) AND org_id<>$2) AS n`,
       [fixtureOrgs, fixtureOrg, subject, suspendReason, restoreReason, olderReason, fixtureOrgs, supportTitle]);
       assert.equal(Number(other.n), 0, 'Disposable organisation fixture has unexpected activity; cleanup stopped');
+      const { rows: [accessState] } = await client.query(`SELECT count(*)::int AS events,
+        count(*) FILTER(WHERE actor=(SELECT person_id FROM venture_data.people WHERE auth_subject=$2) AND reason=$3)::int AS expected
+        FROM venture_audit.person_access_events WHERE target_person=$1`, [accessPerson, subject, accessReason]);
+      assert.ok(accessState.events === accessState.expected && accessState.events <= 1, 'Disposable account audit has unexpected activity; cleanup stopped');
+      await client.query('DELETE FROM venture_audit.person_access_events WHERE target_person=$1', [accessPerson]);
+      await client.query('DELETE FROM venture_data.platform_admins WHERE person_id=$1', [accessPerson]);
+      await client.query('DELETE FROM venture_data.people WHERE person_id=$1', [accessPerson]);
       await client.query('DELETE FROM venture_audit.support_request_events WHERE ticket_id IN (SELECT ticket_id FROM venture_data.support_requests WHERE org_id=ANY($1::uuid[]))', [fixtureOrgs]);
       await client.query('DELETE FROM venture_data.support_requests WHERE org_id=ANY($1::uuid[])', [fixtureOrgs]);
       await client.query('DELETE FROM venture_audit.organisation_status_events WHERE org_id=ANY($1::uuid[])', [fixtureOrgs]);
@@ -171,6 +185,35 @@ try {
   await history.getByRole('button', { name: 'Close history' }).click();
   await expect(historyButton).toBeFocused();
   console.log('ok - scoped audit history shows real changes and orders older events across pages');
+  stage = 'paging the admin account access list';
+  const access = page.getByRole('region', { name: 'Account access' });
+  const accessRow = access.getByRole('listitem').filter({ hasText: accessPerson });
+  let accessPages = 0;
+  while (await accessRow.count() === 0 && accessPages < 50) {
+    const moreAccounts = access.getByRole('button', { name: 'Load more accounts', exact: true });
+    if (!await moreAccounts.count()) break;
+    await moreAccounts.click();
+    accessPages++;
+  }
+  await expect(accessRow).toHaveCount(1, { timeout: 20000 });
+  await expect(accessRow.getByText('Platform admin', { exact: false })).toBeVisible();
+  stage = 'revoking a synthetic platform account';
+  await accessRow.getByRole('button', { name: 'Revoke access', exact: true }).click();
+  await access.getByLabel('Reason', { exact: true }).fill(accessReason);
+  await access.getByRole('button', { name: 'Confirm revocation', exact: true }).click();
+  await expect(access.getByRole('status').filter({ hasText: 'Account access revoked and recorded.' })).toBeVisible({ timeout: 20000 });
+  await expect(accessRow.getByText('Inactive', { exact: false })).toBeVisible();
+  await expect(accessRow.getByText('No platform admin role', { exact: false })).toBeVisible();
+  const accessCheck = new Client(config);
+  try {
+    await accessCheck.connect();
+    const { rows: [state] } = await accessCheck.query(`SELECT p.active, a.active AS admin_active,
+      (SELECT count(*)::int FROM venture_audit.person_access_events WHERE target_person=$1 AND reason=$3) AS events
+      FROM venture_data.people p JOIN venture_data.platform_admins a USING(person_id)
+      WHERE p.person_id=$1 AND p.auth_subject=$2`, [accessPerson, accessSubject, accessReason]);
+    assert.deepEqual(state, { active: false, admin_active: false, events: 1 });
+  } finally { await accessCheck.end().catch(() => {}); }
+  console.log('ok - admin revoked synthetic account and platform role through browser; one audit event recorded');
   stage = 'opening organisation support workspace';
   const accountToggle = page.getByRole('button', { name: 'Account and workspace' });
   await accountToggle.click();
@@ -229,7 +272,7 @@ try {
   await expect(page.getByText(supportResponse, { exact: true })).toBeVisible({ timeout: 20000 });
   console.log('ok - organisation member submitted support and verified the admin response in browser');
   await page.getByRole('button', { name: 'Account and workspace' }).click();
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.locator('[data-account-status]')).toHaveText('Signed out.');
   console.log('ok - administrator reactivated organisation and two audit events were recorded');
 } catch (error) {

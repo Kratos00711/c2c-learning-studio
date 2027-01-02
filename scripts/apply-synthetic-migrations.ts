@@ -321,6 +321,12 @@ migrations.push({
   query: "SELECT obj_description(to_regprocedure('venture_cmd.create_support_request(uuid,uuid,text,uuid,text,text,text)'),'pg_proc')='venture synthetic scoped support intake 20270101110000' AND obj_description(to_regprocedure('venture_cmd.admin_support_request_page(uuid,timestamptz,uuid)'),'pg_proc')='venture synthetic platform admin support queue 20270101110000' AND to_regclass('venture_data.support_requests') IS NOT NULL AS present,obj_description(to_regprocedure('venture_cmd.create_support_request(uuid,uuid,text,uuid,text,text,text)'),'pg_proc') AS marker",
 });
 
+migrations.push({
+  file: '20270102000000_synthetic_admin_person_access.sql',
+  marker: 'venture synthetic platform account revocation 20270102000000',
+  query: "SELECT obj_description(to_regclass('venture_audit.person_access_events'),'pg_class')='venture synthetic platform account revocation 20270102000000' AND obj_description(to_regprocedure('venture_cmd.admin_person_access_page(uuid,uuid)'),'pg_proc')='venture synthetic admin person access page 20270102000000' AND obj_description(to_regprocedure('venture_cmd.admin_revoke_person_access(uuid,uuid,uuid,text)'),'pg_proc')='venture synthetic admin person access revocation 20270102000000' AS present,obj_description(to_regclass('venture_audit.person_access_events'),'pg_class') AS marker",
+});
+
 const db = new Client(syntheticAdminConfig());
 try {
   await db.connect();
