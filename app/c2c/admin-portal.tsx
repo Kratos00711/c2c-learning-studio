@@ -31,9 +31,37 @@ export function AdminPortal() {
   const [approvalReason, setApprovalReason] = useState('');
   const [approvalRequest, setApprovalRequest] = useState<{orgId:string;state:'pending'|'approved'|'rejected';reason:string;requestId:string}|null>(null);
   const historyTrigger = useRef<HTMLButtonElement | null>(null);
+  const statusTrigger = useRef<HTMLButtonElement | null>(null);
+  const approvalTrigger = useRef<HTMLButtonElement | null>(null);
+  const statusReasonControl = useRef<HTMLTextAreaElement | null>(null);
+  const approvalReasonControl = useRef<HTMLTextAreaElement | null>(null);
+  const approvalPanelHeading = useRef<HTMLHeadingElement | null>(null);
+  const restoreStatusFocus = useRef(false);
+  const restoreApprovalFocus = useRef(false);
   const pending = useRef<StatusRequest | null>(null);
   const inFlight = useRef(false);
   const organisationsHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (target) {
+      statusReasonControl.current?.focus();
+      return;
+    }
+    if (restoreStatusFocus.current) {
+      restoreStatusFocus.current = false;
+      (statusTrigger.current?.isConnected ? statusTrigger.current : organisationsHeading.current)?.focus();
+    }
+  }, [target]);
+  useEffect(() => {
+    if (approvalOrg) {
+      if (approvalTarget) approvalReasonControl.current?.focus();
+      else approvalPanelHeading.current?.focus();
+      return;
+    }
+    if (restoreApprovalFocus.current) {
+      restoreApprovalFocus.current = false;
+      (approvalTrigger.current?.isConnected ? approvalTrigger.current : organisationsHeading.current)?.focus();
+    }
+  }, [approvalOrg, approvalTarget]);
   useEffect(() => {
     let current = true;
     const generation = ++pageGeneration.current;
@@ -86,6 +114,7 @@ export function AdminPortal() {
     try {
       const { result } = await sendWorkflow<{ result: { organisationId: string; active: boolean; changed: boolean; replayed: boolean } }>('workflow/adminSetOrganisationStatus', request);
       pending.current = null;
+      restoreStatusFocus.current = true;
       setTarget(null);
       setReason('');
       setOrganisations(previous => previous?.map(item => item.organisationId === result.organisationId ? { ...item, active: result.active } : item) ?? previous);
@@ -116,9 +145,9 @@ export function AdminPortal() {
     {error && <div role="alert" className="rounded-[10px] border border-line bg-bg p-4"><p>{error}</p><button className="secondary mt-3" type="button" onClick={() => setReload(value => value + 1)}>Try again</button></div>}
     {organisations && <div className="rounded-[10px] border border-line bg-bg p-4">
       {organisations.length ? <ul className="divide-y divide-line">{organisations.map(org => <li key={org.organisationId} className="flex flex-wrap items-center justify-between gap-2 py-3">
-        <span className="break-all font-mono text-sm">{org.organisationId}</span><div className="flex flex-wrap items-center gap-2"><span className="rounded-md border border-line bg-surface px-2 py-1 text-sm">{org.active ? 'Active' : 'Inactive'}</span><span className="rounded-md border border-line bg-surface px-2 py-1 text-sm">Approval: {org.approvalState}</span><button type="button" className="secondary" disabled={saving || !!pending.current} onClick={() => { setStatus(''); setReason(''); setTarget({ orgId: org.organisationId, active: !org.active }); }}>{org.active ? 'Suspend' : 'Reactivate'}</button>
-          {(['approved','rejected','pending'] as const).map(state=><button key={state} type="button" className="secondary" disabled={saving||!!approvalRequest} onClick={()=>{setApprovalOrg(org.organisationId);setApprovalTarget(state);setApprovalReason('');setApprovalRequest(null);}}>Set {state}</button>)}
-          <button type="button" className="secondary" disabled={saving||!!approvalRequest} onClick={()=>{setApprovalOrg(org.organisationId);setApprovalTarget(null);setApprovalReason('');setApprovalRequest(null);}}>Approval history</button>
+      <span className="break-all font-mono text-sm">{org.organisationId}</span><div className="flex flex-wrap items-center gap-2"><span className="rounded-md border border-line bg-surface px-2 py-1 text-sm">{org.active ? 'Active' : 'Inactive'}</span><span className="rounded-md border border-line bg-surface px-2 py-1 text-sm">Approval: {org.approvalState}</span><button type="button" className="secondary" disabled={saving || !!pending.current} onClick={event => { statusTrigger.current = event.currentTarget; setStatus(''); setReason(''); setTarget({ orgId: org.organisationId, active: !org.active }); }}>{org.active ? 'Suspend' : 'Reactivate'}</button>
+          {(['approved','rejected','pending'] as const).map(state=><button key={state} type="button" className="secondary" disabled={saving||!!approvalRequest} onClick={event=>{approvalTrigger.current=event.currentTarget;setApprovalOrg(org.organisationId);setApprovalTarget(state);setApprovalReason('');setApprovalRequest(null);}}>Set {state}</button>)}
+          <button type="button" className="secondary" disabled={saving||!!approvalRequest} onClick={event=>{approvalTrigger.current=event.currentTarget;setApprovalOrg(org.organisationId);setApprovalTarget(null);setApprovalReason('');setApprovalRequest(null);}}>Approval history</button>
           <button type="button" className="secondary" aria-expanded={org.organisationId === historyOrg} onClick={event => {
             historyTrigger.current = event.currentTarget;
             setHistoryOrg(org.organisationId);
@@ -133,15 +162,15 @@ export function AdminPortal() {
       setHistoryOrg(null);
       (historyTrigger.current?.isConnected ? historyTrigger.current : organisationsHeading.current)?.focus();
     }} />}
-    {target && <form onSubmit={changeStatus} className="grid gap-3 rounded-[10px] border border-line bg-bg p-4">
+    {target && <form aria-label="Organisation status change" onSubmit={changeStatus} className="grid gap-3 rounded-[10px] border border-line bg-bg p-4">
       <h3 className="font-display text-lg font-bold">{target.active ? 'Reactivate' : 'Suspend'} organisation</h3>
       <p className="break-all font-mono text-sm">{target.orgId}</p>
       <p className="text-sm text-muted">{target.active ? 'Eligible members regain access according to their existing roles.' : 'Active members and enrolled students lose workspace access while suspended.'}</p>
-      <label>Reason for status change<textarea value={reason} required maxLength={500} readOnly={!!pending.current} disabled={saving} onChange={event => setReason(event.target.value)} /></label>
-      <div className="flex flex-wrap gap-2"><button type="submit" disabled={saving}>{saving ? 'Saving…' : pending.current ? 'Retry same request' : target.active ? 'Confirm reactivation' : 'Confirm suspension'}</button><button type="button" className="secondary" disabled={saving} onClick={refresh}>Cancel and refresh</button></div>
+      <label>Reason for status change<textarea ref={statusReasonControl} value={reason} required maxLength={500} readOnly={!!pending.current} disabled={saving} onChange={event => setReason(event.target.value)} /></label>
+      <div className="flex flex-wrap gap-2"><button type="submit" disabled={saving}>{saving ? 'Saving…' : pending.current ? 'Retry same request' : target.active ? 'Confirm reactivation' : 'Confirm suspension'}</button><button type="button" className="secondary" disabled={saving} onClick={() => { restoreStatusFocus.current = true; refresh(); }}>Cancel and refresh</button></div>
       {pending.current && <p className="text-xs text-muted">If the outcome is uncertain, retry the same request or refresh the list before starting a different change.</p>}
     </form>}
-    {approvalOrg && <section aria-label="Organisation approval" className="grid gap-3 rounded-[10px] border border-line bg-bg p-4"><h3 className="font-display text-lg font-bold">Organisation approval</h3><p className="text-sm text-muted">Internal approval status for a pre-provisioned organisation. This decision does not verify identity or supporting documents.</p><p className="break-all font-mono text-sm">{approvalOrg}</p>{approvalTarget&&<form onSubmit={changeApproval} className="grid gap-3"><label>Reason for setting {approvalTarget}<textarea required maxLength={500} value={approvalReason} disabled={saving||!!approvalRequest} onChange={event=>setApprovalReason(event.target.value)}/></label><button type="submit" disabled={saving}>{saving?'Saving…':approvalRequest?'Retry same decision':`Confirm ${approvalTarget}`}</button>{approvalRequest&&<p role="status" className="text-xs text-muted">Outcome is unconfirmed. Retry uses the same request ID and reason before starting another decision.</p>}</form>}<AdminApprovalHistory key={approvalOrg} orgId={approvalOrg}/><button type="button" className="secondary justify-self-start" disabled={saving||!!approvalRequest} onClick={()=>{setApprovalOrg(null);setApprovalTarget(null);setApprovalRequest(null);}}>Close approval panel</button></section>}
+    {approvalOrg && <section aria-label="Organisation approval" className="grid gap-3 rounded-[10px] border border-line bg-bg p-4"><h3 ref={approvalPanelHeading} tabIndex={-1} className="font-display text-lg font-bold">Organisation approval</h3><p className="text-sm text-muted">Internal approval status for a pre-provisioned organisation. This decision does not verify identity or supporting documents.</p><p className="break-all font-mono text-sm">{approvalOrg}</p>{approvalTarget&&<form onSubmit={changeApproval} className="grid gap-3"><label>Reason for setting {approvalTarget}<textarea ref={approvalReasonControl} required maxLength={500} value={approvalReason} disabled={saving||!!approvalRequest} onChange={event=>setApprovalReason(event.target.value)}/></label><button type="submit" disabled={saving}>{saving?'Saving…':approvalRequest?'Retry same decision':`Confirm ${approvalTarget}`}</button>{approvalRequest&&<p role="status" className="text-xs text-muted">Outcome is unconfirmed. Retry uses the same request ID and reason before starting another decision.</p>}</form>}<AdminApprovalHistory key={approvalOrg} orgId={approvalOrg}/><button type="button" className="secondary justify-self-start" disabled={saving||!!approvalRequest} onClick={()=>{restoreApprovalFocus.current=true;setApprovalOrg(null);setApprovalTarget(null);setApprovalRequest(null);}}>Close approval panel</button></section>}
     <AdminSupportQueue />
     <AdminAccountAccess />
     <p role="status" className="text-sm text-muted">{status}</p>

@@ -164,20 +164,44 @@ try {
   const approvalHistoryButton = row.getByRole('button', { name: 'Approval history', exact: true });
   const approvalHistory = portal.getByRole('region', { name: 'Approval history' });
   await expect(row.getByText('Approval: pending', { exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Admin approval list overflows at mobile width');
   stage = 'empty organisation approval history';
   const [emptyApprovalHistoryResponse] = await Promise.all([
     page.waitForResponse(response => response.url() === origin + '/api/workflow/adminOrganisationApprovalHistoryPage'),
-    approvalHistoryButton.click(),
+    (async () => { await approvalHistoryButton.focus(); await page.keyboard.press('Enter'); })(),
   ]);
   assert.equal(emptyApprovalHistoryResponse.status(), 200, 'Empty approval history request status');
   assert.deepEqual((await emptyApprovalHistoryResponse.json()).result, { events: [], nextBefore: null }, 'Empty approval history payload');
   await expect(approvalHistory.getByText('No approval decisions recorded.')).toBeVisible({ timeout: 20000 });
-  await portal.getByRole('button', { name: 'Close approval panel' }).click();
+  await expect(portal.getByRole('heading', { name: 'Organisation approval', exact: true })).toBeFocused();
+  const approvalA11y = await new AxeBuilder({ page }).include('section[aria-label="Organisation approval"]').withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
+  assert.deepEqual(approvalA11y.violations.map(item => item.id), [], 'Approval history panel should pass mobile WCAG 2.1 AA axe checks');
+  await portal.getByRole('button', { name: 'Close approval panel' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(approvalHistoryButton).toBeFocused();
   stage = 'approving synthetic organisation';
-  await row.getByRole('button', { name: 'Set approved', exact: true }).click();
-  await portal.getByLabel('Reason for setting approved').fill(approvalReasons[0]);
-  await portal.getByRole('button', { name: 'Confirm approved', exact: true }).click();
+  const setApproved = row.getByRole('button', { name: 'Set approved', exact: true });
+  await approvalHistoryButton.focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(row.getByRole('button', { name: 'Set pending', exact: true })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(row.getByRole('button', { name: 'Set rejected', exact: true })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(setApproved).toBeFocused();
+  await page.keyboard.press('Enter');
+  const approvalReason = portal.getByLabel('Reason for setting approved');
+  await expect(approvalReason).toBeFocused();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Approval decision panel overflows at mobile width');
+  const decisionA11y = await new AxeBuilder({ page }).include('section[aria-label="Organisation approval"]').withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
+  assert.deepEqual(decisionA11y.violations.map(item => item.id), [], 'Approval decision panel should pass mobile WCAG 2.1 AA axe checks');
+  await approvalReason.fill(approvalReasons[0]);
+  await page.keyboard.press('Tab');
+  await expect(portal.getByRole('button', { name: 'Confirm approved', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(row.getByText('Approval: approved', { exact: true })).toBeVisible({ timeout: 20000 });
+  await expect(setApproved).toBeFocused();
+  await page.setViewportSize({ width: 1280, height: 800 });
   stage = 'rejecting synthetic organisation';
   await row.getByRole('button', { name: 'Set rejected', exact: true }).click();
   await portal.getByLabel('Reason for setting rejected').fill(approvalReasons[1]);
@@ -254,28 +278,53 @@ try {
   const historyButton = row.getByRole('button', { name: 'Status history' });
   const history = portal.getByRole('region', { name: 'Organisation status history' });
   stage = 'empty organisation status history';
-  await historyButton.click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await historyButton.focus();
+  await page.keyboard.press('Enter');
   await expect(history.getByText('No status changes have been recorded for this organisation.')).toBeVisible({ timeout: 20000 });
-  await history.getByRole('button', { name: 'Close history' }).click();
+  await expect(history.getByRole('heading', { name: 'Organisation status history' })).toBeFocused();
+  const statusHistoryHeadingId = await history.getByRole('heading', { name: 'Organisation status history' }).getAttribute('id');
+  assert.ok(statusHistoryHeadingId, 'Status history panel should expose a heading ID');
+  const statusHistoryA11y = await new AxeBuilder({ page }).include(`section[aria-labelledby="${statusHistoryHeadingId}"]`).withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
+  assert.deepEqual(statusHistoryA11y.violations.map(item => item.id), [], 'Status history panel should pass mobile WCAG 2.1 AA axe checks');
+  await history.getByRole('button', { name: 'Close history' }).focus();
+  await page.keyboard.press('Enter');
   await expect(historyButton).toBeFocused();
   stage = 'opening organisation suspension form';
-  await row.getByRole('button', { name: 'Suspend', exact: true }).click();
+  const suspendButton = row.getByRole('button', { name: 'Suspend', exact: true });
+  await suspendButton.focus();
+  await page.keyboard.press('Enter');
   stage = 'entering organisation suspension reason';
-  await portal.getByLabel('Reason for status change').fill(suspendReason);
+  const statusReason = portal.getByLabel('Reason for status change');
+  await expect(statusReason).toBeFocused();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Organisation status panel overflows at mobile width');
+  const statusA11y = await new AxeBuilder({ page }).include('form[aria-label="Organisation status change"]').withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
+  assert.deepEqual(statusA11y.violations.map(item => item.id), [], 'Organisation status panel should pass mobile WCAG 2.1 AA axe checks');
+  await statusReason.fill(suspendReason);
+  await page.keyboard.press('Tab');
+  await expect(portal.getByRole('button', { name: 'Confirm suspension', exact: true })).toBeFocused();
   stage = 'submitting organisation suspension';
   const [suspensionResponse] = await Promise.all([
     page.waitForResponse(response => response.url() === origin + '/api/workflow/adminSetOrganisationStatus'),
-    portal.getByRole('button', { name: 'Confirm suspension' }).click(),
+    page.keyboard.press('Enter'),
   ]);
   assert.equal(suspensionResponse.status(), 200, 'Organisation suspension request status');
   assert.equal((await suspensionResponse.json()).result.active, false, 'Organisation suspension result');
   await expect(row.getByText('Inactive', { exact: true })).toBeVisible({ timeout: 20000 });
+  const reactivateButton = row.getByRole('button', { name: 'Reactivate', exact: true });
+  await expect(reactivateButton).toBeFocused();
   console.log('ok - administrator suspended disposable organisation through browser');
   stage = 'reactivating disposable organisation';
-  await row.getByRole('button', { name: 'Reactivate', exact: true }).click();
-  await portal.getByLabel('Reason for status change').fill(restoreReason);
-  await portal.getByRole('button', { name: 'Confirm reactivation' }).click();
+  await page.keyboard.press('Enter');
+  const reactivateReason = portal.getByLabel('Reason for status change');
+  await expect(reactivateReason).toBeFocused();
+  await reactivateReason.fill(restoreReason);
+  await page.keyboard.press('Tab');
+  await expect(portal.getByRole('button', { name: 'Confirm reactivation', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
   await expect(row.getByText('Active', { exact: true })).toBeVisible({ timeout: 20000 });
+  await expect(reactivateButton).toBeFocused();
+  await page.setViewportSize({ width: 1280, height: 800 });
   const inspector = new Client(config);
   try {
     await inspector.connect();
