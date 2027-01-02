@@ -54,6 +54,7 @@ const commands = {
   studentQuizPage: 'SELECT venture_cmd.student_quiz_page($1::uuid,$2::uuid,$3::uuid) AS result',
   studentLabPage: 'SELECT venture_cmd.student_lab_page($1::uuid,$2::uuid,$3::uuid) AS result',
   studentLabSubmissionHistoryPage: 'SELECT venture_cmd.student_lab_submission_history_page($1::uuid,$2::uuid,$3::timestamptz,$4::uuid) AS result',
+  studentAccountSummary: 'SELECT venture_cmd.student_account_summary($1::uuid,$2::uuid) AS result',
   studentLabGradePage: 'SELECT venture_cmd.student_lab_grade_page($1::uuid,$2::uuid,$3::uuid) AS result',
   studentNotificationsPage: 'SELECT venture_cmd.student_notifications_page($1::uuid,$2::uuid,$3::timestamptz,$4::uuid,$5::text) AS result',
   markStudentNotificationsRead: 'SELECT venture_cmd.mark_student_notifications_read($1::uuid,$2::uuid) AS result',
@@ -221,6 +222,7 @@ function fields(command: keyof typeof commands, value: unknown): unknown[] | nul
   if (command === 'studentQuizPage' || command === 'studentLabPage' || command === 'studentLabGradePage') return count===2&&id(body.orgId)&&(body.after===null||id(body.after))?[body.orgId,body.after]:null;
   if (!id(body.orgId)) return null;
   switch (command) {
+    case 'studentAccountSummary': return count===1 ? [body.orgId] : null;
     case 'studentCohorts': return count===3&&id(body.courseId)&&(body.after===null||id(body.after))?[body.orgId,body.courseId,body.after]:null;
     case 'cohortTimetable':
     case 'studentCohortTimetable': {
@@ -563,6 +565,7 @@ export async function workflow(request: Request, action: string) {
     const revisionWrite = command === 'saveLabRevisionDraft' || command === 'publishLabRevision' || command === 'saveQuizRevisionDraft' || command === 'publishQuizRevision' || command === 'saveQuizAttemptPolicy' || command === 'swapCourseLessons' || command === 'swapCourseLessonPair' || command === 'createCodeLab' || command === 'createCodeLabWithCases' || command === 'saveLessonRevisionDraft' || command === 'publishLessonRevision' || command === 'completeLessonRevision';
     if (!await quizCommands.takeBudget(revisionWrite || command === 'manageCohortSession' || command === 'manageCohort' || command === 'createCohortInvitation' || command === 'revokeCohortInvitation' || command === 'acceptCohortInvitation' || command === 'issueCompletion' || command === 'issueCompletionAssigned' || command === 'assignCompletionPolicy' || command === 'releaseQuizGrade' || command === 'publishCompletionPolicy' ? 'submit' : budget, actor.subject)) return reply(429, { error: 'rate_limited' });
     const { rows } = await query(commands[command], [actor.subject, ...params]);
+    if (command === 'studentAccountSummary') return reply(200, { result: { ...rows[0].result, email: actor.email } });
     if (command === 'createCohortInvitation') {
       const rawToken = (body as Record<string, unknown>).token as string;
       const inviteUrl = `${appOrigin()}/studio#cohort-invite=${rawToken}`;

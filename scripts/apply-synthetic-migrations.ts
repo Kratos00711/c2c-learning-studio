@@ -381,6 +381,12 @@ migrations.push({
   query: "SELECT to_regclass('venture_data.text_lab_submission_student_history_idx') IS NOT NULL AND obj_description(to_regprocedure('venture_cmd.student_lab_submission_history_page(uuid,uuid,timestamptz,uuid)'),'pg_proc')='venture synthetic student own lab submission history page 20270109000000' AND obj_description(to_regprocedure('venture_cmd.lock_student_lab_history(uuid,uuid)'),'pg_proc')='venture synthetic internal student lab history lifecycle lock 20270109000000' AS present,obj_description(to_regprocedure('venture_cmd.student_lab_submission_history_page(uuid,uuid,timestamptz,uuid)'),'pg_proc') AS marker",
 });
 
+migrations.push({
+  file: '20270110000000_synthetic_student_account_summary.sql',
+  marker: 'venture synthetic student own account summary 20270110000000',
+  query: "SELECT obj_description(to_regprocedure('venture_cmd.student_account_summary(uuid,uuid)'),'pg_proc')='venture synthetic student own account summary 20270110000000' AS present,obj_description(to_regprocedure('venture_cmd.student_account_summary(uuid,uuid)'),'pg_proc') AS marker",
+});
+
 const db = new Client(syntheticAdminConfig());
 try {
   await db.connect();

@@ -108,6 +108,49 @@ try {
   await expect(status).toHaveText(`Loaded ${expectedOrgIds.length - 25} more organisations.`);
   assert.ok(orgs.every(id => allUiIds.includes(id)), 'Every disposable synthetic membership must appear in the picker');
   console.log(`ok - workspace discovery returns exact first 25, final ${expectedOrgIds.length - 25} and null exhausted cursor; picker contains all synthetic UUIDs`);
+
+  stage = 'student Account summary';
+  await picker.selectOption(orgs[0]);
+  const [workspaceResponse] = await Promise.all([
+    page.waitForResponse(response => response.url() === origin + '/api/workspaces/student/' + orgs[0]),
+    form.getByRole('button', { name: 'Check access', exact: true }).click(),
+  ]);
+  assert.equal(workspaceResponse.status(), 200, 'Disposable student workspace access status');
+  const studentNav = page.getByRole('navigation', { name: 'Student workspace navigation' });
+  const accountNav = studentNav.getByRole('button', { name: /Account/ });
+  const accountRegion = page.getByRole('region', { name: 'Your account' });
+  await page.route('**/api/workflow/studentAccountSummary', route => route.fulfill({ status: 403, contentType: 'application/json', body: JSON.stringify({ error: 'not_permitted' }) }));
+  stage = 'student Account permission error';
+  const [deniedResponse] = await Promise.all([
+    page.waitForResponse(response => response.url() === origin + '/api/workflow/studentAccountSummary'),
+    accountNav.click(),
+  ]);
+  assert.equal(deniedResponse.status(), 403, 'Student account permission failure status');
+  await expect(accountRegion.getByRole('alert')).toContainText('Your account cannot view this account summary in the selected organisation.');
+  await page.unroute('**/api/workflow/studentAccountSummary');
+  await page.route('**/api/workflow/studentAccountSummary', route => route.abort('failed'));
+  stage = 'student Account network failure';
+  await accountRegion.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(accountRegion.getByRole('alert')).toContainText('Account details are temporarily unavailable. Try again.');
+  await page.unroute('**/api/workflow/studentAccountSummary');
+  stage = 'student Account retry recovery';
+  const [accountResponse] = await Promise.all([
+    page.waitForResponse(response => response.url() === origin + '/api/workflow/studentAccountSummary'),
+    accountRegion.getByRole('button', { name: 'Try again', exact: true }).click(),
+  ]);
+  assert.equal(accountResponse.status(), 200, 'Student account summary status');
+  assert.deepEqual(await accountResponse.request().postDataJSON(), { orgId: orgs[0] }, 'Account summary only sends selected organisation context');
+  const accountPayload = await accountResponse.json();
+  assert.equal(accountPayload.result.email, email, 'Account email must come from the verified synthetic session');
+  assert.equal(accountPayload.result.active, true, 'Synthetic learner account is active');
+  assert.equal(accountPayload.result.eligible, true, 'Synthetic learner is eligible');
+  assert.equal(accountPayload.result.activeEnrollment, true, 'Disposable organisation has an active course enrollment');
+  assert.equal(typeof accountPayload.result.eligibleUntil, 'string', 'Eligibility expiry is available');
+  await expect(accountRegion.getByText(email, { exact: true })).toBeVisible();
+  await expect(accountRegion.getByText('Active', { exact: true })).toBeVisible();
+  await expect(accountRegion.getByText('Eligible', { exact: true })).toBeVisible();
+  await expect(accountRegion.getByText('Active enrollment available', { exact: true })).toBeVisible();
+  console.log('ok - Account permission/network errors are accessible and retry loads verified email and own status');
 } catch (error) {
   console.error('Synthetic workspace discovery browser failed during ' + stage + '; credentials omitted.');
   if (error instanceof Error) console.error(error.message.split('\n').slice(0, 3).join(' '));

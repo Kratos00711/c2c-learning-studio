@@ -7,6 +7,7 @@ import { Icon } from './ui';
 import { StudentLearn } from './student-learn';
 import { StudentFeedback } from './student-feedback';
 import { StudentNotifications } from './student-notifications';
+import { StudentAccount } from './student-account';
 import { SupportDesk } from './support-desk';
 import { WorkspaceSearch } from './workspace-search';
 import { summarizePractice, type PracticeQuiz } from '../practice-summary';
@@ -25,7 +26,7 @@ type GradePage = { grades: Grade[]; nextAfter: string | null };
 type DashboardValues = { courses: CoursePage; lessons: LessonPage; quizzes: QuizPage; labs: LabPage; grades: GradePage };
 type Remote<T> = { status: 'loading' } | { status: 'ready'; value: T; receivedAt: number } | { status: 'error'; message: string };
 type Dashboard = { [K in keyof DashboardValues]: Remote<DashboardValues[K]> };
-type Page = 'today' | 'notifications' | 'support' | Exclude<StudentWorkflowView, 'all'>;
+type Page = 'today' | 'notifications' | 'support' | 'account' | Exclude<StudentWorkflowView, 'all'>;
 
 const pages: { id: Page; label: string; icon: string; keywords: string }[] = [
   { id: 'today', label: 'Today', icon: 'home', keywords: 'dashboard progress overview' },
@@ -34,6 +35,7 @@ const pages: { id: Page; label: string; icon: string; keywords: string }[] = [
   { id: 'feedback', label: 'Feedback', icon: 'contact', keywords: 'released grades score receipt submission history' },
   { id: 'notifications', label: 'Notifications', icon: 'bell', keywords: 'unread grade released correction activity' },
   { id: 'support', label: 'Support', icon: 'contact', keywords: 'help complaint platform request support ticket' },
+  { id: 'account', label: 'Account', icon: 'user', keywords: 'account email eligibility access settings' },
 ];
 
 export function StudentPortal({ orgId, onUnsavedChange }: { orgId: string; onUnsavedChange?: (unsaved: boolean) => void }) {
@@ -175,6 +177,7 @@ export function StudentPortal({ orgId, onUnsavedChange }: { orgId: string; onUns
     {page === 'feedback' && <StudentFeedback orgId={orgId} />}
     {page === 'notifications' && <StudentNotifications orgId={orgId} />}
     {page === 'support' && <SupportDesk orgId={orgId} workspace="student" />}
+    {page === 'account' && <StudentAccount key={orgId} orgId={orgId} />}
     <div hidden={page !== 'practice'} className={page !== 'practice' ? 'hidden' : ''}>
       <WorkflowPanel orgId={orgId} author={false} view="practice" onUnsavedChange={setPracticeDirty} />
     </div>
