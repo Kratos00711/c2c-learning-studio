@@ -3,13 +3,13 @@
   <h1>c2c / Venture Learning Studio</h1>
   <p><strong>Course authoring · student practice · human review</strong></p>
   <p>
-    <a href="docs/handoff/VENTURE_TEAM_HANDOFF_v6_72_WIP.pdf">Open the visual team handoff (PDF)</a>
+    <a href="docs/handoff/VENTURE_TEAM_HANDOFF_v6_72.pdf">Open the visual team handoff (PDF)</a>
     · <a href="docs/planning/PRODUCT_WORKFLOW_ROADMAP.md">Product roadmap</a>
-    · <a href="docs/checkpoints/CHECKPOINT_v6_71.md">Latest verified checkpoint: v6.71</a>
+    · <a href="docs/checkpoints/CHECKPOINT_v6_71.md">Previous sealed checkpoint: v6.71</a>
   </p>
 </div>
 
-> **Development prototype:** v6.71 is the latest sealed checkpoint. Branch `wip/cohort-timetable` contains v6.72 work in progress for exact support-ticket navigation. It has local verification, but its hosted synthetic migration and end-to-end checks are not complete. This is not a production deployment or a production-readiness claim.
+> **Development prototype:** v6.72 exact support-ticket navigation is verified against the designated synthetic project. This remains a prototype: it is not a production deployment or a production-readiness claim.
 
 ## See the product
 
@@ -37,7 +37,7 @@ These captures come from the local synthetic preview evidence in this repository
 | Published lesson editions, timed quiz attempts and saved lab-source submissions | Assigned review queues, rubric scores, grade release and correction decisions | MFA-protected, scoped operator commands and audit history |
 | Released grades, correction state and private completion records | Scoped completion insights and learner progress | Internal decisions do not verify identity or documents |
 
-Lab source is stored and reviewed as text; **code execution and file upload are not available**. Lesson progress is self-marked. Completion is a separate private assessment-based record. Exact notification-to-ticket navigation is v6.72 work in progress.
+Lab source is stored and reviewed as text; **code execution and file upload are not available**. Lesson progress is self-marked. Completion is a separate private assessment-based record. v6.72 verifies a student opening their own support ticket directly from its response notification.
 
 ## Architecture and tools
 
@@ -49,9 +49,9 @@ Lab source is stored and reviewed as text; **code execution and file upload are 
 
 ## Verification status
 
-**v6.71 evidence:** 66/66 unit tests, typecheck, production build, browser regression, Docker PostgreSQL SQL suite through test 052, 120 concurrency tests, a local restore drill, and full hosted synthetic workflow. GitHub Actions run [#52](https://github.com/Kratos00711/c2c-learning-studio/actions/runs/53301628642) passed.
+**v6.72 verified synthetic workflow:** Docker PostgreSQL SQL suite through test 053 (24 assertions), 120/120 concurrency checks, and local restore drill passed. Unit tests passed 66/66; typecheck, production build and local preview browser regression passed. The synthetic migration and hosted end-to-end flow passed, including opening the exact requester-owned ticket from its notification. No production database or paid infrastructure was used.
 
-**v6.72 work in progress:** the local Docker suite through test 053, 120 concurrency tests and restore drill passed; the rebuilt synthetic browser regression passed. The hosted migration applier still needs reconciliation against an already-present v6.71 support timestamp column before the v6.72 exact-ticket command can be verified. Do not claim hosted v6.72 success until that step and the exact-ticket synthetic workflow pass.
+The prior sealed v6.71 checkpoint remains linked above for its independent evidence record. v6.72 verification covers this feature and its stated regression scope; it does not establish production readiness.
 
 Run from the repository root:
 
@@ -75,8 +75,8 @@ The restore script creates and removes its own disposable Docker Compose project
 
 ## Start here
 
-1. Read the [visual team handoff](docs/handoff/VENTURE_TEAM_HANDOFF_v6_72_WIP.pdf).
-2. Read [checkpoint v6.71](docs/checkpoints/CHECKPOINT_v6_71.md) for the latest sealed implementation evidence.
+1. Read the [visual team handoff](docs/handoff/VENTURE_TEAM_HANDOFF_v6_72.pdf).
+2. Read [checkpoint v6.71](docs/checkpoints/CHECKPOINT_v6_71.md) for the prior sealed implementation evidence.
 3. Follow the [workflow roadmap](docs/planning/PRODUCT_WORKFLOW_ROADMAP.md) and [documentation map](docs/README.md).
 4. Use the [contribution guide](CONTRIBUTING.md), [security policy](SECURITY.md) and [public-source workflow](docs/development/PUBLICATION.md) for repository work.
 
