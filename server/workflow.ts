@@ -45,6 +45,8 @@ const commands = {
   assignCompletionPolicy: 'SELECT venture_cmd.assign_enrollment_completion_policy($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::int,$6::int,$7::uuid) AS result',
   adminOrganisations: 'SELECT venture_cmd.admin_organisations($1::uuid) AS result',
   adminOrganisationPage: 'SELECT venture_cmd.admin_organisation_page($1::uuid,$2::uuid) AS result',
+  adminSetOrganisationApproval: 'SELECT venture_cmd.admin_set_organisation_approval($1::uuid,$2::uuid,$3::text,$4::uuid,$5::text) AS result',
+  adminOrganisationApprovalHistoryPage: 'SELECT venture_cmd.admin_organisation_approval_history_page($1::uuid,$2::uuid,$3::timestamptz,$4::uuid) AS result',
   adminPersonAccessPage: 'SELECT venture_cmd.admin_person_access_page($1::uuid,$2::uuid) AS result',
   adminRevokePersonAccess: 'SELECT venture_cmd.admin_revoke_person_access($1::uuid,$2::uuid,$3::uuid,$4::text) AS result',
   adminRenewPersonEligibility: 'SELECT venture_cmd.admin_renew_person_eligibility($1::uuid,$2::uuid,$3::uuid,$4::int,$5::text) AS result',
@@ -385,6 +387,17 @@ function fields(command: keyof typeof commands, value: unknown): unknown[] | nul
     case 'adminSetOrganisationStatus':
       return count === 4 && typeof body.active === 'boolean' && id(body.requestId) && label(body.reason, 500)
         ? [body.orgId, body.active, body.requestId, body.reason.trim()] : null;
+    case 'adminSetOrganisationApproval':
+      return count === 4 && ['pending','approved','rejected'].includes(String(body.state)) && id(body.requestId) && label(body.reason, 500)
+        ? [body.orgId, body.state, body.requestId, body.reason.trim()] : null;
+    case 'adminOrganisationApprovalHistoryPage': {
+      const cursor=body.before;
+      const validCursor=cursor===null||(cursor!==null&&typeof cursor==='object'&&!Array.isArray(cursor)
+        &&Object.keys(cursor).length===2&&notificationCursorTime((cursor as Record<string,unknown>).occurredAt)
+        &&id((cursor as Record<string,unknown>).requestId));
+      return count===2&&validCursor
+        ? [body.orgId,cursor===null?null:(cursor as Record<string,unknown>).occurredAt,cursor===null?null:(cursor as Record<string,unknown>).requestId] : null;
+    }
     case 'swapCourseLessons':
       return count === 4 && id(body.courseId) && id(body.earlierLessonId) && id(body.laterLessonId) && body.earlierLessonId !== body.laterLessonId
         ? [body.orgId, body.courseId, body.earlierLessonId, body.laterLessonId] : null;
@@ -559,11 +572,13 @@ export async function workflow(request: Request, action: string) {
     const actor = await verifyIdentity(token);
     if (!actor) return reply(401, { error: 'unauthorized' });
     const authorCommand = command === 'adminOrganisations' || command === 'adminOrganisationPage' || command === 'adminPersonAccessPage' || command === 'adminRevokePersonAccess' || command === 'adminRenewPersonEligibility' || command === 'adminSupportRequestPage' || command === 'respondSupportRequest' || command === 'studioCoursePage' || command === 'adminSetOrganisationStatus' || command === 'courses' || command === 'createCourse' || command === 'createQuiz' || command === 'enroll' || command === 'candidates' || command === 'createLab' || command === 'createLesson' || command === 'studioLessons' || command === 'studioLessonPage' || command === 'studioQuizzes' || command === 'studioLabs' || command === 'reviewQueue' || command === 'reviewPage' || command === 'reviewSearchPage' || command === 'reviewLab' || command === 'reviewLabWithRubric' || command === 'releaseLab' || command === 'corrections' || command === 'proposeCorrection' || command === 'approveCorrection' || command === 'rejectCorrection';
-    if ((command === 'quizGradeReviewPage' || command === 'releaseQuizGrade' || command === 'correctionPage' || completionAuthorCommands.has(command) || authorCommand || command === 'candidatePage' || command === 'adminStatusHistory' || command === 'swapCourseLessons' || command === 'swapCourseLessonPair' || command === 'createCodeLab' || command === 'createCodeLabWithCases' || command === 'studioLabStarter' || command === 'studioLabCases' || authorRevisionCommands.has(command) || authorQuizRevisionCommands.has(command) || authorLabRevisionCommands.has(command)) && !actor.mfa) return reply(403, { error: 'mfa_required' });
+    const approvalAdminCommand = command === 'adminSetOrganisationApproval' || command === 'adminOrganisationApprovalHistoryPage';
+    const approvalAdminWrite = command === 'adminSetOrganisationApproval';
+    if ((command === 'quizGradeReviewPage' || command === 'releaseQuizGrade' || command === 'correctionPage' || completionAuthorCommands.has(command) || authorCommand || approvalAdminCommand || command === 'candidatePage' || command === 'adminStatusHistory' || command === 'swapCourseLessons' || command === 'swapCourseLessonPair' || command === 'createCodeLab' || command === 'createCodeLabWithCases' || command === 'studioLabStarter' || command === 'studioLabCases' || authorRevisionCommands.has(command) || authorQuizRevisionCommands.has(command) || authorLabRevisionCommands.has(command)) && !actor.mfa) return reply(403, { error: 'mfa_required' });
     // Attempt start uses the read budget so starting a quiz cannot consume its last submission slot.
     const budget = command === 'adminSetOrganisationStatus' || command === 'adminRevokePersonAccess' || command === 'adminRenewPersonEligibility' || command === 'createSupportRequest' || command === 'respondSupportRequest' || command === 'createCourse' || command === 'createQuiz' || command === 'enroll' || command === 'createLab' || command === 'createLesson' || command === 'completeLesson' || command === 'submitLab' || command === 'submitVersionedLab' || command === 'saveLabDraft' || command === 'discardLabDraft' || command === 'reviewLab' || command === 'reviewLabWithRubric' || command === 'releaseLab' || command === 'proposeCorrection' || command === 'approveCorrection' || command === 'rejectCorrection' || command === 'markStudentNotificationsRead' ? 'submit' : 'read';
     const revisionWrite = command === 'saveLabRevisionDraft' || command === 'publishLabRevision' || command === 'saveQuizRevisionDraft' || command === 'publishQuizRevision' || command === 'saveQuizAttemptPolicy' || command === 'swapCourseLessons' || command === 'swapCourseLessonPair' || command === 'createCodeLab' || command === 'createCodeLabWithCases' || command === 'saveLessonRevisionDraft' || command === 'publishLessonRevision' || command === 'completeLessonRevision';
-    if (!await quizCommands.takeBudget(revisionWrite || command === 'manageCohortSession' || command === 'manageCohort' || command === 'createCohortInvitation' || command === 'revokeCohortInvitation' || command === 'acceptCohortInvitation' || command === 'issueCompletion' || command === 'issueCompletionAssigned' || command === 'assignCompletionPolicy' || command === 'releaseQuizGrade' || command === 'publishCompletionPolicy' ? 'submit' : budget, actor.subject)) return reply(429, { error: 'rate_limited' });
+    if (!await quizCommands.takeBudget(revisionWrite || approvalAdminWrite || command === 'manageCohortSession' || command === 'manageCohort' || command === 'createCohortInvitation' || command === 'revokeCohortInvitation' || command === 'acceptCohortInvitation' || command === 'issueCompletion' || command === 'issueCompletionAssigned' || command === 'assignCompletionPolicy' || command === 'releaseQuizGrade' || command === 'publishCompletionPolicy' ? 'submit' : budget, actor.subject)) return reply(429, { error: 'rate_limited' });
     const { rows } = await query(commands[command], [actor.subject, ...params]);
     if (command === 'studentAccountSummary') return reply(200, { result: { ...rows[0].result, email: actor.email } });
     if (command === 'createCohortInvitation') {
@@ -594,7 +609,7 @@ export async function workflow(request: Request, action: string) {
     if (code === '55000' && action === 'saveQuizAttemptPolicy') return reply(409, { error: 'quiz_attempt_policy_conflict' });
     if (code === '55000' && action === 'swapCourseLessons') return reply(409, { error: 'lesson_order_conflict' });
     if (code === '55000' && action === 'swapCourseLessonPair') return reply(409, { error: 'lesson_order_conflict' });
-    if (code === '55000') return reply(409, { error: action === 'saveLessonRevisionDraft' || action === 'publishLessonRevision' || action === 'completeLessonRevision' ? 'revision_conflict' : action === 'adminSetOrganisationStatus' ? 'status_conflict' : action === 'adminRevokePersonAccess' ? 'access_conflict' : action === 'adminRenewPersonEligibility' ? 'eligibility_conflict' : action === 'enroll' ? 'enrollment_unavailable' : action === 'saveLabDraft' || action === 'discardLabDraft' || action === 'submitVersionedLab' ? 'draft_conflict' : 'submission_unavailable' });
+    if (code === '55000') return reply(409, { error: action === 'saveLessonRevisionDraft' || action === 'publishLessonRevision' || action === 'completeLessonRevision' ? 'revision_conflict' : action === 'adminSetOrganisationApproval' ? 'approval_conflict' : action === 'adminSetOrganisationStatus' ? 'status_conflict' : action === 'adminRevokePersonAccess' ? 'access_conflict' : action === 'adminRenewPersonEligibility' ? 'eligibility_conflict' : action === 'enroll' ? 'enrollment_unavailable' : action === 'saveLabDraft' || action === 'discardLabDraft' || action === 'submitVersionedLab' ? 'draft_conflict' : 'submission_unavailable' });
     const detail = error as { name?: unknown; code?: unknown; status?: unknown };
     const safe = (value: unknown) => typeof value === 'string' && /^[A-Za-z0-9_]{1,40}$/.test(value) ? value : undefined;
     console.error('Workflow service failure', JSON.stringify({ action: Object.hasOwn(commands, action) ? action : 'unknown',

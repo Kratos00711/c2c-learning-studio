@@ -23,7 +23,7 @@ async function context(){
  const course=randomUUID(),c=await pool.connect();
  await c.query('BEGIN');
  try{
-  await c.query('INSERT INTO venture_data.organizations(org_id) VALUES($1) ON CONFLICT DO NOTHING',[org]);
+  await c.query('INSERT INTO venture_data.organizations(org_id,approval_state) VALUES($1,\'approved\') ON CONFLICT DO NOTHING',[org]);
   await c.query('INSERT INTO venture_data.people(person_id,auth_subject,eligible_until) VALUES($1,$2,clock_timestamp()+interval \'1 day\') ON CONFLICT DO NOTHING',[author,subject]);
   await c.query('INSERT INTO venture_data.people(person_id,auth_subject,eligible_until) VALUES($1,$2,clock_timestamp()+interval \'1 day\') ON CONFLICT DO NOTHING',[learner,learnerSubject]);
   await c.query('INSERT INTO venture_data.org_members(org_id,person_id,can_author) VALUES($1,$2,true) ON CONFLICT DO NOTHING',[org,author]);

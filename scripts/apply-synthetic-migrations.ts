@@ -387,6 +387,30 @@ migrations.push({
   query: "SELECT obj_description(to_regprocedure('venture_cmd.student_account_summary(uuid,uuid)'),'pg_proc')='venture synthetic student own account summary 20270110000000' AS present,obj_description(to_regprocedure('venture_cmd.student_account_summary(uuid,uuid)'),'pg_proc') AS marker",
 });
 
+migrations.push({
+  file: '20270111000000_synthetic_organisation_approval_core.sql',
+  marker: 'venture synthetic internal organisation approval guard 20270111000000',
+  query: "SELECT to_regprocedure('venture_cmd.require_approved_org(uuid)') IS NOT NULL AND EXISTS(SELECT FROM information_schema.columns WHERE table_schema='venture_data' AND table_name='organizations' AND column_name='approval_state') AS present,obj_description(to_regprocedure('venture_cmd.require_approved_org(uuid)'),'pg_proc') AS marker",
+});
+
+migrations.push({
+  file: '20270111100000_synthetic_organisation_approval_student_gates.sql',
+  marker: 'venture synthetic student organisation approval gates 20270111100000',
+  query: "SELECT position('venture_cmd.require_approved_org(p_org)' IN (SELECT prosrc FROM pg_proc WHERE oid='venture_cmd.student_course_progress_page(uuid,uuid,uuid,text)'::regprocedure))>0 AND position('venture_cmd.require_approved_org(p_org)' IN (SELECT prosrc FROM pg_proc WHERE oid='venture_cmd.read_options(uuid,uuid,uuid,uuid)'::regprocedure))>0 AS present,'venture synthetic student organisation approval gates 20270111100000'::text AS marker",
+});
+
+migrations.push({
+  file: '20270111200000_synthetic_organisation_approval_staff_gates.sql',
+  marker: 'venture synthetic staff organisation approval gates 20270111200000',
+  query: "SELECT position('venture_cmd.require_approved_org' IN (SELECT prosrc FROM pg_proc WHERE oid='venture_cmd.enroll_student(uuid,uuid,uuid,uuid)'::regprocedure))>0 AND position('venture_cmd.require_approved_org' IN (SELECT prosrc FROM pg_proc WHERE oid='venture_cmd.create_support_request(uuid,uuid,text,uuid,text,text,text)'::regprocedure))>0 AND position('venture_cmd.require_approved_org' IN (SELECT prosrc FROM pg_proc WHERE oid='venture_cmd.studio_lab_catalog_v2(uuid,uuid,uuid)'::regprocedure))>0 AND position('venture_cmd.require_approved_org' IN (SELECT prosrc FROM pg_proc WHERE oid='venture_cmd.studio_quiz_catalog_v2(uuid,uuid,uuid)'::regprocedure))>0 AS present,'venture synthetic staff organisation approval gates 20270111200000'::text AS marker",
+});
+
+migrations.push({
+  file: '20270112000000_synthetic_organisation_approval_admin.sql',
+  marker: 'venture synthetic admin organisation approval decision 20270112000000',
+  query: "SELECT obj_description(to_regprocedure('venture_cmd.admin_set_organisation_approval(uuid,uuid,text,uuid,text)'),'pg_proc')='venture synthetic admin organisation approval decision 20270112000000' AND obj_description(to_regprocedure('venture_cmd.admin_organisation_approval_history_page(uuid,uuid,timestamptz,uuid)'),'pg_proc')='venture synthetic admin organisation approval history 20270112000000' AS present,obj_description(to_regprocedure('venture_cmd.admin_set_organisation_approval(uuid,uuid,text,uuid,text)'),'pg_proc') AS marker",
+});
+
 const db = new Client(syntheticAdminConfig());
 try {
   await db.connect();

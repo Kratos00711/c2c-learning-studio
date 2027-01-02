@@ -15,7 +15,7 @@ before(async()=>{
   assert.ok(safe.ok,'Disposable loopback database required');
   await owner.query('BEGIN');
   await owner.query('INSERT INTO venture_data.people(person_id,auth_subject,eligible_until) VALUES($1,$2,now()+interval \'1 day\')',[person,subject]);
-  await owner.query('INSERT INTO venture_data.organizations(org_id) VALUES($1)',[org]);
+  await owner.query('INSERT INTO venture_data.organizations(org_id,approval_state) VALUES($1,\'approved\')',[org]);
   await owner.query("INSERT INTO venture_data.courses(org_id,course_id,title) VALUES($1,$2,'History race')",[org,course]);
   await owner.query('INSERT INTO venture_data.enrollments(org_id,course_id,person_id) VALUES($1,$2,$3)',[org,course,person]);
   await owner.query("INSERT INTO venture_data.text_labs(org_id,course_id,lab_id,title,instructions) VALUES($1,$2,$3,'History race lab','Instructions')",[org,course,lab]);

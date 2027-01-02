@@ -474,3 +474,54 @@ awk '
  /^Bail out!/ {failed++}
  END {if (plans!=1 || plan!=16 || passed!=plan || failed>0) {print "FAIL: student account summary plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " student account summary pgTAP assertions"}
 ' "$out"
+
+"${psql[@]}" -c "INSERT INTO venture_data.organizations(org_id,active) VALUES ('d6680000-0000-4000-8000-000000000001',true)"
+"${psql[@]}" -f supabase/migrations/20270111000000_synthetic_organisation_approval_core.sql
+"${psql[@]}" -f tests/047_organisation_approval_core.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=18 || passed!=plan || failed>0) {print "FAIL: organisation approval core plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " organisation approval core pgTAP assertions"}
+' "$out"
+"${psql[@]}" -c "DELETE FROM venture_data.organizations WHERE org_id='d6680000-0000-4000-8000-000000000001'"
+
+"${psql[@]}" -f supabase/migrations/20270111100000_synthetic_organisation_approval_student_gates.sql
+"${psql[@]}" -f tests/048_organisation_approval_student_gates.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan<1 || passed!=plan || failed>0) {print "FAIL: student organisation approval gates plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " student organisation approval pgTAP assertions"}
+' "$out"
+
+"${psql[@]}" -f supabase/migrations/20270111200000_synthetic_organisation_approval_staff_gates.sql
+"${psql[@]}" -f tests/049_organisation_approval_staff_gates.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=17 || passed!=plan || failed>0) {print "FAIL: staff organisation approval gates plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " staff organisation approval pgTAP assertions"}
+' "$out"
+
+"${psql[@]}" -f supabase/migrations/20270112000000_synthetic_organisation_approval_admin.sql
+"${psql[@]}" -f tests/050_organisation_approval_admin.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=20 || passed!=plan || failed>0) {print "FAIL: admin organisation approval plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " admin organisation approval pgTAP assertions"}
+' "$out"
+
+"${psql[@]}" -f tests/051_organisation_approval_gateway_coverage.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=4 || passed!=plan || failed>0) {print "FAIL: organisation approval gateway coverage plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " organisation approval gateway coverage assertions"}
+' "$out"

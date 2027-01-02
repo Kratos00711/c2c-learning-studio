@@ -14,7 +14,7 @@ async function respond(client,request,state,response){return (await client.query
 before(async()=>{
  const owner=await pool.connect();try{
   const {rows:[check]}=await owner.query("SELECT current_database()='venture_test_local' AND current_setting('is_superuser')='on' AND inet_server_addr()='127.0.0.1'::inet AS safe");assert.ok(check.safe,'Disposable loopback database required');
-  await owner.query('BEGIN');await owner.query('INSERT INTO venture_data.organizations(org_id) VALUES($1)',[org]);
+  await owner.query('BEGIN');await owner.query('INSERT INTO venture_data.organizations(org_id,approval_state) VALUES($1,\'approved\')',[org]);
   await owner.query('INSERT INTO venture_data.people(person_id,auth_subject,eligible_until) VALUES($1,$1,clock_timestamp()+interval \'1 day\'),($2,$2,clock_timestamp()+interval \'1 day\')',[student,admin]);
   await owner.query('INSERT INTO venture_data.courses(org_id,course_id,title) VALUES($1,$2,\'Support concurrency\')',[org,course]);
   await owner.query('INSERT INTO venture_data.enrollments(org_id,course_id,person_id) VALUES($1,$2,$3)',[org,course,student]);

@@ -6,8 +6,9 @@ import { WorkspaceSearch } from './workspace-search';
 import { OrganisationStatusHistory } from './organisation-status-history';
 import { AdminSupportQueue } from './support-desk';
 import { AdminAccountAccess } from './admin-account-access';
+import { AdminApprovalHistory } from './admin-approval-history';
 
-type Organisation = { organisationId: string; active: boolean };
+type Organisation = { organisationId: string; active: boolean; approvalState: 'pending' | 'approved' | 'rejected' };
 type OrganisationPage = { organisations: Organisation[]; nextAfter: string | null };
 type StatusRequest = { orgId: string; active: boolean; reason: string; requestId: string };
 const screens = [{ id: 'organisations', label: 'Organisations', icon: 'people', keywords: 'organizations admin suspend status history audit' }] as const;
@@ -25,6 +26,10 @@ export function AdminPortal() {
   const [status, setStatus] = useState('');
   const [saving, setSaving] = useState(false);
   const [historyOrg, setHistoryOrg] = useState<string | null>(null);
+  const [approvalOrg, setApprovalOrg] = useState<string | null>(null);
+  const [approvalTarget, setApprovalTarget] = useState<'pending'|'approved'|'rejected'|null>(null);
+  const [approvalReason, setApprovalReason] = useState('');
+  const [approvalRequest, setApprovalRequest] = useState<{orgId:string;state:'pending'|'approved'|'rejected';reason:string;requestId:string}|null>(null);
   const historyTrigger = useRef<HTMLButtonElement | null>(null);
   const pending = useRef<StatusRequest | null>(null);
   const inFlight = useRef(false);
@@ -90,6 +95,16 @@ export function AdminPortal() {
     } finally { inFlight.current = false; setSaving(false); }
   }
 
+  async function changeApproval(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if(!approvalOrg||!approvalTarget||inFlight.current)return;
+    const request=approvalRequest??{orgId:approvalOrg,state:approvalTarget,reason:approvalReason.trim(),requestId:crypto.randomUUID()};
+    if(!request.reason){setStatus('Enter a reason for this approval decision.');return;}
+    setApprovalRequest(request);inFlight.current=true;setSaving(true);setStatus('');
+    try {const {result}=await sendWorkflow<{result:{organisationId:string;state:'pending'|'approved'|'rejected';changed:boolean}}>('workflow/adminSetOrganisationApproval',request);
+      setOrganisations(old=>old?.map(item=>item.organisationId===result.organisationId?{...item,approvalState:result.state}:item)??old);setApprovalRequest(null);setApprovalOrg(null);setApprovalTarget(null);setApprovalReason('');setStatus(result.changed?'Organisation approval state updated.':'Organisation approval state was already current.');
+    } catch(failure){setStatus(failure instanceof Error?failure.message:'Approval decision could not be confirmed.');} finally{inFlight.current=false;setSaving(false);}
+  }
+
   return <section aria-label="Platform admin portal" className="mt-7 grid gap-4 border-t border-line pt-6">
     <div className="flex flex-wrap items-end justify-between gap-3"><div><p className="font-mono text-xs tracking-[.075em] text-accent-text uppercase">Platform admin / organisations</p><h2 ref={organisationsHeading} tabIndex={-1} className="mt-1 font-display text-2xl font-bold">Organisations</h2></div>
       <div className="flex flex-wrap gap-2">
@@ -101,7 +116,9 @@ export function AdminPortal() {
     {error && <div role="alert" className="rounded-[10px] border border-line bg-bg p-4"><p>{error}</p><button className="secondary mt-3" type="button" onClick={() => setReload(value => value + 1)}>Try again</button></div>}
     {organisations && <div className="rounded-[10px] border border-line bg-bg p-4">
       {organisations.length ? <ul className="divide-y divide-line">{organisations.map(org => <li key={org.organisationId} className="flex flex-wrap items-center justify-between gap-2 py-3">
-        <span className="break-all font-mono text-sm">{org.organisationId}</span><div className="flex flex-wrap items-center gap-2"><span className="rounded-md border border-line bg-surface px-2 py-1 text-sm">{org.active ? 'Active' : 'Inactive'}</span><button type="button" className="secondary" disabled={saving || !!pending.current} onClick={() => { setStatus(''); setReason(''); setTarget({ orgId: org.organisationId, active: !org.active }); }}>{org.active ? 'Suspend' : 'Reactivate'}</button>
+        <span className="break-all font-mono text-sm">{org.organisationId}</span><div className="flex flex-wrap items-center gap-2"><span className="rounded-md border border-line bg-surface px-2 py-1 text-sm">{org.active ? 'Active' : 'Inactive'}</span><span className="rounded-md border border-line bg-surface px-2 py-1 text-sm">Approval: {org.approvalState}</span><button type="button" className="secondary" disabled={saving || !!pending.current} onClick={() => { setStatus(''); setReason(''); setTarget({ orgId: org.organisationId, active: !org.active }); }}>{org.active ? 'Suspend' : 'Reactivate'}</button>
+          {(['approved','rejected','pending'] as const).map(state=><button key={state} type="button" className="secondary" disabled={saving||!!approvalRequest} onClick={()=>{setApprovalOrg(org.organisationId);setApprovalTarget(state);setApprovalReason('');setApprovalRequest(null);}}>Set {state}</button>)}
+          <button type="button" className="secondary" disabled={saving||!!approvalRequest} onClick={()=>{setApprovalOrg(org.organisationId);setApprovalTarget(null);setApprovalReason('');setApprovalRequest(null);}}>Approval history</button>
           <button type="button" className="secondary" aria-expanded={org.organisationId === historyOrg} onClick={event => {
             historyTrigger.current = event.currentTarget;
             setHistoryOrg(org.organisationId);
@@ -110,7 +127,7 @@ export function AdminPortal() {
       </li>)}</ul> : <p className="text-muted">No organisations are available.</p>}
       {pageError && <p role="alert" className="mt-3 text-sm">{pageError}</p>}
       {nextAfter && <button type="button" className="secondary mt-3" disabled={loadingMore || saving || !!pending.current || !!target} onClick={() => void loadMore()}>{loadingMore ? 'Loading organisations…' : 'Load more organisations'}</button>}
-      <p className="mt-3 text-xs text-muted">25 organisations per page. Approval and organisation names are not available here yet.</p>
+      <p className="mt-3 text-xs text-muted">25 organisations per page. Approval is an internal administrative status; it does not verify identity or eligibility. Suspension is managed separately.</p>
     </div>}
     {historyOrg && !error && <OrganisationStatusHistory key={`${historyOrg}:${reload}`} orgId={historyOrg} close={() => {
       setHistoryOrg(null);
@@ -124,6 +141,7 @@ export function AdminPortal() {
       <div className="flex flex-wrap gap-2"><button type="submit" disabled={saving}>{saving ? 'Saving…' : pending.current ? 'Retry same request' : target.active ? 'Confirm reactivation' : 'Confirm suspension'}</button><button type="button" className="secondary" disabled={saving} onClick={refresh}>Cancel and refresh</button></div>
       {pending.current && <p className="text-xs text-muted">If the outcome is uncertain, retry the same request or refresh the list before starting a different change.</p>}
     </form>}
+    {approvalOrg && <section aria-label="Organisation approval" className="grid gap-3 rounded-[10px] border border-line bg-bg p-4"><h3 className="font-display text-lg font-bold">Organisation approval</h3><p className="text-sm text-muted">Internal approval status for a pre-provisioned organisation. This decision does not verify identity or supporting documents.</p><p className="break-all font-mono text-sm">{approvalOrg}</p>{approvalTarget&&<form onSubmit={changeApproval} className="grid gap-3"><label>Reason for setting {approvalTarget}<textarea required maxLength={500} value={approvalReason} disabled={saving||!!approvalRequest} onChange={event=>setApprovalReason(event.target.value)}/></label><button type="submit" disabled={saving}>{saving?'Saving…':approvalRequest?'Retry same decision':`Confirm ${approvalTarget}`}</button>{approvalRequest&&<p role="status" className="text-xs text-muted">Outcome is unconfirmed. Retry uses the same request ID and reason before starting another decision.</p>}</form>}<AdminApprovalHistory key={approvalOrg} orgId={approvalOrg}/><button type="button" className="secondary justify-self-start" disabled={saving||!!approvalRequest} onClick={()=>{setApprovalOrg(null);setApprovalTarget(null);setApprovalRequest(null);}}>Close approval panel</button></section>}
     <AdminSupportQueue />
     <AdminAccountAccess />
     <p role="status" className="text-sm text-muted">{status}</p>

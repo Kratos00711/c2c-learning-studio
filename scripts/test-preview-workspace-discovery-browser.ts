@@ -13,8 +13,11 @@ assert.ok(email && email.startsWith('preview-') && email.endsWith('@example.test
 const origin = 'http://127.0.0.1:54835';
 const orgs = Array.from({ length: 31 }, () => randomUUID()).sort();
 const courses = orgs.map(() => randomUUID());
+const pendingOrg = randomUUID();
+const pendingCourse = randomUUID();
 let expectedOrgIds: string[] = [];
 const owner = new Client(syntheticAdminConfig());
+let ownerConnected = false;
 let person: string | undefined;
 let seeded = false;
 let browser: Browser | undefined;
@@ -25,17 +28,21 @@ let stage = 'fixture setup';
 try {
   assert.equal(await fetch(origin, { signal: AbortSignal.timeout(1000) }).then(() => true, () => false), false, 'Test port occupied');
   await owner.connect();
+  ownerConnected = true;
   person = (await owner.query('SELECT person_id FROM venture_data.people WHERE auth_subject=$1', [subject])).rows[0]?.person_id;
   assert.ok(person, 'Synthetic preview account must be provisioned');
   const existing = await owner.query(
-    'SELECT DISTINCT o.org_id FROM venture_data.organizations o JOIN venture_data.enrollments e ON e.org_id=o.org_id WHERE o.active AND e.person_id=$1 AND e.active ORDER BY o.org_id',
+    "SELECT DISTINCT o.org_id FROM venture_data.organizations o JOIN venture_data.enrollments e ON e.org_id=o.org_id WHERE o.active AND o.approval_state='approved' AND e.person_id=$1 AND e.active ORDER BY o.org_id",
     [person],
   );
   expectedOrgIds = [...new Set([...existing.rows.map(row => row.org_id as string), ...orgs])].sort();
   await owner.query('BEGIN');
-  await owner.query('INSERT INTO venture_data.organizations(org_id) SELECT unnest($1::uuid[])', [orgs]);
+  await owner.query("INSERT INTO venture_data.organizations(org_id,approval_state) SELECT unnest($1::uuid[]),'approved'", [orgs]);
+  await owner.query("INSERT INTO venture_data.organizations(org_id,approval_state) VALUES($1,'pending')", [pendingOrg]);
   await owner.query('INSERT INTO venture_data.courses(org_id,course_id,title) SELECT unnest($1::uuid[]),unnest($2::uuid[]),\'Workspace discovery fixture\'', [orgs, courses]);
+  await owner.query('INSERT INTO venture_data.courses(org_id,course_id,title) VALUES($1,$2,\'Pending approval fixture\')', [pendingOrg,pendingCourse]);
   await owner.query('INSERT INTO venture_data.enrollments(org_id,course_id,person_id) SELECT unnest($1::uuid[]),unnest($2::uuid[]),$3', [orgs, courses, person]);
+  await owner.query('INSERT INTO venture_data.enrollments(org_id,course_id,person_id) VALUES($1,$2,$3)', [pendingOrg,pendingCourse,person]);
   await owner.query('COMMIT');
   seeded = true;
 
@@ -56,6 +63,7 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(20_000);
   await page.goto(origin + '/studio');
+  await owner.query('DELETE FROM venture_limits.buckets WHERE subject=$1', [subject]);
   cleanSession = async () => {
     assert.equal((await page.request.post(origin + '/api/auth/sign-out', {
       headers: { Origin: origin, 'Content-Type': 'application/json', 'X-Venture-Request': '1' }, data: {}, timeout: 10_000,
@@ -106,7 +114,8 @@ try {
   assert.deepEqual(allUiIds, expectedOrgIds, 'Picker must append all exact UUIDs in stable order');
   await expect(form.getByRole('button', { name: 'Load more organisations', exact: true })).toHaveCount(0);
   await expect(status).toHaveText(`Loaded ${expectedOrgIds.length - 25} more organisations.`);
-  assert.ok(orgs.every(id => allUiIds.includes(id)), 'Every disposable synthetic membership must appear in the picker');
+  assert.ok(orgs.every(id => allUiIds.includes(id)), 'Every disposable approved synthetic membership must appear in the picker');
+  assert.equal(allUiIds.includes(pendingOrg),false,'Pending organisations do not appear in workspace discovery even with an active enrollment');
   console.log(`ok - workspace discovery returns exact first 25, final ${expectedOrgIds.length - 25} and null exhausted cursor; picker contains all synthetic UUIDs`);
 
   stage = 'student Account summary';
@@ -116,6 +125,11 @@ try {
     form.getByRole('button', { name: 'Check access', exact: true }).click(),
   ]);
   assert.equal(workspaceResponse.status(), 200, 'Disposable student workspace access status');
+  const pendingCourseRead = await page.request.post(origin + '/api/workflow/courseProgressPageV2', {
+    headers: { Origin: origin, 'Content-Type': 'application/json', 'X-Venture-Request': '1' },
+    data: { orgId: pendingOrg, after: null, query: '' }, timeout: 10_000,
+  });
+  assert.equal(pendingCourseRead.status(),403,'Direct tenant workflow call is denied for a pending organisation');
   const studentNav = page.getByRole('navigation', { name: 'Student workspace navigation' });
   const accountNav = studentNav.getByRole('button', { name: /Account/ });
   const accountRegion = page.getByRole('region', { name: 'Your account' });
@@ -157,16 +171,19 @@ try {
   process.exitCode = 1;
 } finally {
   if (cleanSession) try { await cleanSession(); } catch { console.error('Workspace discovery session cleanup not confirmed.'); process.exitCode = 1; }
+  if (ownerConnected) try { await owner.query('DELETE FROM venture_limits.buckets WHERE subject=$1', [subject]); }
+  catch { console.error('Workspace discovery rate-limit cleanup failed.'); process.exitCode = 1; }
   await browser?.close().catch(() => {});
   server?.kill();
   if (seeded) try {
     await owner.query('BEGIN');
-    await owner.query('DELETE FROM venture_data.enrollments WHERE org_id=ANY($1::uuid[])', [orgs]);
-    await owner.query('DELETE FROM venture_data.courses WHERE org_id=ANY($1::uuid[])', [orgs]);
-    await owner.query('DELETE FROM venture_data.organizations WHERE org_id=ANY($1::uuid[])', [orgs]);
+    const fixtureOrgs=[...orgs,pendingOrg];
+    await owner.query('DELETE FROM venture_data.enrollments WHERE org_id=ANY($1::uuid[])', [fixtureOrgs]);
+    await owner.query('DELETE FROM venture_data.courses WHERE org_id=ANY($1::uuid[])', [fixtureOrgs]);
+    await owner.query('DELETE FROM venture_data.organizations WHERE org_id=ANY($1::uuid[])', [fixtureOrgs]);
     await owner.query('COMMIT');
-    assert.equal((await owner.query('SELECT count(*)::int AS n FROM venture_data.organizations WHERE org_id=ANY($1::uuid[])', [orgs])).rows[0].n, 0);
-    console.log('ok - exact 31-organisation, course and enrollment fixtures removed');
+    assert.equal((await owner.query('SELECT count(*)::int AS n FROM venture_data.organizations WHERE org_id=ANY($1::uuid[])', [fixtureOrgs])).rows[0].n, 0);
+    console.log('ok - exact 31 approved plus one pending organisation and related fixtures removed');
   } catch {
     await owner.query('ROLLBACK').catch(() => {});
     console.error('Workspace discovery fixture cleanup failed; inspect before rerun.');

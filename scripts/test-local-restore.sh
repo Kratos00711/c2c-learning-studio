@@ -10,8 +10,8 @@ trap 'rm -rf "$work"' EXIT
 
 # Two synthetic tenants and nonempty persisted rows: SQL regression fixtures roll back.
 "${psql[@]}" <<'SQL'
-INSERT INTO venture_data.organizations(org_id) VALUES
- ('00000000-0000-4000-8000-000000000001'), ('00000000-0000-4000-8000-000000000002');
+INSERT INTO venture_data.organizations(org_id,approval_state) VALUES
+ ('00000000-0000-4000-8000-000000000001','approved'), ('00000000-0000-4000-8000-000000000002','approved');
 INSERT INTO venture_data.people(person_id,auth_subject,eligible_until) VALUES
  ('00000000-0000-4000-8000-000000000011','00000000-0000-4000-8000-000000000021','2099-01-01'),
  ('00000000-0000-4000-8000-000000000012','00000000-0000-4000-8000-000000000022','2099-01-01');

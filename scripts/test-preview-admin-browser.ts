@@ -26,6 +26,13 @@ const origin = 'http://127.0.0.1:54818';
 const suspendReason = 'Disposable synthetic suspension test';
 const restoreReason = 'Disposable synthetic reactivation test';
 const olderReason = 'Disposable synthetic older status history';
+const approvalReasons = [
+  'Disposable synthetic approval test: approve',
+  'Disposable synthetic approval test: reject',
+  'Disposable synthetic approval test: return to pending',
+  'Disposable synthetic approval test: re-approve',
+  'Disposable synthetic older approval history',
+];
 const supportTitle = 'Disposable browser support request';
 const supportResponse = 'The synthetic browser support request has been resolved.';
 let fixtureCreated = false;
@@ -60,8 +67,10 @@ async function fixture(create: boolean) {
           WHERE r.org_id=ANY($1::uuid[]) AND e.actor<>(SELECT person_id FROM venture_data.people WHERE auth_subject=$3)) +
         (SELECT count(*) FROM venture_audit.organisation_status_events e JOIN venture_data.people p ON p.person_id=e.actor
           WHERE e.org_id=$2 AND (p.auth_subject IS DISTINCT FROM $3 OR e.reason NOT IN ($4,$5,$6))) +
+        (SELECT count(*) FROM venture_audit.organisation_approval_events e JOIN venture_data.people p ON p.person_id=e.actor
+          WHERE e.org_id=ANY($1::uuid[]) AND (p.auth_subject IS DISTINCT FROM $3 OR e.reason<>ALL($9::text[]))) +
         (SELECT count(*) FROM venture_audit.organisation_status_events WHERE org_id=ANY($7::uuid[]) AND org_id<>$2) AS n`,
-      [fixtureOrgs, fixtureOrg, subject, suspendReason, restoreReason, olderReason, fixtureOrgs, supportTitle]);
+      [fixtureOrgs, fixtureOrg, subject, suspendReason, restoreReason, olderReason, fixtureOrgs, supportTitle, approvalReasons]);
       assert.equal(Number(other.n), 0, 'Disposable organisation fixture has unexpected activity; cleanup stopped');
       const { rows: [accessState] } = await client.query(`SELECT count(*)::int AS events,
         count(*) FILTER(WHERE actor=(SELECT person_id FROM venture_data.people WHERE auth_subject=$2) AND reason=$3)::int AS expected
@@ -77,6 +86,7 @@ async function fixture(create: boolean) {
       await client.query('DELETE FROM venture_data.people WHERE person_id=$1', [accessPerson]);
       await client.query('DELETE FROM venture_audit.support_request_events WHERE ticket_id IN (SELECT ticket_id FROM venture_data.support_requests WHERE org_id=ANY($1::uuid[]))', [fixtureOrgs]);
       await client.query('DELETE FROM venture_data.support_requests WHERE org_id=ANY($1::uuid[])', [fixtureOrgs]);
+      await client.query('DELETE FROM venture_audit.organisation_approval_events WHERE org_id=ANY($1::uuid[])', [fixtureOrgs]);
       await client.query('DELETE FROM venture_audit.organisation_status_events WHERE org_id=ANY($1::uuid[])', [fixtureOrgs]);
       await client.query('DELETE FROM venture_data.org_members WHERE org_id=ANY($1::uuid[])', [fixtureOrgs]);
       const removed = await client.query('DELETE FROM venture_data.organizations WHERE org_id=ANY($1::uuid[])', [fixtureOrgs]);
@@ -95,6 +105,7 @@ async function resetPreviewRateLimit() {
 
 if (process.argv.includes('--cleanup-only')) {
   await fixture(false);
+  await resetPreviewRateLimit();
   console.log('ok - disposable organisation browser fixture verified and cleaned up');
   process.exit(0);
 }
@@ -150,6 +161,96 @@ try {
   }
   assert.ok(pageLoads > 0, 'Admin overview should paginate beyond its first 25 organisations');
   await expect(row.getByText('Active', { exact: true })).toBeVisible({ timeout: 20000 });
+  const approvalHistoryButton = row.getByRole('button', { name: 'Approval history', exact: true });
+  const approvalHistory = portal.getByRole('region', { name: 'Approval history' });
+  await expect(row.getByText('Approval: pending', { exact: true })).toBeVisible();
+  stage = 'empty organisation approval history';
+  const [emptyApprovalHistoryResponse] = await Promise.all([
+    page.waitForResponse(response => response.url() === origin + '/api/workflow/adminOrganisationApprovalHistoryPage'),
+    approvalHistoryButton.click(),
+  ]);
+  assert.equal(emptyApprovalHistoryResponse.status(), 200, 'Empty approval history request status');
+  assert.deepEqual((await emptyApprovalHistoryResponse.json()).result, { events: [], nextBefore: null }, 'Empty approval history payload');
+  await expect(approvalHistory.getByText('No approval decisions recorded.')).toBeVisible({ timeout: 20000 });
+  await portal.getByRole('button', { name: 'Close approval panel' }).click();
+  stage = 'approving synthetic organisation';
+  await row.getByRole('button', { name: 'Set approved', exact: true }).click();
+  await portal.getByLabel('Reason for setting approved').fill(approvalReasons[0]);
+  await portal.getByRole('button', { name: 'Confirm approved', exact: true }).click();
+  await expect(row.getByText('Approval: approved', { exact: true })).toBeVisible({ timeout: 20000 });
+  stage = 'rejecting synthetic organisation';
+  await row.getByRole('button', { name: 'Set rejected', exact: true }).click();
+  await portal.getByLabel('Reason for setting rejected').fill(approvalReasons[1]);
+  await portal.getByRole('button', { name: 'Confirm rejected', exact: true }).click();
+  await expect(row.getByText('Approval: rejected', { exact: true })).toBeVisible({ timeout: 20000 });
+  console.log('ok - admin approved and rejected the disposable organisation with visible state updates');
+  stage = 'retrying a pending approval decision after a lost response';
+  await row.getByRole('button', { name: 'Set pending', exact: true }).click();
+  await portal.getByLabel('Reason for setting pending').fill(approvalReasons[2]);
+  let droppedApprovalResponse = false;
+  let approvalPayload: unknown;
+  await page.route('**/api/workflow/adminSetOrganisationApproval', async route => {
+    const payload = route.request().postDataJSON();
+    if (approvalPayload === undefined) approvalPayload = payload;
+    else assert.deepEqual(payload, approvalPayload, 'Approval retry must preserve its original request ID and decision');
+    const response = await route.fetch();
+    if (!droppedApprovalResponse) { droppedApprovalResponse = true; await route.abort(); return; }
+    await route.fulfill({ response });
+  });
+  await portal.getByRole('button', { name: 'Confirm pending', exact: true }).click();
+  await expect(portal.getByRole('button', { name: 'Retry same decision', exact: true })).toBeVisible({ timeout: 20000 });
+  await portal.getByRole('button', { name: 'Retry same decision', exact: true }).click();
+  await expect(row.getByText('Approval: pending', { exact: true })).toBeVisible({ timeout: 20000 });
+  await page.unroute('**/api/workflow/adminSetOrganisationApproval');
+  assert.equal(droppedApprovalResponse, true);
+  assert.ok(approvalPayload && typeof approvalPayload === 'object' && 'requestId' in approvalPayload,
+    'Approval retry should carry the original idempotency request ID');
+  const retriedApprovalId = (approvalPayload as { requestId: string }).requestId;
+  stage = 're-approving organisation after pending decision';
+  await row.getByRole('button', { name: 'Set approved', exact: true }).click();
+  await portal.getByLabel('Reason for setting approved').fill(approvalReasons[3]);
+  await portal.getByRole('button', { name: 'Confirm approved', exact: true }).click();
+  await expect(row.getByText('Approval: approved', { exact: true })).toBeVisible({ timeout: 20000 });
+  const approvalCheck = new Client(config);
+  try {
+    await approvalCheck.connect();
+    const { rows: [state] } = await approvalCheck.query(`SELECT o.approval_state,
+      (SELECT count(*)::int FROM venture_audit.organisation_approval_events e
+       JOIN venture_data.people p ON p.person_id=e.actor
+       WHERE e.org_id=o.org_id AND p.auth_subject=$2 AND e.reason=ANY($3::text[])) AS events,
+      (SELECT count(DISTINCT e.request_id)::int FROM venture_audit.organisation_approval_events e
+       JOIN venture_data.people p ON p.person_id=e.actor
+       WHERE e.org_id=o.org_id AND p.auth_subject=$2 AND e.reason=ANY($3::text[])) AS request_ids,
+      (SELECT count(*)::int FROM venture_audit.organisation_approval_events e
+       WHERE e.org_id=o.org_id AND e.request_id=$4) AS retried_request_events
+      FROM venture_data.organizations o WHERE o.org_id=$1`, [fixtureOrg, subject, approvalReasons.slice(0, 4), retriedApprovalId]);
+    assert.deepEqual(state, { approval_state: 'approved', events: 4, request_ids: 4, retried_request_events: 1 });
+  } finally { await approvalCheck.end().catch(() => {}); }
+  const approvalHistorySeed = new Client(config);
+  try {
+    await approvalHistorySeed.connect();
+    const seeded = await approvalHistorySeed.query(`INSERT INTO venture_audit.organisation_approval_events
+      (request_id,org_id,actor,previous_state,target_state,reason,changed,occurred_at)
+      SELECT gen_random_uuid(),$1,p.person_id,'pending','approved',$3,true,now()-make_interval(days=>n)
+      FROM venture_data.people p CROSS JOIN generate_series(1,20) n WHERE p.auth_subject=$2`,
+      [fixtureOrg, subject, approvalReasons[4]]);
+    assert.equal(seeded.rowCount, 20, 'Approval history fixture must seed enough older entries to test keyset paging');
+  } finally { await approvalHistorySeed.end().catch(() => {}); }
+  stage = 'paging organisation approval history';
+  await approvalHistoryButton.click();
+  const approvalEvents = approvalHistory.getByRole('list');
+  await expect(approvalEvents.getByRole('listitem')).toHaveCount(20, { timeout: 20000 });
+  await expect(approvalHistory.getByText(approvalReasons[3])).toBeVisible();
+  await expect(approvalHistory.getByText(approvalReasons[2])).toBeVisible();
+  await expect(approvalHistory.getByText(approvalReasons[1])).toBeVisible();
+  await expect(approvalHistory.getByText(approvalReasons[0])).toBeVisible();
+  await approvalHistory.getByRole('button', { name: 'Load more approval history' }).click();
+  await expect(approvalEvents.getByRole('listitem')).toHaveCount(24, { timeout: 20000 });
+  await expect(approvalHistory.getByRole('button', { name: 'Load more approval history' })).toHaveCount(0);
+  await expect(approvalHistory.getByText(approvalReasons[4]).first()).toBeVisible();
+  await portal.getByRole('button', { name: 'Close approval panel' }).click();
+  console.log('ok - approval history exposes reasoned decisions and pages older events with its composite cursor');
+  await resetPreviewRateLimit();
   const historyButton = row.getByRole('button', { name: 'Status history' });
   const history = portal.getByRole('region', { name: 'Organisation status history' });
   stage = 'empty organisation status history';
@@ -162,7 +263,12 @@ try {
   stage = 'entering organisation suspension reason';
   await portal.getByLabel('Reason for status change').fill(suspendReason);
   stage = 'submitting organisation suspension';
-  await portal.getByRole('button', { name: 'Confirm suspension' }).click();
+  const [suspensionResponse] = await Promise.all([
+    page.waitForResponse(response => response.url() === origin + '/api/workflow/adminSetOrganisationStatus'),
+    portal.getByRole('button', { name: 'Confirm suspension' }).click(),
+  ]);
+  assert.equal(suspensionResponse.status(), 200, 'Organisation suspension request status');
+  assert.equal((await suspensionResponse.json()).result.active, false, 'Organisation suspension result');
   await expect(row.getByText('Inactive', { exact: true })).toBeVisible({ timeout: 20000 });
   console.log('ok - administrator suspended disposable organisation through browser');
   stage = 'reactivating disposable organisation';
@@ -330,4 +436,6 @@ try {
   server?.kill();
   if (fixtureCreated) try { await fixture(false); console.log('ok - disposable organisation fixture cleaned up'); }
   catch { console.error('Disposable organisation cleanup failed; inspect the fixed test fixture before rerunning.'); process.exitCode = 1; }
+  try { await resetPreviewRateLimit(); }
+  catch { console.error('Disposable admin browser rate-limit cleanup failed.'); process.exitCode = 1; }
 }

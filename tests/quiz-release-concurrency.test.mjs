@@ -15,7 +15,7 @@ before(async()=>{
   assert.ok((await c.query("SELECT current_database()='venture_test_local' AND current_setting('is_superuser')='on' AND inet_server_addr()='127.0.0.1'::inet AS safe")).rows[0].safe);
   await c.query('BEGIN');
   await c.query("INSERT INTO venture_data.people(person_id,auth_subject,eligible_until) VALUES($1,$2,now()+interval '1 day'),($3,$4,now()+interval '1 day')",[author,subject,learner,student]);
-  await c.query('INSERT INTO venture_data.organizations(org_id) VALUES($1)',[org]);
+  await c.query('INSERT INTO venture_data.organizations(org_id,approval_state) VALUES($1,\'approved\')',[org]);
   await c.query('INSERT INTO venture_data.org_members(org_id,person_id,can_author) VALUES($1,$2,true)',[org,author]);
   await c.query("INSERT INTO venture_data.courses(org_id,course_id,title) VALUES($1,$2,'Quiz grade races')",[org,course]);
   await c.query('INSERT INTO venture_data.course_staff(org_id,course_id,person_id,can_grade) VALUES($1,$2,$3,true)',[org,course,author]);

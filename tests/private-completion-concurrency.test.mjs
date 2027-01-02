@@ -11,7 +11,7 @@ const issue=async(c,course)=>(await c.query('SELECT venture_cmd.issue_completion
 async function waitForBlock(c,pid){const end=Date.now()+3000;while(Date.now()<end){if((await c.query('SELECT cardinality(pg_blocking_pids($1))>0 AS blocked',[pid])).rows[0].blocked)return;await delay(20);}throw new Error('Expected completion lock wait');}
 before(async()=>{const c=await pool.connect();try{
  assert.ok((await c.query("SELECT current_database()='venture_test_local' AND current_setting('is_superuser')='on' AND inet_server_addr()='127.0.0.1'::inet AS safe")).rows[0].safe);
- await c.query('BEGIN');await c.query('INSERT INTO venture_data.organizations(org_id) VALUES($1)',[org]);
+ await c.query('BEGIN');await c.query('INSERT INTO venture_data.organizations(org_id,approval_state) VALUES($1,\'approved\')',[org]);
  await c.query("INSERT INTO venture_data.people(person_id,auth_subject,eligible_until) VALUES($1,$2,now()+interval '1 day'),($3,$4,now()+interval '1 day'),($5,$6,now()+interval '1 day')",[author,subject,learner,student,reviewer,reviewerSubject]);
  await c.query('INSERT INTO venture_data.org_members(org_id,person_id,can_author) VALUES($1,$2,true),($1,$3,true)',[org,author,reviewer]);await c.query('COMMIT');seeded=true;
 }catch(e){await c.query('ROLLBACK');throw e;}finally{c.release();}});

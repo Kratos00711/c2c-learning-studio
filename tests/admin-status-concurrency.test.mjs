@@ -39,7 +39,7 @@ before(async () => {
     await client.query("INSERT INTO venture_data.people(person_id,auth_subject,active,eligible_until) VALUES($1,$2,true,now()+interval '1 day'),($3,$4,true,now()+interval '1 day')", [admin, adminSubject, student, studentSubject]);
     await client.query("INSERT INTO venture_data.people(person_id,auth_subject,active,eligible_until) VALUES($1,$2,true,now()+interval '1 day')", [target, targetSubject]);
     await client.query('INSERT INTO venture_data.platform_admins(person_id,active) VALUES($1,true),($2,true)', [admin, target]);
-    await client.query('INSERT INTO venture_data.organizations(org_id,active) VALUES($1,true)', [org]);
+    await client.query('INSERT INTO venture_data.organizations(org_id,active,approval_state) VALUES($1,true,\'approved\')', [org]);
     await client.query("INSERT INTO venture_data.courses(org_id,course_id,title) VALUES($1,$2,'Concurrency course')", [org, course]);
     await client.query('INSERT INTO venture_data.enrollments(org_id,course_id,person_id,active) VALUES($1,$2,$3,true)', [org, course, student]);
     await client.query("INSERT INTO venture_data.course_lessons(org_id,course_id,lesson_id,title,content) VALUES($1,$2,$3,'Concurrency lesson','Fixture')", [org, course, lesson]);

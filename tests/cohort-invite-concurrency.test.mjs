@@ -44,7 +44,7 @@ before(async()=>{
  try{
   const {rows:[check]}=await c.query("SELECT current_database()='venture_test_local' AND current_setting('is_superuser')='on' AND inet_server_addr()='127.0.0.1'::inet AS safe");
   assert.ok(check.safe,'Disposable loopback database required');
-  await c.query('INSERT INTO venture_data.organizations(org_id) VALUES($1)',[org]);
+  await c.query('INSERT INTO venture_data.organizations(org_id,approval_state) VALUES($1,\'approved\')',[org]);
   await c.query("INSERT INTO venture_data.people(person_id,auth_subject,eligible_until) VALUES($1,$2,clock_timestamp()+interval '1 day'),($3,$4,clock_timestamp()+interval '1 day')",[author,subject,learner,learnerSubject]);
   await c.query('INSERT INTO venture_data.org_members(org_id,person_id,can_author) VALUES($1,$2,true),($1,$3,false)',[org,author,learner]);
   seeded=true;

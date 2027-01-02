@@ -2,10 +2,11 @@
 
 Versioned development records, newest first. Each document states its own verification scope; historical checkpoints are not claims about current launch readiness.
 
-Latest development checkpoint: [v6.67](CHECKPOINT_v6_67.md), which adds a read-only student Account screen for verified session email and own account/eligibility/enrollment status. Docker SQL/concurrency/restore, unit tests, typecheck, production build, synthetic migration verification and hosted synthetic browser regression passed; see the checkpoint for exact scope. Hosted recovery email still needs a synthetic mailbox and callback URL. The immutable v6.32 tag preserves the initial public baseline.
+Latest development checkpoint: [v6.68](CHECKPOINT_v6_68.md), which adds internal organisation approval decisions/history and gates all tenant commands and workspace discovery while keeping suspension separate. Full Docker SQL/concurrency/restore, unit tests, typecheck, production build, synthetic migrations and hosted synthetic browser regressions passed; see the checkpoint for exact scope and limits. Hosted recovery email still needs a synthetic mailbox and callback URL. The immutable v6.32 tag preserves the initial public baseline.
 
 | Checkpoint | Record |
 | --- | --- |
+| 6.68 | [CHECKPOINT_v6_68.md](CHECKPOINT_v6_68.md) |
 | 6.67 | [CHECKPOINT_v6_67.md](CHECKPOINT_v6_67.md) |
 | 6.66 | [CHECKPOINT_v6_66.md](CHECKPOINT_v6_66.md) |
 | 6.65 | [CHECKPOINT_v6_65.md](CHECKPOINT_v6_65.md) |
