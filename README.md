@@ -5,7 +5,7 @@
   <p>
     <a href="docs/handoff/VENTURE_TEAM_HANDOFF_v6_72.pdf">Open the visual team handoff (PDF)</a>
     · <a href="docs/planning/PRODUCT_WORKFLOW_ROADMAP.md">Product roadmap</a>
-    · <a href="docs/checkpoints/CHECKPOINT_v6_71.md">Previous sealed checkpoint: v6.71</a>
+    · <a href="docs/checkpoints/CHECKPOINT_v6_72.md">Latest verified checkpoint: v6.72</a>
   </p>
 </div>
 
@@ -51,7 +51,7 @@ Lab source is stored and reviewed as text; **code execution and file upload are 
 
 **v6.72 verified synthetic workflow:** Docker PostgreSQL SQL suite through test 053 (24 assertions), 120/120 concurrency checks, and local restore drill passed. Unit tests passed 66/66; typecheck, production build and local preview browser regression passed. The synthetic migration and hosted end-to-end flow passed, including opening the exact requester-owned ticket from its notification. No production database or paid infrastructure was used.
 
-The prior sealed v6.71 checkpoint remains linked above for its independent evidence record. v6.72 verification covers this feature and its stated regression scope; it does not establish production readiness.
+Checkpoint v6.72 records this feature's evidence. Its verification covers the feature and stated regression scope; it does not establish production readiness.
 
 Run from the repository root:
 
@@ -76,7 +76,7 @@ The restore script creates and removes its own disposable Docker Compose project
 ## Start here
 
 1. Read the [visual team handoff](docs/handoff/VENTURE_TEAM_HANDOFF_v6_72.pdf).
-2. Read [checkpoint v6.71](docs/checkpoints/CHECKPOINT_v6_71.md) for the prior sealed implementation evidence.
+2. Read [checkpoint v6.72](docs/checkpoints/CHECKPOINT_v6_72.md) for the latest implementation evidence.
 3. Follow the [workflow roadmap](docs/planning/PRODUCT_WORKFLOW_ROADMAP.md) and [documentation map](docs/README.md).
 4. Use the [contribution guide](CONTRIBUTING.md), [security policy](SECURITY.md) and [public-source workflow](docs/development/PUBLICATION.md) for repository work.
 
