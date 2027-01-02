@@ -327,6 +327,12 @@ migrations.push({
   query: "SELECT obj_description(to_regclass('venture_audit.person_access_events'),'pg_class')='venture synthetic platform account revocation 20270102000000' AND obj_description(to_regprocedure('venture_cmd.admin_person_access_page(uuid,uuid)'),'pg_proc')='venture synthetic admin person access page 20270102000000' AND obj_description(to_regprocedure('venture_cmd.admin_revoke_person_access(uuid,uuid,uuid,text)'),'pg_proc')='venture synthetic admin person access revocation 20270102000000' AS present,obj_description(to_regclass('venture_audit.person_access_events'),'pg_class') AS marker",
 });
 
+migrations.push({
+  file: '20270103000000_synthetic_admin_person_eligibility.sql',
+  marker: 'venture synthetic platform account eligibility renewal 20270103000000',
+  query: "SELECT obj_description(to_regclass('venture_audit.person_eligibility_events'),'pg_class')='venture synthetic platform account eligibility renewal 20270103000000' AND obj_description(to_regprocedure('venture_cmd.admin_renew_person_eligibility(uuid,uuid,uuid,integer,text)'),'pg_proc')='venture synthetic admin person eligibility renewal 20270103000000' AS present,obj_description(to_regclass('venture_audit.person_eligibility_events'),'pg_class') AS marker",
+});
+
 const db = new Client(syntheticAdminConfig());
 try {
   await db.connect();

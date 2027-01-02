@@ -225,6 +225,16 @@ try {
   await page.getByRole('button', { name: 'Check access' }).click();
   stage = 'checking admin MFA denial message';
   await expect(status).toContainText('authenticator code');
+  stage = 'admin eligibility action requires MFA';
+  const eligibilityDenial = await page.evaluate(async () => {
+    const response = await fetch('/api/workflow/adminRenewPersonEligibility', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Venture-Request': '1' },
+      body: JSON.stringify({ personId: '00000000-0000-4000-8000-000000000001', requestId: crypto.randomUUID(), days: 90, reason: 'MFA denial check' }),
+    });
+    return { status: response.status, body: await response.json() };
+  });
+  assert.deepEqual(eligibilityDenial, { status: 403, body: { error: 'mfa_required' } });
+  console.log('ok - account eligibility renewal requires staff/admin MFA');
   stage = 'student organisation discovery';
   await workspace.selectOption('student');
   await page.getByRole('button', { name: 'Find my organisations' }).click();

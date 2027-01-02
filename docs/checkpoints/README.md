@@ -2,10 +2,11 @@
 
 Versioned development records, newest first. Each document states its own verification scope; historical checkpoints are not claims about current launch readiness.
 
-Latest development checkpoint: [v6.58](CHECKPOINT_v6_58.md), which audits the roadmap against current evidence through v6.57. Latest fully verified application increment: [v6.57](CHECKPOINT_v6_57.md). Public About and Contact routes, navigation, accessibility, and the full browser regression passed using the synthetic preview configuration. Hosted recovery email still needs a synthetic mailbox and callback URL. The immutable v6.32 tag preserves the initial public baseline.
+Latest development checkpoint: [v6.59](CHECKPOINT_v6_59.md), which adds platform-admin eligibility renewal with forced-RLS audit, idempotent retries and concurrency coverage. Latest fully verified application increment: [v6.59](CHECKPOINT_v6_59.md). Docker SQL/concurrency/restore, unit tests, typecheck, production build, and the synthetic preview/admin browser workflows passed. Hosted recovery email still needs a synthetic mailbox and callback URL. The immutable v6.32 tag preserves the initial public baseline.
 
 | Checkpoint | Record |
 | --- | --- |
+| 6.59 | [CHECKPOINT_v6_59.md](CHECKPOINT_v6_59.md) |
 | 6.58 | [CHECKPOINT_v6_58.md](CHECKPOINT_v6_58.md) |
 | 6.57 | [CHECKPOINT_v6_57.md](CHECKPOINT_v6_57.md) |
 | 6.56 | [CHECKPOINT_v6_56.md](CHECKPOINT_v6_56.md) |

@@ -374,3 +374,13 @@ awk '
  /^Bail out!/ {failed++}
  END {if (plans!=1 || plan!=30 || passed!=plan || failed>0) {print "FAIL: admin person access plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " admin person access pgTAP assertions"}
 ' "$out"
+
+"${psql[@]}" -f supabase/migrations/20270103000000_synthetic_admin_person_eligibility.sql
+"${psql[@]}" -f tests/037_admin_person_eligibility.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=27 || passed!=plan || failed>0) {print "FAIL: admin person eligibility plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " admin person eligibility pgTAP assertions"}
+' "$out"

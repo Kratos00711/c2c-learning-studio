@@ -3,6 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium, expect, type Browser } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import { Client } from 'pg';
 import { syntheticAdminConfig, syntheticGatewayPassword } from './synthetic-config.ts';
 import { previewTotp } from './preview-totp.ts';
@@ -19,6 +20,7 @@ const fixtureOrgs = [fixtureOrg, ...Array.from({ length: 30 }, (_, i) => `570000
 const accessPerson = '59000000-0000-4000-8000-000000000059';
 const accessSubject = '59000000-0000-4000-8000-000000000159';
 const accessReason = 'Disposable browser account revocation';
+const eligibilityReason = 'Disposable browser eligibility renewal';
 assert.ok(email && email.startsWith('preview-') && email.endsWith('@example.test') && password && secret && subject && previewOrg && previewOrg !== fixtureOrg);
 const origin = 'http://127.0.0.1:54818';
 const suspendReason = 'Disposable synthetic suspension test';
@@ -65,6 +67,11 @@ async function fixture(create: boolean) {
         count(*) FILTER(WHERE actor=(SELECT person_id FROM venture_data.people WHERE auth_subject=$2) AND reason=$3)::int AS expected
         FROM venture_audit.person_access_events WHERE target_person=$1`, [accessPerson, subject, accessReason]);
       assert.ok(accessState.events === accessState.expected && accessState.events <= 1, 'Disposable account audit has unexpected activity; cleanup stopped');
+      const { rows: [eligibilityState] } = await client.query(`SELECT count(*)::int AS events,
+        count(*) FILTER(WHERE actor=(SELECT person_id FROM venture_data.people WHERE auth_subject=$2) AND reason=$3)::int AS expected
+        FROM venture_audit.person_eligibility_events WHERE target_person=$1`, [accessPerson, subject, eligibilityReason]);
+      assert.ok(eligibilityState.events === eligibilityState.expected && eligibilityState.events <= 1, 'Disposable eligibility audit has unexpected activity; cleanup stopped');
+      await client.query('DELETE FROM venture_audit.person_eligibility_events WHERE target_person=$1', [accessPerson]);
       await client.query('DELETE FROM venture_audit.person_access_events WHERE target_person=$1', [accessPerson]);
       await client.query('DELETE FROM venture_data.platform_admins WHERE person_id=$1', [accessPerson]);
       await client.query('DELETE FROM venture_data.people WHERE person_id=$1', [accessPerson]);
@@ -80,6 +87,12 @@ async function fixture(create: boolean) {
   finally { await client.end().catch(() => {}); }
 }
 
+async function resetPreviewRateLimit() {
+  const client = new Client(config);
+  try { await client.connect(); await client.query('DELETE FROM venture_limits.buckets WHERE subject=$1', [subject]); }
+  finally { await client.end().catch(() => {}); }
+}
+
 if (process.argv.includes('--cleanup-only')) {
   await fixture(false);
   console.log('ok - disposable organisation browser fixture verified and cleaned up');
@@ -91,6 +104,7 @@ try {
   catch (error) { if ((error as Error).message === 'Browser test port occupied') throw error; }
   await fixture(true);
   fixtureCreated = true;
+  await resetPreviewRateLimit();
   const env = { ...process.env, VENTURE_ORIGIN: origin, NEXT_TELEMETRY_DISABLED: '1' };
   for (const key of Object.keys(env)) if (key.startsWith('VENTURE_PREVIEW_') || key.startsWith('VENTURE_STAGING_')) delete env[key as keyof typeof env];
   server = spawn(process.execPath, [resolve('node_modules/next/dist/bin/next'), 'start', '-H', '127.0.0.1', '-p', '54818'], { env, stdio: 'ignore' });
@@ -197,6 +211,37 @@ try {
   }
   await expect(accessRow).toHaveCount(1, { timeout: 20000 });
   await expect(accessRow.getByText('Platform admin', { exact: false })).toBeVisible();
+  stage = 'renewing synthetic account eligibility';
+  await accessRow.getByRole('button', { name: 'Renew eligibility', exact: true }).click();
+  await access.getByLabel('Renew eligibility for').selectOption('90');
+  await access.getByLabel('Reason', { exact: true }).fill(eligibilityReason);
+  const eligibilityA11y = await new AxeBuilder({ page }).include('[aria-labelledby="admin-account-access-heading"]').withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze();
+  assert.equal(eligibilityA11y.violations.length, 0, 'Account eligibility renewal UI should pass WCAG 2.1 AA axe checks');
+  let droppedEligibilityResponse = false;
+  let eligibilityPayload: unknown;
+  await page.route('**/api/workflow/adminRenewPersonEligibility', async route => {
+    const payload = route.request().postDataJSON();
+    if (eligibilityPayload === undefined) eligibilityPayload = payload;
+    else assert.deepEqual(payload, eligibilityPayload, 'Eligibility retry must preserve the complete original request');
+    const response = await route.fetch();
+    if (!droppedEligibilityResponse) { droppedEligibilityResponse = true; await route.abort(); return; }
+    await route.fulfill({ response });
+  });
+  await access.getByRole('button', { name: 'Confirm renewal', exact: true }).click();
+  await expect(access.getByRole('button', { name: 'Retry same request', exact: true })).toBeVisible({ timeout: 20000 });
+  await access.getByRole('button', { name: 'Retry same request', exact: true }).click();
+  await expect(access.getByRole('status').filter({ hasText: 'Eligibility renewed through' })).toBeVisible({ timeout: 20000 });
+  await page.unroute('**/api/workflow/adminRenewPersonEligibility');
+  await expect(accessRow.getByText(/eligible until/)).toBeVisible();
+  const eligibilityCheck = new Client(config);
+  try {
+    await eligibilityCheck.connect();
+    const { rows: [state] } = await eligibilityCheck.query(`SELECT p.eligible_until>clock_timestamp()+interval '89 days' AS renewed,
+      (SELECT count(*)::int FROM venture_audit.person_eligibility_events WHERE target_person=$1 AND actor=(SELECT person_id FROM venture_data.people WHERE auth_subject=$2) AND reason=$3) AS events
+      FROM venture_data.people p WHERE p.person_id=$1 AND p.active`, [accessPerson, subject, eligibilityReason]);
+    assert.deepEqual(state, { renewed: true, events: 1 });
+  } finally { await eligibilityCheck.end().catch(() => {}); }
+  console.log('ok - admin renewed synthetic eligibility with a bounded duration and one audit event');
   stage = 'revoking a synthetic platform account';
   await accessRow.getByRole('button', { name: 'Revoke access', exact: true }).click();
   await access.getByLabel('Reason', { exact: true }).fill(accessReason);
@@ -214,6 +259,7 @@ try {
     assert.deepEqual(state, { active: false, admin_active: false, events: 1 });
   } finally { await accessCheck.end().catch(() => {}); }
   console.log('ok - admin revoked synthetic account and platform role through browser; one audit event recorded');
+  await resetPreviewRateLimit();
   stage = 'opening organisation support workspace';
   const accountToggle = page.getByRole('button', { name: 'Account and workspace' });
   await accountToggle.click();
