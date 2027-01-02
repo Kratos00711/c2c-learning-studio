@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="700" viewBox="0 0 1440 700" role="img" aria-labelledby="title desc">
+  <title id="title">c2c learning studio architecture</title>
+  <desc id="desc">Browser interface sends authenticated requests to a Next.js server, which verifies identity and calls fixed commands through a restricted PostgreSQL gateway. Supabase Auth and PostgreSQL enforce scoped identity, tenant isolation, row security and lifecycle rules. Database credentials stay on the server.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M1 1 11 6 1 11" fill="none" stroke="#121713" stroke-width="2"/></marker>
+    <marker id="arrow-green" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path d="M1 1 11 6 1 11" fill="none" stroke="#0b8f51" stroke-width="2"/></marker>
+    <style>
+      .title{font:700 32px 'Arial',sans-serif;fill:#121713}.kicker{font:700 13px 'Arial',sans-serif;letter-spacing:2px;fill:#087a46}.head{font:700 23px 'Arial',sans-serif;fill:#121713}.body{font:400 16px 'Arial',sans-serif;fill:#455149}.small{font:700 12px 'Arial',sans-serif;letter-spacing:1.5px;fill:#59635c}.card{fill:#fff;stroke:#d8d4c8;stroke-width:2}.icon{fill:#121713}.green{fill:#13b76a}.warn{fill:#ffd33d}.line{stroke:#121713;stroke-width:2;fill:none;marker-end:url(#arrow)}.gline{stroke:#0b8f51;stroke-width:2;stroke-dasharray:7 8;fill:none;marker-end:url(#arrow-green)}
+    </style>
+  </defs>
+  <rect width="1440" height="700" rx="24" fill="#f4f1e8"/>
+  <text x="56" y="66" class="kicker">SYSTEM MAP / v6.72 WORK IN PROGRESS</text>
+  <text x="56" y="112" class="title">The browser never talks to the database.</text>
+  <text x="56" y="145" class="body">The server checks identity and scope, then calls fixed, parameterized workflow commands.</text>
+
+  <rect x="56" y="206" width="280" height="300" rx="16" class="card"/>
+  <rect x="56" y="206" width="280" height="9" rx="4" class="green"/>
+  <text x="82" y="253" class="small">01 / EXPERIENCE</text>
+  <text x="82" y="298" class="head">Browser</text>
+  <text x="82" y="337" class="body"><tspan x="82">Next.js pages</tspan><tspan x="82" dy="27">React forms and screens</tspan><tspan x="82" dy="27">Keyboard / mobile UI</tspan></text>
+  <rect x="82" y="443" width="228" height="38" rx="8" fill="#e8f6ee"/>
+  <text x="98" y="468" class="small" fill="#087a46">NO DB KEYS IN CLIENT</text>
+
+  <rect x="404" y="206" width="280" height="300" rx="16" class="card"/>
+  <rect x="404" y="206" width="280" height="9" rx="4" class="green"/>
+  <text x="430" y="253" class="small">02 / TRUSTED SERVER</text>
+  <text x="430" y="298" class="head">Next.js app</text>
+  <text x="430" y="337" class="body"><tspan x="430">Verifies Supabase user</tspan><tspan x="430" dy="27">Validates request shape</tspan><tspan x="430" dy="27">Checks MFA and limits</tspan><tspan x="430" dy="27">Runs fixed commands</tspan></text>
+  <rect x="430" y="443" width="228" height="38" rx="8" fill="#e8f6ee"/>
+  <text x="446" y="468" class="small">SERVER-ONLY GATEWAY</text>
+
+  <rect x="752" y="206" width="280" height="300" rx="16" class="card"/>
+  <rect x="752" y="206" width="280" height="9" rx="4" class="green"/>
+  <text x="778" y="253" class="small">03 / DATABASE BOUNDARY</text>
+  <text x="778" y="298" class="head">SQL commands</text>
+  <text x="778" y="337" class="body"><tspan x="778">Parameterized inputs</tspan><tspan x="778" dy="27">Tenant and role checks</tspan><tspan x="778" dy="27">Lifecycle locks / audit</tspan><tspan x="778" dy="27">Forced RLS where defined</tspan></text>
+  <rect x="778" y="443" width="228" height="38" rx="8" fill="#e8f6ee"/>
+  <text x="794" y="468" class="small">LEAST PRIVILEGE</text>
+
+  <rect x="1100" y="206" width="280" height="300" rx="16" class="card"/>
+  <rect x="1100" y="206" width="280" height="9" rx="4" class="green"/>
+  <text x="1126" y="253" class="small">04 / SYNTHETIC PROJECT</text>
+  <text x="1126" y="298" class="head">Supabase</text>
+  <text x="1126" y="337" class="body"><tspan x="1126">Auth: identities / sessions</tspan><tspan x="1126" dy="27">PostgreSQL: product data</tspan><tspan x="1126" dy="27">RLS and scoped functions</tspan><tspan x="1126" dy="27">Audit / private records</tspan></text>
+  <rect x="1126" y="443" width="228" height="38" rx="8" fill="#fff4c8"/>
+  <text x="1142" y="468" class="small">NO PRODUCTION DATA</text>
+
+  <path d="M338 355h54" class="line"/><path d="M686 355h54" class="line"/><path d="M1034 355h54" class="line"/>
+  <text x="340" y="339" class="small">HTTPS</text><text x="687" y="339" class="small">FIXED SQL</text><text x="1035" y="339" class="small">TLS</text>
+  <path d="M1254 523v62H196v-62" class="gline"/>
+  <rect x="504" y="560" width="430" height="56" rx="12" fill="#121713"/>
+  <text x="535" y="595" style="font:700 15px Arial,sans-serif;fill:#f4f1e8">Authenticated response returns only scoped fields</text>
+  <text x="56" y="660" class="small">TENANT SCOPE IS CHECKED SERVER-SIDE AND IN DATABASE COMMANDS</text>
+</svg>
