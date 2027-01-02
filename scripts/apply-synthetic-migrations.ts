@@ -339,6 +339,12 @@ migrations.push({
   query: "SELECT obj_description(to_regprocedure('venture_cmd.student_dashboard_lesson_page(uuid,uuid,uuid,uuid)'),'pg_proc')='venture synthetic student dashboard next unfinished lesson 20270104000000' AS present,obj_description(to_regprocedure('venture_cmd.student_dashboard_lesson_page(uuid,uuid,uuid,uuid)'),'pg_proc') AS marker",
 });
 
+migrations.push({
+  file: '20270104010000_synthetic_student_dashboard_outline_order.sql',
+  marker: 'venture synthetic student dashboard authored outline order 20270104010000',
+  query: "SELECT obj_description(to_regprocedure('venture_cmd.student_dashboard_lesson_page(uuid,uuid,uuid,uuid)'),'pg_proc')='venture synthetic student dashboard authored outline order 20270104010000' AS present,obj_description(to_regprocedure('venture_cmd.student_dashboard_lesson_page(uuid,uuid,uuid,uuid)'),'pg_proc') AS marker",
+});
+
 const db = new Client(syntheticAdminConfig());
 try {
   await db.connect();

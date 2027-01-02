@@ -1,6 +1,6 @@
 # c2c: Figma-to-product workflow and roadmap
 
-Status: living implementation and gap record; reviewed through checkpoint v6.60. The Figma Make project “Build Venture Studio” is the agreed visual direction. Checkpoint records and current source/test evidence govern feature claims; this roadmap does not certify unverified work as complete.
+Status: living implementation and gap record; reviewed through checkpoint v6.61. The Figma Make project “Build Venture Studio” is the agreed visual direction. Checkpoint records and current source/test evidence govern feature claims; this roadmap does not certify unverified work as complete.
 
 ## 1. What was inspected
 
@@ -38,7 +38,7 @@ Heading font Bricolage Grotesque; body DM Sans; code JetBrains Mono. Preserve th
 
 ## 4. Existing implementation vs gaps
 
-The latest verified checkpoint is [v6.60](../checkpoints/CHECKPOINT_v6_60.md), on branch `wip/cohort-timetable`. The app uses Next.js, React, TypeScript, Supabase Auth/Postgres, a server-only database gateway, fixed workflow commands, restrictive database roles, tenant-scoped SQL functions and forced RLS where recorded by the migrations. Checkpoints v6.1–v6.60 are the detailed evidence trail; they are incremental synthetic-development records, not production-readiness certification.
+The latest verified checkpoint is [v6.61](../checkpoints/CHECKPOINT_v6_61.md), on branch `wip/cohort-timetable`. The app uses Next.js, React, TypeScript, Supabase Auth/Postgres, a server-only database gateway, fixed workflow commands, restrictive database roles, tenant-scoped SQL functions and forced RLS where recorded by the migrations. Checkpoints v6.1–v6.61 are the detailed evidence trail; they are incremental synthetic-development records, not production-readiness certification.
 
 **Implemented in the application:** the c2c public home story, theme and motion controls, accessible keyboard navigation and responsive workspace shell; public `/about` and `/contact`; student Today, Learn, Practice, Feedback, Notifications and private Support; organisation Overview, course/lesson/quiz/lab authoring, enrollment, cohorts, timetables, People and Review; platform-admin organisation status/history, account revocation, support queue and account access. Learning flows include versioned lesson/quiz/lab content, learner quiz attempts and receipts, lab drafts/submissions, review/rubrics, grade release and correction decisions, private completion policies/records, and scoped staff completion insights. Current student course, lesson, quiz, lab, grade, notification and staff/admin lists have paginated paths in the newer workflow; older fallback commands and any direct SQL `LIMIT 100` still need an explicit deployment-path audit before claiming every list is complete. `/studio` is still a prototype workspace shell, not a live customer deployment.
 

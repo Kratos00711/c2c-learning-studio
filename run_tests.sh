@@ -394,3 +394,13 @@ awk '
  /^Bail out!/ {failed++}
  END {if (plans!=1 || plan!=9 || passed!=plan || failed>0) {print "FAIL: continue lesson plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " continue lesson pgTAP assertions"}
 ' "$out"
+
+"${psql[@]}" -f supabase/migrations/20270104010000_synthetic_student_dashboard_outline_order.sql
+"${psql[@]}" -f tests/039_student_dashboard_outline_order.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=7 || passed!=plan || failed>0) {print "FAIL: dashboard outline ordering plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " dashboard outline ordering pgTAP assertions"}
+' "$out"

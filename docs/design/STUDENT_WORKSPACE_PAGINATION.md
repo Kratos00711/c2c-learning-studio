@@ -15,7 +15,7 @@ The browser sends only an organisation ID and cursor to the Next.js workflow rou
 | `studentLabPage` | Lab UUID | Published text labs and whether the learner submitted |
 | `studentLabGradePage` | Lab UUID | Released lab grades and feedback only |
 
-Each function reads at most 26 rows, returns at most 25, and uses the 25th row as an exclusive keyset cursor when a lookahead row exists. Lesson order uses the `(course_id, lesson_id)` pair. Quiz and lab records use stable UUID order. A null cursor means there is no next page.
+Each function returns at most 25 rows and uses a lookahead row to decide whether a next cursor exists. The dashboard cursor is the last included `(course_id, lesson_id)` pair, but the database resolves it against the visible lesson and its current authored outline position. Dashboard lessons follow course title, course ID, authored `outline_position`, revision creation time and lesson ID; lessons without an authored position follow positioned lessons. Quiz and lab records use stable UUID order. A null cursor means there is no next page. The dashboard's first-page `nextUnfinished` lookup intentionally considers the learner's complete active enrolled outline.
 
 ## Privacy and tenant boundary
 
@@ -29,4 +29,4 @@ Today loads the five bounded views independently so a failure in one category do
 
 ## Limits
 
-These are keyset pages, not snapshot transactions across multiple HTTP requests. New rows inserted during navigation may appear on a later page. UUID ordering is deterministic but is not a user-authored lesson sequence; the Learn screen has its own course-scoped ordered lesson workflow. A later product revision can choose a friendlier display order without changing the access boundary or the page-size contract.
+These are keyset pages, not snapshot transactions across multiple HTTP requests. New rows inserted during navigation may appear on a later page. Course title or lesson order edits between page requests can change the position of a cursor; the client can reload from the first page if it detects a conflict or stale view. The course-scoped Learn outline and dashboard continuation now both honor authored lesson order.
