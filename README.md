@@ -3,7 +3,7 @@
   <h1>c2c / Venture Learning Studio</h1>
   <p><strong>Course authoring · student practice · human review</strong></p>
   <p>
-    <a href="docs/handoff/VENTURE_TEAM_HANDOFF_v6_72.pdf">Open the current visual team handoff (PDF)</a>
+    <a href="docs/handoff/VENTURE_TEAM_HANDOFF_v6_73.pdf">Open the visual team handoff (PDF)</a>
     · <a href="docs/planning/PRODUCT_WORKFLOW_ROADMAP.md">Product roadmap</a>
     · <a href="docs/checkpoints/CHECKPOINT_v6_73.md">Latest verified checkpoint: v6.73</a>
   </p>
@@ -75,7 +75,7 @@ The restore script creates and removes its own disposable Docker Compose project
 
 ## Start here
 
-1. Read the [visual team handoff](docs/handoff/VENTURE_TEAM_HANDOFF_v6_72.pdf).
+1. Read the [visual team handoff](docs/handoff/VENTURE_TEAM_HANDOFF_v6_73.pdf).
 2. Read [checkpoint v6.73](docs/checkpoints/CHECKPOINT_v6_73.md) for the latest implementation evidence.
 3. Follow the [workflow roadmap](docs/planning/PRODUCT_WORKFLOW_ROADMAP.md) and [documentation map](docs/README.md).
 4. Use the [contribution guide](CONTRIBUTING.md), [security policy](SECURITY.md) and [public-source workflow](docs/development/PUBLICATION.md) for repository work.

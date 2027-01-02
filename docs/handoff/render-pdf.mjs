@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
 
 const handoffDir = dirname(fileURLToPath(import.meta.url));
 const source = resolve(handoffDir, 'handoff.html');
-const target = resolve(handoffDir, 'VENTURE_TEAM_HANDOFF_v6_72.pdf');
+const target = resolve(handoffDir, 'VENTURE_TEAM_HANDOFF_v6_73.pdf');
 // Chromium blocks sibling file:// reads by default; the handoff HTML references
 // checked-in local screenshot assets. Keep this allowance inside this renderer.
 const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--allow-file-access-from-files'] });
