@@ -1,66 +1,83 @@
-# Venture — synthetic development
+<div align="center">
+  <img src="docs/handoff/brand-banner.svg" alt="c2c Learning Studio: Learn by building real things" width="100%">
+  <h1>c2c / Venture Learning Studio</h1>
+  <p><strong>Course authoring · student practice · human review</strong></p>
+  <p>
+    <a href="docs/handoff/VENTURE_TEAM_HANDOFF_v6_72_WIP.pdf">Open the visual team handoff (PDF)</a>
+    · <a href="docs/planning/PRODUCT_WORKFLOW_ROADMAP.md">Product roadmap</a>
+    · <a href="docs/checkpoints/CHECKPOINT_v6_71.md">Latest verified checkpoint: v6.71</a>
+  </p>
+</div>
 
-Project-owned source is licensed under [GNU GPL v3.0](LICENSE) (`GPL-3.0-only`). See [public-source and contribution workflow](docs/development/PUBLICATION.md) and [third-party notices](THIRD_PARTY_NOTICES.md).
+> **Development prototype:** v6.71 is the latest sealed checkpoint. Branch `wip/cohort-timetable` contains v6.72 work in progress for exact support-ticket navigation. It has local verification, but its hosted synthetic migration and end-to-end checks are not complete. This is not a production deployment or a production-readiness claim.
 
-Browse the [development checkpoint index](docs/checkpoints/README.md) for all versioned progress records. See the [documentation map](docs/README.md), [contribution guide](CONTRIBUTING.md) and [security policy](SECURITY.md).
+## See the product
 
-The latest incremental synthetic-development checkpoint is [v6.42](docs/checkpoints/CHECKPOINT_v6_42.md), following [v6.41](docs/checkpoints/CHECKPOINT_v6_41.md), [v6.40](docs/checkpoints/CHECKPOINT_v6_40.md), and earlier checkpoints. The [workflow roadmap](docs/planning/PRODUCT_WORKFLOW_ROADMAP.md) covers the wider product. This is a development prototype with synthetic data, not a production deployment. It includes workspace discovery, course authoring, versioned lessons and self-marked progress, shared quiz drafts and immutable editions with attempt status, shared lab drafts and immutable editions with starter source and stored test cases, read-only author inspection of historical quiz/lab editions, versioned completion criteria and immutable private records with current satisfaction checks, scoped staff completion Insights with paged learner search and private history, paginated student courses, lessons, quizzes, labs and released lab grades, literal server-side student lesson search and progress filters, learner-visible lab correction status, audited versioned course cohorts and timetables, searchable paged review, explicit quiz score release and lab grade corrections. Server-only database access, tenant isolation, zero initial infrastructure spend and versioned checkpoints remain required.
+The interface keeps c2c’s editorial code-editor style, warm paper / charcoal themes, green accents and keyboard-aware navigation.
 
-Run `npm test` and `npm run typecheck` from this folder. Run the disposable Docker PostgreSQL harness with the commands below; it requires a fresh local cluster and never a hosted database. Hosted smoke tests use only the designated synthetic project and require the ignored local environment files; consult the checkpoint before running them. No production database should be used. See the [synthetic verification/recovery runbook](docs/operations/SYNTHETIC_DEVELOPMENT_RUNBOOK.md) for flag consistency, failure evidence, cleanup and restore boundaries.
+<div align="center">
+  <img src="docs/handoff/assets/c2c-home-desktop.png" alt="c2c landing page with editorial code-editor design" width="32%">
+  <img src="docs/handoff/assets/c2c-student-portal.png" alt="Student dashboard with Today, Learn, Practice, Feedback and Support navigation" width="32%">
+  <img src="docs/handoff/assets/c2c-organisation-portal.png" alt="Organisation overview with Build, People, Review and Insights navigation" width="32%">
+</div>
 
-The [v6.0 work-in-progress record](docs/archive/wip/WORK_IN_PROGRESS_v6_0.md) preserves historical import work; use the newest checkpoint for current implementation and executed evidence. The initial c2c shell with real synthetic workspace access is at `http://localhost:3000/studio`; preview-account instructions are in [Synthetic preview](docs/development/SYNTHETIC_PREVIEW.md).
+These captures come from the local synthetic preview evidence in this repository. They show interface states, not production users or production data.
 
-For the revised local SQL and concurrency tests in PowerShell, use a fresh, dedicated Compose project name. The concurrency runner shares the database container's network namespace so its existing loopback-only safety check remains effective. It mounts only tests and installed Node dependencies, and the database publishes no host port. Run `npm install` first if dependencies are absent.
+## How the system fits together
+
+![Architecture: Browser → Next.js server → restricted workflow commands → synthetic Supabase Auth and PostgreSQL. The browser has no database credentials.](docs/handoff/architecture.svg)
+
+**Core rule:** the organisation selector is context, not permission. The Next.js server verifies identity and request shape; database commands check current role, membership, enrollment, organisation state and lifecycle. Database credentials remain server-only.
+
+## What’s implemented
+
+| Student | Organisation | Platform admin |
+|---|---|---|
+| Today, Learn, Practice, Feedback, Notifications, Support and Account | Course, lesson, quiz and lab authoring; enrollment; cohorts and timetable | Organisation approval state/history, access review, revocation and private support queue |
+| Published lesson editions, timed quiz attempts and saved lab-source submissions | Assigned review queues, rubric scores, grade release and correction decisions | MFA-protected, scoped operator commands and audit history |
+| Released grades, correction state and private completion records | Scoped completion insights and learner progress | Internal decisions do not verify identity or documents |
+
+Lab source is stored and reviewed as text; **code execution and file upload are not available**. Lesson progress is self-marked. Completion is a separate private assessment-based record. Exact notification-to-ticket navigation is v6.72 work in progress.
+
+## Architecture and tools
+
+- **UI:** Next.js, React and TypeScript. The browser sends authenticated requests and never receives database URLs or privileged keys.
+- **Application boundary:** fixed API/workflow commands validate inputs, verify Supabase Auth sessions, apply MFA and rate limits, and call parameterized SQL.
+- **Data boundary:** PostgreSQL functions enforce tenant scope, lifecycle, locks and audit. Restrictive roles and forced row-level security are used where documented by migrations.
+- **Development:** Docker Desktop runs disposable PostgreSQL + pgTAP tests; Node runs unit and gateway checks; Playwright runs local browser regressions; GitHub Actions repeats repository, app and Docker checks.
+- **Hosted checks:** only the designated synthetic Supabase project. No production DB, paid infrastructure, Cloudflare or Kubernetes is used in this phase.
+
+## Verification status
+
+**v6.71 evidence:** 66/66 unit tests, typecheck, production build, browser regression, Docker PostgreSQL SQL suite through test 052, 120 concurrency tests, a local restore drill, and full hosted synthetic workflow. GitHub Actions run [#52](https://github.com/Kratos00711/c2c-learning-studio/actions/runs/53301628642) passed.
+
+**v6.72 work in progress:** the local Docker suite through test 053, 120 concurrency tests and restore drill passed; the rebuilt synthetic browser regression passed. The hosted migration applier still needs reconciliation against an already-present v6.71 support timestamp column before the v6.72 exact-ticket command can be verified. Do not claim hosted v6.72 success until that step and the exact-ticket synthetic workflow pass.
+
+Run from the repository root:
 
 ```powershell
-$project = 'venture_v60_disposable'
-$folder = (Get-Location).Path
-docker compose -p $project up -d --build --wait
-docker compose -p $project exec -T db bash /workspace/run_tests.sh
-docker run --rm --network "container:$project-db-1" `
-  --mount "type=bind,source=$folder\tests,target=/tests,readonly" `
-  --mount "type=bind,source=$folder\node_modules,target=/node_modules,readonly" `
-  --env VENTURE_TEST_PG_PASSWORD=local-test-only-not-production `
-  node:22-bookworm-slim node --test /tests/database-concurrency.test.mjs
-docker compose -p $project down -v
+npm test
+npm run typecheck
+npm run build
+.\scripts\test-local-restore.ps1 -WithConcurrency
 ```
 
-Only use `down -v` for the disposable project you created for this test. On this machine Docker Desktop's CLI is under `%LOCALAPPDATA%\Programs\DockerDesktop\resources\bin` if it is not already on `PATH`.
+The restore script creates and removes its own disposable Docker Compose project. For hosted synthetic verification, read the matching checkpoint and [synthetic development runbook](docs/operations/SYNTHETIC_DEVELOPMENT_RUNBOOK.md) first; it requires ignored local environment files. Never point these commands at production.
 
-For a self-contained local SQL regression and backup/restore drill, run `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-local-restore.ps1`. It creates and removes its own disposable project; see [v6.24](docs/checkpoints/CHECKPOINT_v6_24.md) for evidence and recovery limitations. Add `-WithConcurrency` to run all discovered concurrency suites before the restore drill; this option requires installed node_modules and the cached node:22-bookworm-slim image. See [v6.26](docs/checkpoints/CHECKPOINT_v6_26.md) for the combined executed run.
+## What remains before real users
 
-## Historical v4.1 handoff
+- Independent security, abuse and tenant-isolation review; broader mobile, accessibility and load acceptance.
+- Recovery-email delivery, retention/deletion and user privacy controls.
+- Monitoring, incident response, support operations and a hosted backup/restore drill.
+- Organisation identity/document checks, applicant intake and partner/legal readiness.
+- Product decisions and safe design for code execution and file uploads; both stay unavailable.
+- Validate applicable provider terms and cost limits before any prototype deployment. No deployment is included here.
 
-The following text records the initial checkpoint and includes historical statements about test execution and functionality. See the versioned checkpoints for current results.
+## Start here
 
-Start here. Read `docs/architecture/ARCHITECTURE.md` first (latest decisions); `docs/archive/Architecture_v4_Historical.md` and `docs/archive/Review_Matrix.md` retain v4 context. This is the first incremental coding checkpoint, not a completed website or a production migration.
+1. Read the [visual team handoff](docs/handoff/VENTURE_TEAM_HANDOFF_v6_72_WIP.pdf).
+2. Read [checkpoint v6.71](docs/checkpoints/CHECKPOINT_v6_71.md) for the latest sealed implementation evidence.
+3. Follow the [workflow roadmap](docs/planning/PRODUCT_WORKFLOW_ROADMAP.md) and [documentation map](docs/README.md).
+4. Use the [contribution guide](CONTRIBUTING.md), [security policy](SECURITY.md) and [public-source workflow](docs/development/PUBLICATION.md) for repository work.
 
-## Run gateway tests (Node 22.16+; no npm packages)
-```sh
-node --experimental-strip-types --test gateway/core.test.ts
-```
-Gateway and fixed parameterized query adapters are dependency-injected. Tests use mocks; they do not validate real Supabase tokens or execute SQL. No fake production login.
-
-## Run SQL tests (Docker Desktop; disposable only)
-From the extracted `Venture_v4_1` directory in PowerShell or terminal:
-```sh
-docker compose up -d --build --wait
-docker compose exec -T db bash /workspace/run_tests.sh
-docker compose down -v
-```
-The last command destroys only this disposable Compose project's volumes. Repeat with a fresh cluster. No host DB port exposed. The scripts require local superuser and fixed local DB name. Never apply this pack directly to hosted Supabase. 59 original + 14 new assertions; currently unexecuted. CI definition included, not run.
-
-## Next checkpoint acceptance
-1. Run SQL suites; save TAP output and fix failures. Add multi-session contention, rate counter commits after rejected commands, cap/boundary and lifecycle concurrency tests. Limiter uses fixed windows, not exact rolling limits, and is not production DDoS protection.
-2. Verify synthetic hosted Supabase role grants, TLS pooler connection, disabled Data API and Storage/Realtime bypass checks. Configure Auth provider and server verification. Never use service-role or postgres login from web.
-3. Add actual Next.js gateway route adapters, body size and request timeout caps, session/CSRF/MFA checks, and first Student/Organisation/Admin workflow. Install and pin supported dependencies with lockfile on a network-enabled machine; no packages installed here.
-4. Keep G0–G6 closed until evidence; research via anonymous Google Forms can run in parallel. No paid/cloud/legal commitment for current synthetic development.
-
-## Files
-- `db/001_security_slice.sql`, `tests/001_security.sql`: unchanged original v4 SQL and tests.
-- `db/002_rate_limit.sql`, `tests/002_rate_limit.sql`: portable limiter and grants.
-- `gateway/core.ts`, `gateway/adapters.ts`, `gateway/core.test.ts`: executable gateway logic and mock tests.
-- `evidence/gateway-tests.txt`: actual Node test log.
-- `.github/workflows/development.yml`: reproducible checks for a future repository.
-
-Official references checked: https://supabase.com/changelog.md ; https://supabase.com/docs/guides/database/connecting-to-postgres ; https://supabase.com/docs/guides/api/securing-your-api ; https://supabase.com/docs/guides/auth/server-side/creating-a-client
+Project-owned source uses the [GNU GPL v3.0](LICENSE) (`GPL-3.0-only`). Third-party terms are tracked in [notices](THIRD_PARTY_NOTICES.md). Historical v4.1 handoff text remains in the [archive](docs/archive/) and should not be used as current test evidence.

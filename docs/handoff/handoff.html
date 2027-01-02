@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Venture / c2c — Team handoff v6.72 WIP</title>
+<style>
+  @page { size: A4; margin: 0; }
+  :root { --paper:#f4f1e8; --ink:#101412; --muted:#59635c; --line:#d8d4c8; --green:#12b76a; --green-dark:#087a46; --dark:#0b0f0d; --dark-card:#131917; --yellow:#ffd23f; --white:#fff; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; padding:0; color:var(--ink); background:#e5e2d9; font-family:Arial,Helvetica,sans-serif; }
+  body { -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  .page { position:relative; width:210mm; height:297mm; padding:15mm 16mm 17mm; margin:10mm auto; background:var(--paper); overflow:hidden; break-after:page; page-break-after:always; }
+  .page.dark { background:var(--dark); color:#eef2ee; }
+  .page:last-child { break-after:auto; page-break-after:auto; }
+  .top { display:flex; justify-content:space-between; align-items:center; padding-bottom:5mm; border-bottom:1px solid var(--line); margin-bottom:8mm; }
+  .dark .top { border-color:#25312a; }
+  .brand { display:flex; align-items:center; gap:7px; font-weight:800; letter-spacing:-.03em; }
+  .brand .mark { display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; color:var(--green); background:var(--ink); border-radius:5px; font:700 13px monospace; }
+  .dark .brand .mark { background:#17221b; }
+  .kicker { color:var(--green-dark); font:700 9px/1.25 monospace; letter-spacing:.14em; text-transform:uppercase; }
+  .dark .kicker { color:#3ddc97; }
+  h1,h2,h3,p { margin-top:0; }
+  h1 { margin-bottom:5mm; max-width:165mm; font-size:40pt; line-height:.99; letter-spacing:-.065em; }
+  h2 { font-size:25pt; letter-spacing:-.045em; line-height:1.04; margin:2mm 0 5mm; }
+  h3 { font-size:13pt; letter-spacing:-.02em; margin:0 0 2mm; }
+  p { font-size:10pt; line-height:1.48; margin-bottom:3mm; }
+  .lead { font-size:14pt; line-height:1.35; color:#3e4841; max-width:145mm; }
+  .dark .lead { color:#b5c1b8; }
+  .muted { color:var(--muted); }
+  .dark .muted { color:#98a39c; }
+  .small { font-size:8pt; line-height:1.35; }
+  .tiny { font-size:7pt; line-height:1.35; }
+  .spacer { height:4mm; }
+  .grid { display:grid; gap:4mm; }
+  .g2 { grid-template-columns:1fr 1fr; }
+  .g3 { grid-template-columns:repeat(3,1fr); }
+  .card { background:var(--white); border:1px solid var(--line); border-radius:10px; padding:5mm; }
+  .dark .card { background:var(--dark-card); border-color:#25312a; }
+  .card.green { border-top:4px solid var(--green); }
+  .card.yellow { border-top:4px solid var(--yellow); }
+  .card p:last-child { margin-bottom:0; }
+  .pill { display:inline-block; padding:1.8mm 3mm; border-radius:5px; background:#e4f5eb; color:#075f38; font:700 8pt monospace; }
+  .pill.warn { background:#fff2bf; color:#4a3900; }
+  .pill.darkpill { background:#1e2c24; color:#85e5ac; }
+  .rule { height:1px; background:var(--line); margin:4mm 0; }
+  .dark .rule { background:#25312a; }
+  .row { display:flex; align-items:center; gap:3mm; }
+  .step { flex:1; min-height:26mm; padding:4mm; border:1px solid var(--line); border-radius:9px; background:var(--white); }
+  .dark .step { background:var(--dark-card); border-color:#25312a; }
+  .step .num { display:block; margin-bottom:2mm; color:var(--green-dark); font:700 8pt monospace; }
+  .dark .step .num { color:#3ddc97; }
+  .arrow { color:var(--green-dark); font-size:17pt; font-weight:700; }
+  .dark .arrow { color:#3ddc97; }
+  .list { padding-left:5mm; margin:2mm 0 0; }
+  .list li { margin:0 0 2mm; font-size:9pt; line-height:1.4; }
+  .progress { height:8px; overflow:hidden; border-radius:20px; background:#d8d4c8; }
+  .progress > span { display:block; height:100%; border-radius:20px; background:var(--green); }
+  .score { display:flex; gap:4mm; align-items:center; margin:3mm 0; }
+  .score b { width:29mm; font:700 10pt monospace; }
+  .score .bar { flex:1; }
+  .score span:last-child { width:18mm; text-align:right; font:700 9pt monospace; }
+  .imgbox { overflow:hidden; border:1px solid var(--line); border-radius:8px; background:#fff; }
+  .imgbox img { display:block; width:100%; height:100%; object-fit:cover; object-position:top; }
+  .caption { padding:2.5mm 3mm; font-size:7.5pt; color:var(--muted); }
+  .footer { position:absolute; left:16mm; right:16mm; bottom:7mm; display:flex; justify-content:space-between; color:var(--muted); font:700 7pt monospace; letter-spacing:.05em; }
+  .dark .footer { color:#829087; }
+  .architecture { width:100%; height:auto; display:block; margin-top:7mm; border-radius:10px; }
+  .quote { border-left:3px solid var(--green); padding:2mm 0 2mm 4mm; font-size:10pt; line-height:1.45; }
+  .term { display:grid; grid-template-columns:35mm 1fr; gap:4mm; padding:2.5mm 0; border-bottom:1px solid var(--line); font-size:8.5pt; line-height:1.35; }
+  .term b { font-family:monospace; color:var(--green-dark); }
+  .dark .term { border-color:#25312a; }
+  .dark .term b { color:#3ddc97; }
+  .stat { display:flex; align-items:baseline; gap:2mm; }
+  .stat strong { font-size:22pt; letter-spacing:-.04em; }
+  .stat span { color:var(--muted); font-size:8pt; }
+  .dark .stat span { color:#98a39c; }
+  .no-break { break-inside:avoid; }
+  @media screen { .page { box-shadow:0 4px 24px #0002; } }
+  @media print { .page { margin:0; box-shadow:none; } }
+</style>
+</head>
+<body>
+
+<section class="page dark">
+  <div class="top"><div class="brand"><span class="mark">›_</span> c2c / VENTURE</div><span class="pill darkpill">TEAM HANDOFF · 02 JAN 2027</span></div>
+  <p class="kicker">Product + engineering field guide</p>
+  <h1>Learning studio.<br><span style="color:#3ddc97">Real workflows.</span></h1>
+  <p class="lead">A visual map of what the prototype does today, how the backend protects it, and what still blocks a real launch.</p>
+  <div class="spacer"></div>
+  <div class="card" style="padding:0; overflow:hidden; border:0; background:#f4f1e8">
+    <img src="assets/c2c-home-desktop.png" alt="Current c2c landing page showing the editorial code-editor design and green call to action" style="display:block;width:100%;height:68mm;object-fit:cover;object-position:top">
+  </div>
+  <div class="spacer"></div>
+  <div class="grid g3">
+    <div class="card"><span class="kicker">LATEST VERIFIED</span><div class="stat"><strong>v6.71</strong></div><p class="small muted">Private support-response notifications</p></div>
+    <div class="card"><span class="kicker">CURRENT BRANCH</span><div class="stat"><strong>v6.72</strong></div><p class="small muted">Work in progress: exact support-ticket routing</p></div>
+    <div class="card"><span class="kicker">RELEASE STATUS</span><div class="stat"><strong style="font-size:15pt">Prototype</strong></div><p class="small muted">Synthetic accounts only; not public-launch ready</p></div>
+  </div>
+  <div class="footer"><span>VENTURE / c2c learning studio</span><span>01 / 09</span></div>
+</section>
+
+<section class="page">
+  <div class="top"><div class="brand"><span class="mark">›_</span> PROJECT AT A GLANCE</div><span class="kicker">01 / SURFACE</span></div>
+  <h2>Three roles. One learning loop.</h2>
+  <p class="lead">Organisations publish learning work. Students complete it. Staff review and release feedback.</p>
+  <div class="grid g3" style="margin-top:8mm">
+    <div class="card green"><span class="kicker">01 / STUDENT</span><h3 style="margin-top:4mm">Learn &amp; submit</h3><ul class="list"><li>Today dashboard and course progress</li><li>Ordered, published lessons</li><li>Quizzes with timed attempts</li><li>Code editor for saving lab source; no code execution</li><li>Feedback, grades, corrections and private support</li></ul></div>
+    <div class="card green"><span class="kicker">02 / ORGANISATION</span><h3 style="margin-top:4mm">Teach &amp; review</h3><ul class="list"><li>Course, lesson, quiz and lab authoring</li><li>Enrollment, cohorts and timetable</li><li>Assigned staff review queues</li><li>Rubrics, grade release and corrections</li><li>Scoped completion insights</li></ul></div>
+    <div class="card yellow"><span class="kicker">03 / PLATFORM ADMIN</span><h3 style="margin-top:4mm">Operate the prototype</h3><ul class="list"><li>Organisation approval state and history</li><li>Suspend / reactivate and access review</li><li>Account revocation and eligibility controls</li><li>Private support-response workflow</li><li>Operator decisions are audited</li></ul></div>
+  </div>
+  <div class="spacer"></div>
+  <div class="card" style="background:#fff4c8;border-color:#ead36e">
+    <h3>What the progress labels mean</h3>
+    <p>“Lesson complete” is learner-marked progress. A course-completion record is a separate private assessment-based decision. Neither status is an externally verified credential.</p>
+  </div>
+  <div class="footer"><span>CORE PRODUCT SURFACE</span><span>02 / 09</span></div>
+</section>
+
+<section class="page">
+  <div class="top"><div class="brand"><span class="mark">›_</span> CURRENT FRONTEND</div><span class="kicker">02 / LOOK &amp; FEEL</span></div>
+  <h2>c2c keeps its visual contract.</h2>
+  <p class="muted">Editorial code-editor feel · cream / charcoal · green accents · light and dark themes · keyboard-friendly navigation.</p>
+  <div class="grid g2" style="margin-top:5mm">
+    <div class="no-break">
+      <div class="imgbox" style="height:81mm"><img src="assets/c2c-student-portal.png" alt="Student workspace showing Today, course progress, practice counts, and left navigation"/></div>
+      <div class="caption"><b>Student workspace</b> · Today, Learn, Practice, Feedback, Notifications, Support, Account.</div>
+    </div>
+    <div class="no-break">
+      <div class="imgbox" style="height:81mm"><img src="assets/c2c-organisation-portal.png" alt="Organisation workspace showing Overview, assigned courses, and Build, People, Review, Insights, Support navigation"/></div>
+      <div class="caption"><b>Organisation workspace</b> · course work and people actions stay in an organisation scope.</div>
+    </div>
+  </div>
+  <div class="spacer"></div>
+  <div class="grid g2">
+    <div class="imgbox" style="height:54mm"><img src="assets/c2c-studio-preview.png" alt="Synthetic preview sign-in screen with workspace discovery and account controls"/></div>
+    <div class="card">
+      <span class="kicker">HONEST PREVIEW BOUNDARY</span>
+      <h3 style="margin-top:3mm">This is a prototype, not a customer portal.</h3>
+      <p class="small">These screenshots come from the repository's local synthetic preview evidence. They show the interface, not production users or production data. Some authored flows still need usability and completeness work.</p>
+      <span class="pill">No public deployment</span>
+    </div>
+  </div>
+  <div class="footer"><span>LOCAL SYNTHETIC PREVIEW EVIDENCE</span><span>03 / 09</span></div>
+</section>
+
+<section class="page">
+  <div class="top"><div class="brand"><span class="mark">›_</span> SYSTEM MAP</div><span class="kicker">03 / ARCHITECTURE</span></div>
+  <h2>The browser never talks to PostgreSQL.</h2>
+  <p class="muted">Database credentials stay on the server. The app sends fixed, validated commands; role and tenant rules are rechecked in PostgreSQL.</p>
+  <img class="architecture" src="architecture.svg" alt="Layer diagram from browser to Next.js server to restricted SQL commands to synthetic Supabase Auth and PostgreSQL">
+  <div class="grid g3" style="margin-top:7mm">
+    <div class="card"><span class="kicker">AUTH</span><p class="small">Supabase verifies the user token; the server checks the verified identity, session claims and MFA level.</p></div>
+    <div class="card"><span class="kicker">TENANCY</span><p class="small">Organisation ID is request context, not proof. Database commands check current membership, enrollment, approval and lifecycle.</p></div>
+    <div class="card"><span class="kicker">DATA</span><p class="small">Restricted roles and RLS block direct reads. Commands return only the fields needed for that screen.</p></div>
+  </div>
+  <div class="footer"><span>SERVER-ONLY DATABASE ACCESS</span><span>04 / 09</span></div>
+</section>
+
+<section class="page dark">
+  <div class="top"><div class="brand"><span class="mark">›_</span> STUDENT FLOW</div><span class="kicker">04 / LEARN → SUBMIT → SEE RESULT</span></div>
+  <h2>Progress becomes useful when it survives each handoff.</h2>
+  <p class="lead">A real vertical slice exists from enrolled course to released learning feedback.</p>
+  <div class="row" style="margin-top:8mm">
+    <div class="step"><span class="num">01 / ACCESS</span><h3>Sign in</h3><p class="small muted">Auth session checked server-side; student sees only enrolled organisations.</p></div><span class="arrow">→</span>
+    <div class="step"><span class="num">02 / LEARN</span><h3>Open course</h3><p class="small muted">Published lesson order, page cursors, search and learner-marked progress.</p></div><span class="arrow">→</span>
+    <div class="step"><span class="num">03 / PRACTISE</span><h3>Quiz or lab</h3><p class="small muted">Quiz answer stays private. Lab stores source text; runtime is not enabled.</p></div>
+  </div>
+  <div class="row" style="margin-top:5mm">
+    <div class="step"><span class="num">04 / REVIEW</span><h3>Staff scores</h3><p class="small muted">Assigned reviewer records feedback and rubric scores; unreleased grades stay private.</p></div><span class="arrow">→</span>
+    <div class="step"><span class="num">05 / RELEASE</span><h3>Student sees it</h3><p class="small muted">Release is explicit. Notifications route quiz grades to Practice and lab grades to Feedback.</p></div><span class="arrow">→</span>
+    <div class="step"><span class="num">06 / CORRECT</span><h3>Independent decision</h3><p class="small muted">A correction can be approved or rejected with separate reviewer checks and audit.</p></div>
+  </div>
+  <div class="spacer"></div>
+  <div class="card yellow"><span class="kicker">v6.72 WORK IN PROGRESS</span><h3 style="margin-top:3mm">Support response → exact support ticket</h3><p class="small">The notification carries an opaque ticket ID. A fixed server command rechecks the student’s organisation and enrollment before returning that one request. The UI announces and focuses the ticket card. Hosted verification is still pending.</p></div>
+  <div class="footer"><span>ONE FLOW, SERVER-ENFORCED AT EACH STEP</span><span>05 / 09</span></div>
+</section>
+
+<section class="page">
+  <div class="top"><div class="brand"><span class="mark">›_</span> STAFF + ADMIN</div><span class="kicker">05 / OPERATIONS IN THE PRODUCT</span></div>
+  <h2>Author, review, operate.</h2>
+  <div class="grid g2" style="margin-top:5mm">
+    <div class="card green">
+      <span class="kicker">COURSE STUDIO</span><h3 style="margin-top:3mm">Build curriculum</h3>
+      <div class="row" style="align-items:stretch;margin:4mm 0"><div class="step"><span class="num">1</span><b>Course</b></div><span class="arrow">→</span><div class="step"><span class="num">2</span><b>Lessons</b></div></div>
+      <div class="row" style="align-items:stretch;margin-bottom:4mm"><div class="step"><span class="num">3</span><b>Quiz editions</b></div><span class="arrow">+</span><div class="step"><span class="num">4</span><b>Lab + rubric</b></div></div>
+      <p class="small">Published content is versioned. Enrollment, cohorts and timetables are scoped to the organisation.</p>
+    </div>
+    <div class="card green">
+      <span class="kicker">REVIEW WORKFLOW</span><h3 style="margin-top:3mm">Release intentionally</h3>
+      <div class="row" style="margin:4mm 0"><div class="step"><span class="num">QUEUE</span><b>Assigned work</b></div><span class="arrow">→</span><div class="step"><span class="num">REVIEW</span><b>Score + notes</b></div></div>
+      <div class="row"><div class="step"><span class="num">RELEASE</span><b>Learner sees it</b></div><span class="arrow">→</span><div class="step"><span class="num">CORRECT</span><b>Independent check</b></div></div>
+      <p class="small" style="margin-top:4mm">Lifecycle races and retries have SQL and concurrency coverage; the UI still needs broader role and mobile acceptance.</p>
+    </div>
+    <div class="card yellow">
+      <span class="kicker">PLATFORM ADMIN</span><h3 style="margin-top:3mm">Bounded operator work</h3>
+      <ul class="list"><li>Approval state and append-only decision history</li><li>Suspension, reactivation and account access review</li><li>MFA-protected admin/support operations</li><li>Operator-managed access is not identity verification</li></ul>
+    </div>
+    <div class="card">
+      <span class="kicker">SUPPORT</span><h3 style="margin-top:3mm">Private, scoped requests</h3>
+      <ul class="list"><li>Learner sees their own request and staff reply</li><li>Notification omits ticket body and reply text</li><li>Exact-ticket view rechecks requester + enrollment</li><li>No upload or email delivery is available</li></ul>
+    </div>
+  </div>
+  <div class="footer"><span>ROLE-BASED WORKSPACES · NO MOCK AUTHORIZATION</span><span>06 / 09</span></div>
+</section>
+
+<section class="page">
+  <div class="top"><div class="brand"><span class="mark">›_</span> DATA + SECURITY</div><span class="kicker">06 / MENTAL MODEL</span></div>
+  <h2>Tenant ID is context. Permission is evidence.</h2>
+  <p class="lead">A button, dropdown, URL, or hidden panel never grants authority. Every operation checks the trusted actor against current database state.</p>
+  <div class="grid g2" style="margin-top:6mm">
+    <div class="card green"><span class="kicker">A COMMAND CHECKS</span><ul class="list"><li>Who is signed in?</li><li>Is the session current and MFA strong enough?</li><li>Is the organisation approved and active?</li><li>Does this actor have the exact membership / enrollment?</li><li>Is this lifecycle transition allowed now?</li><li>Is this a safe retry or a conflicting change?</li></ul></div>
+    <div class="card yellow"><span class="kicker">A COMMAND DOES NOT TRUST</span><ul class="list"><li>Actor IDs sent in the request body</li><li>Browser-selected organisation as authorization</li><li>Previously loaded permission state</li><li>Client-supplied score, answer or role</li><li>Unscoped database reads</li><li>Silent changes to published content</li></ul></div>
+  </div>
+  <div class="spacer"></div>
+  <div class="term"><b>Tenant</b><span>One organisation’s logically isolated data and users.</span></div>
+  <div class="term"><b>RLS</b><span>Row-level security; PostgreSQL filters which rows a role can access.</span></div>
+  <div class="term"><b>Migration</b><span>A versioned schema/function change. It is tested locally first; never apply to production under this goal.</span></div>
+  <div class="term"><b>Idempotency</b><span>Repeating the same request ID and intent returns the original result instead of doing the action twice.</span></div>
+  <div class="term"><b>Concurrency lock</b><span>Serializes competing actions so a stale or racing request cannot overwrite the winner.</span></div>
+  <div class="term"><b>Cursor paging</b><span>A stable “continue after this row” token; avoids loading a giant list or skipping equal-time rows.</span></div>
+  <div class="footer"><span>SCOPED COMMANDS + RLS + AUDIT</span><span>07 / 09</span></div>
+</section>
+
+<section class="page dark">
+  <div class="top"><div class="brand"><span class="mark">›_</span> TOOLS + EVIDENCE</div><span class="kicker">07 / HOW WE KNOW</span></div>
+  <h2>Tools run checks. They don’t make claims for us.</h2>
+  <div class="grid g2" style="margin-top:5mm">
+    <div class="card"><span class="kicker">APP</span><h3 style="margin-top:3mm">Next.js · React · TypeScript</h3><p class="small muted">Routes render the UI and expose fixed API handlers. TypeScript catches shape mistakes before runtime.</p></div>
+    <div class="card"><span class="kicker">DATABASE</span><h3 style="margin-top:3mm">Supabase Auth + PostgreSQL</h3><p class="small muted">Synthetic project only. Auth verifies identities; PostgreSQL stores scoped workflow state and enforces commands.</p></div>
+    <div class="card"><span class="kicker">LOCAL SQL</span><h3 style="margin-top:3mm">Docker Desktop + pgTAP</h3><p class="small muted">Disposable PostgreSQL container runs SQL security/workflow assertions, multi-client concurrency and a local restore drill.</p></div>
+    <div class="card"><span class="kicker">BROWSER</span><h3 style="margin-top:3mm">Playwright + axe checks</h3><p class="small muted">Exercises browser routes, keyboard focus and responsive/accessibility cases. Mocked endpoints are clearly separate from hosted tests.</p></div>
+  </div>
+  <div class="spacer"></div>
+  <div class="grid g3">
+    <div class="card"><div class="stat"><strong>66/66</strong></div><p class="small muted">Unit/gateway tests</p></div>
+    <div class="card"><div class="stat"><strong>120</strong></div><p class="small muted">Concurrency tests</p></div>
+    <div class="card"><div class="stat"><strong>53</strong></div><p class="small muted">SQL test files in Docker suite</p></div>
+  </div>
+  <div class="spacer"></div>
+  <div class="card yellow"><span class="kicker">LATEST VERIFIED / v6.71</span><p class="small" style="margin-top:3mm">Docker SQL tests through 052, 120 concurrency checks, restore drill, unit tests, typecheck, build, local synthetic browser run, real synthetic sign-in / TOTP and workflow smoke all passed. GitHub Actions run #52 passed.</p></div>
+  <div class="card" style="margin-top:3mm"><span class="kicker">v6.72 / WIP</span><p class="small" style="margin-top:3mm">Local code, Docker 053 assertions, concurrency/restore and preview browser checks have passed after harness fixes. The hosted migration chain is not yet verified; do not treat v6.72 as a sealed checkpoint until that is fixed and the hosted exact-ticket workflow passes.</p></div>
+  <div class="footer"><span>LOCAL REPEATABLE CHECKS · SYNTHETIC HOSTED REGRESSION</span><span>08 / 09</span></div>
+</section>
+
+<section class="page">
+  <div class="top"><div class="brand"><span class="mark">›_</span> ROAD TO LAUNCH</div><span class="kicker">08 / STATUS + NEXT</span></div>
+  <h2>Core flows exist. Launch gates remain.</h2>
+  <p class="small muted">Progress bars below are rough planning estimates, not measured acceptance scores or an approval to launch.</p>
+  <div class="score"><b>Core workflow</b><div class="progress bar"><span style="width:75%"></span></div><span>~75%</span></div>
+  <div class="score"><b>Launch readiness</b><div class="progress bar"><span style="width:50%"></span></div><span>~45–55%</span></div>
+  <div class="grid g2" style="margin-top:7mm">
+    <div class="card green"><span class="kicker">BUILT</span><ul class="list"><li>Three role-aware workspaces</li><li>Course / quiz / lab workflows</li><li>Versioned content and release controls</li><li>Corrections, cohorts and timetables</li><li>Private completion, support and notifications</li><li>Server-only database access and tenant checks</li></ul></div>
+    <div class="card yellow"><span class="kicker">STILL REQUIRED BEFORE REAL USERS</span><ul class="list"><li>Independent security + abuse review</li><li>Recovery-email delivery / mailbox flow</li><li>Retention, account deletion and privacy controls</li><li>Monitoring, incident response and support ops</li><li>Hosted backup/restore drill</li><li>Load, broad mobile and accessibility acceptance</li><li>Legal, partner, privacy and identity verification</li></ul></div>
+  </div>
+  <div class="spacer"></div>
+  <div class="card" style="background:#fff4c8;border-color:#ead36e">
+    <h3>Zero-cost boundary</h3>
+    <p>Development uses local Docker and a designated synthetic Supabase project. No production database, Cloudflare, Kubernetes or paid infrastructure. Vercel is only a possible prototype target after current terms and limits are checked.</p>
+  </div>
+  <div class="footer"><span>NOT A PRODUCTION READINESS CERTIFICATE</span><span>09 / 09</span></div>
+</section>
+
+</body>
+</html>
