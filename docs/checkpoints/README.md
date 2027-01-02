@@ -2,10 +2,11 @@
 
 Versioned development records, newest first. Each document states its own verification scope; historical checkpoints are not claims about current launch readiness.
 
-Latest fully verified product checkpoint on the development branch: [v6.57](CHECKPOINT_v6_57.md). Public About and Contact routes, navigation, accessibility, and the full browser regression passed using the synthetic preview configuration. Hosted recovery email still needs a synthetic mailbox and callback URL. The immutable v6.32 tag preserves the initial public baseline.
+Latest development checkpoint: [v6.58](CHECKPOINT_v6_58.md), which audits the roadmap against current evidence through v6.57. Latest fully verified application increment: [v6.57](CHECKPOINT_v6_57.md). Public About and Contact routes, navigation, accessibility, and the full browser regression passed using the synthetic preview configuration. Hosted recovery email still needs a synthetic mailbox and callback URL. The immutable v6.32 tag preserves the initial public baseline.
 
 | Checkpoint | Record |
 | --- | --- |
+| 6.58 | [CHECKPOINT_v6_58.md](CHECKPOINT_v6_58.md) |
 | 6.57 | [CHECKPOINT_v6_57.md](CHECKPOINT_v6_57.md) |
 | 6.56 | [CHECKPOINT_v6_56.md](CHECKPOINT_v6_56.md) |
 | 6.55 | [CHECKPOINT_v6_55.md](CHECKPOINT_v6_55.md) |
