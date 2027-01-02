@@ -23,6 +23,7 @@ const approver = { subject: randomUUID(), person: randomUUID(), email: 'workflow
 
 const regressionReads = new Set([
   'workflow/cohortPage','workflow/cohortMembers','workflow/cohortTimetable','workflow/studentCohorts','workflow/studentCohortTimetable',
+  'workflow/courseStaffPage','workflow/courseStaffCandidatePage','workflow/courseStaffHistoryPage',
   'workflow/courseProgressPageV2','workflow/studentCourseLessonPageV2','workflow/studentCourseLessonSearchPageV1','workflow/studentDashboardLessonPage',
   'workflow/studentQuizPage','workflow/studentQuizAttemptHistoryPage','workflow/studentLabPage','workflow/studentLabGradePage','workflow/studentNotificationsPage',
   'workflow/staffCompletionLearners','workflow/staffCompletionStatus','workflow/staffCompletionRecord','workflow/staffCompletionHistory',
@@ -162,7 +163,7 @@ async function cleanup(client: Client, subject: string) {
     if (workflow) await client.query('DELETE FROM venture_audit.support_request_events WHERE ticket_id IN (SELECT ticket_id FROM venture_data.support_requests WHERE org_id = ANY($1::uuid[]))',[orgIds]);
     for (const table of [
       'venture_audit.organisation_status_events',
-      ...(workflow ? ['venture_audit.cohort_session_events','venture_data.cohort_sessions','venture_audit.cohort_events','venture_data.cohort_members','venture_data.course_cohorts','venture_audit.completion_issue_events','venture_data.course_completion_records','venture_audit.quiz_release_events','venture_data.quiz_grade_releases','venture_data.completion_quiz_requirements','venture_data.completion_lab_requirements','venture_data.course_completion_policies','venture_data.support_requests','venture_data.lab_published_revisions', 'venture_data.lab_revision_drafts', 'venture_data.lab_test_cases', 'venture_data.lab_starters', 'venture_data.quiz_published_revisions', 'venture_data.quiz_revision_drafts', 'venture_audit.lesson_events', 'venture_audit.lesson_publication_events', 'venture_data.lesson_progress', 'venture_data.course_lessons', 'venture_audit.lab_correction_events', 'venture_data.lab_correction_rejections', 'venture_data.lab_correction_approvals', 'venture_data.lab_corrections', 'venture_audit.lab_review_events', 'venture_data.lab_grade_releases', 'venture_data.lab_reviews', 'venture_audit.text_lab_events', 'venture_data.text_lab_submissions', 'venture_data.lab_drafts', 'venture_data.lab_rubric_criteria', 'venture_data.text_labs', 'venture_audit.onboarding_events', 'venture_audit.enrollment_events'] : []),
+      ...(workflow ? ['venture_audit.course_staff_events','venture_audit.cohort_session_events','venture_data.cohort_sessions','venture_audit.cohort_events','venture_data.cohort_members','venture_data.course_cohorts','venture_audit.completion_issue_events','venture_data.course_completion_records','venture_audit.quiz_release_events','venture_data.quiz_grade_releases','venture_data.completion_quiz_requirements','venture_data.completion_lab_requirements','venture_data.course_completion_policies','venture_data.support_requests','venture_data.lab_published_revisions','venture_data.lab_revision_drafts','venture_data.lab_test_cases','venture_data.lab_starters','venture_data.quiz_published_revisions','venture_data.quiz_revision_drafts','venture_audit.lesson_events','venture_audit.lesson_publication_events','venture_data.lesson_progress','venture_data.course_lessons','venture_audit.lab_correction_events','venture_data.lab_correction_rejections','venture_data.lab_correction_approvals','venture_data.lab_corrections','venture_audit.lab_review_events','venture_data.lab_grade_releases','venture_data.lab_reviews','venture_audit.text_lab_events','venture_data.text_lab_submissions','venture_data.lab_drafts','venture_data.lab_rubric_criteria','venture_data.text_labs','venture_audit.onboarding_events','venture_audit.enrollment_events'] : []),
       ...(workflow ? ['venture_data.student_notification_reads'] : []),
       'venture_audit.submission_events', 'venture_secret.graded_answers', 'venture_data.attempts',
       ...(workflow ? ['venture_data.quiz_attempt_policies'] : []),
@@ -379,6 +380,43 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   const { payload: created } = await post('organisation author creates a course', 'workflow/createCourse', 200, staffCookie,
     { orgId: ownOrg, title: 'Synthetic course' });
   const courseId = created.result;
+  const { payload: createdCourseStaffRoster } = await post('course creator sees the initial manager roster', 'workflow/courseStaffPage', 200, staffCookie,
+    { orgId: ownOrg, courseId, after: null });
+  assert.equal(createdCourseStaffRoster.result.actorCanManageStaff, true);
+  assert.equal(createdCourseStaffRoster.result.members.length, 1);
+  assert.equal(createdCourseStaffRoster.result.members[0].personId, person);
+  const { payload: staffCandidates } = await post('course manager sees only eligible author candidates', 'workflow/courseStaffCandidatePage', 200, staffCookie,
+    { orgId: ownOrg, courseId, after: null });
+  assert.deepEqual(staffCandidates.result.members, [{ personId: approver.person }]);
+  await post('learner cannot read a course staff roster', 'workflow/courseStaffPage', 403, cookie,
+    { orgId: ownOrg, courseId, after: null });
+  await post('course staff roster is tenant scoped', 'workflow/courseStaffPage', 403, staffCookie,
+    { orgId: otherOrg, courseId, after: null });
+  const addStaff = { orgId: ownOrg, courseId, expectedVersion: 1, requestId: randomUUID(), action: 'add', targetPersonId: approver.person, value: null };
+  await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject=$1", [authorSubject]);
+  const { payload: addedStaff } = await post('course manager assigns an eligible organisation author', 'workflow/manageCourseStaff', 200, staffCookie, addStaff);
+  assert.deepEqual(addedStaff.result, { version: 2, replayed: false });
+  await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject=$1", [authorSubject]);
+  const { payload: replayedStaff } = await post('course team add request replays exactly', 'workflow/manageCourseStaff', 200, staffCookie, addStaff);
+  assert.deepEqual(replayedStaff.result, { version: 2, replayed: true });
+  await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject=$1", [authorSubject]);
+  await post('course team request ID cannot change intent', 'workflow/manageCourseStaff', 409, staffCookie, { ...addStaff, action: 'remove' });
+  let { payload: updatedRoster } = await post('new course author has no extra permissions by default', 'workflow/courseStaffPage', 200, staffCookie,
+    { orgId: ownOrg, courseId, after: null });
+  const addedAuthor = updatedRoster.result.members.find((member: { personId: string }) => member.personId === approver.person);
+  assert.equal(addedAuthor.canGrade, false);
+  assert.equal(addedAuthor.canManageStaff, false);
+  await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject=$1", [authorSubject]);
+  await post('manager grants course review permission separately', 'workflow/manageCourseStaff', 200, staffCookie,
+    { orgId: ownOrg, courseId, expectedVersion: 2, requestId: randomUUID(), action: 'set_grade', targetPersonId: approver.person, value: true });
+  await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject=$1", [authorSubject]);
+  await post('manager promotes a course author explicitly', 'workflow/manageCourseStaff', 200, staffCookie,
+    { orgId: ownOrg, courseId, expectedVersion: 3, requestId: randomUUID(), action: 'set_manager', targetPersonId: approver.person, value: true });
+  const { payload: courseStaffHistoryResult } = await post('course staff can read private change history', 'workflow/courseStaffHistoryPage', 200, staffCookie,
+    { orgId: ownOrg, courseId, afterAt: null, afterEventId: null });
+  assert.equal(courseStaffHistoryResult.result.events.length, 3);
+  assert.deepEqual(Object.keys(courseStaffHistoryResult.result.events[0]).sort(),
+    ['action','actorPersonId','eventId','newCanGrade','newCanManageStaff','occurredAt','oldCanGrade','oldCanManageStaff','requestId','targetPersonId','version'].sort());
   await post('student cannot publish a lesson', 'workflow/createLesson', 403, cookie,
     { orgId: ownOrg, courseId, title: 'Denied', content: 'Denied' });
   await post('author cannot publish a lesson across tenants', 'workflow/createLesson', 403, staffCookie,
@@ -679,7 +717,6 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   assert.equal(visible.result[0].feedback, 'Good explanation.');
   const auditReview = await owner.query('SELECT action FROM venture_audit.lab_review_events WHERE org_id=$1 AND submission_id=$2 ORDER BY action', [ownOrg, labReceipt.result]);
   assert.deepEqual(auditReview.rows.map(row => row.action), ['release', 'review']);
-  await owner.query('INSERT INTO venture_data.course_staff(org_id,course_id,person_id,can_grade) VALUES($1,$2,$3,true)', [ownOrg, courseId, approver.person]);
   await owner.query("DELETE FROM venture_limits.buckets WHERE route='submit' AND subject=(SELECT auth_subject FROM venture_data.people WHERE person_id=$1)", [person]);
   const correction = { orgId: ownOrg, submissionId: labReceipt.result, correctionId: randomUUID(), score: 92, feedback: 'Corrected feedback.', reason: 'Scoring error' };
   await post('student cannot propose grade correction', 'workflow/proposeCorrection', 403, cookie, correction);

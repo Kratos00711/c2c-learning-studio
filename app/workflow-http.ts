@@ -3,6 +3,7 @@ const errors: Record<string, string> = {
   timetable_changed: 'The cohort or timetable changed. Reload the timetable before continuing.',
   session_conflict: 'The session or request changed. Reload the timetable before making another change.',
   cohort_conflict: 'Cohort changed or this request conflicts with an earlier change. Reload the cohort before trying again.',
+  course_staff_conflict: 'The course team changed or this request conflicts with an earlier change. Reload the team before trying again.',
   cohort_invitation_conflict: 'The cohort changed or this learner already has an active invitation. Reload invitations before trying again.',
   cohort_invitation_unavailable: 'This cohort invitation is unavailable. Ask the organisation to send a new link.',
   completion_policy_changed: 'Completion criteria changed. Reload the published criteria before checking or issuing a record.',
@@ -31,6 +32,7 @@ const errors: Record<string, string> = {
 const writePaths = new Set([
   'workflow/manageCohortSession',
   'workflow/manageCohort',
+  'workflow/manageCourseStaff',
   'workflow/issueCompletion',
   'workflow/issueCompletionAssigned',
   'workflow/assignCompletionPolicy',

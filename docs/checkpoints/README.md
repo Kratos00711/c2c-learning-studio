@@ -2,10 +2,14 @@
 
 Versioned development records, newest first. Each document states its own verification scope; historical checkpoints are not claims about current launch readiness.
 
-Latest development checkpoint: [v6.70](CHECKPOINT_v6_70.md), which adds a deterministic auth-token expiry test and accessible keyboard focus for admin organisation approval/status panels. Unit tests, typecheck, production build and the synthetic admin browser regression passed; see the checkpoint for exact scope and limits. Hosted recovery email still needs a synthetic mailbox and callback URL. The immutable v6.32 tag preserves the initial public baseline.
+Latest work-branch checkpoint: [v6.74](CHECKPOINT_v6_74.md), which adds course-scoped staff assignment, separate grading and manager permissions, concurrency control and an audited history. Docker PostgreSQL/concurrency/restore, browser, typecheck/build and hosted synthetic workflow checks passed. The public default branch remains at v6.32 while the later product branch is under review; see each checkpoint and pull request for its exact integration status. Hosted recovery email still needs a synthetic mailbox and callback URL. The immutable v6.32 tag preserves the initial public baseline.
 
 | Checkpoint | Record |
 | --- | --- |
+| 6.74 | [CHECKPOINT_v6_74.md](CHECKPOINT_v6_74.md) |
+| 6.73 | [CHECKPOINT_v6_73.md](CHECKPOINT_v6_73.md) |
+| 6.72 | [CHECKPOINT_v6_72.md](CHECKPOINT_v6_72.md) |
+| 6.71 | [CHECKPOINT_v6_71.md](CHECKPOINT_v6_71.md) |
 | 6.70 | [CHECKPOINT_v6_70.md](CHECKPOINT_v6_70.md) |
 | 6.69 | [CHECKPOINT_v6_69.md](CHECKPOINT_v6_69.md) |
 | 6.68 | [CHECKPOINT_v6_68.md](CHECKPOINT_v6_68.md) |

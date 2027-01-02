@@ -817,6 +817,125 @@ try {
   await accessibility('organisation build dark theme');
   if (studioTheme !== 'true') { await theme.click(); await expect(theme).toHaveAttribute('aria-pressed', 'false'); }
   await studioNav.getByRole('button', { name: 'People' }).click();
+  stage = 'course staff roster, candidate paging, retry, role changes and denied access';
+  const staffCourseId = '11111111-1111-4111-8111-000000000071';
+  const staffManagerId = '22222222-2222-4222-8222-000000000071';
+  const staffReviewerId = '22222222-2222-4222-8222-000000000072';
+  const staffExtraId = '22222222-2222-4222-8222-000000000073';
+  const staffCandidateOneId = '22222222-2222-4222-8222-000000000074';
+  const staffCandidateTwoId = '22222222-2222-4222-8222-000000000075';
+  const staffRecord = (personId: string, canGrade = false, canManageStaff = false) => ({
+    personId, canGrade, canManageStaff, active: true, eligible: true, membershipActive: true,
+  });
+  let staffRosterVersion = 1;
+  let staffRoster = [staffRecord(staffManagerId, true, true), staffRecord(staffReviewerId, false), staffRecord(staffExtraId, false)];
+  let firstRosterPageReturned = false;
+  let staffRosterDenied = false;
+  let failNextStaffChange = true;
+  let conflictNextStaffChange = false;
+  const staffChanges: Record<string, unknown>[] = [];
+  await page.route('**/api/workflow/studioCoursePage', async route => {
+    const request = route.request().postDataJSON();
+    assert.equal(request.orgId, previewOrg);
+    assert.equal(request.after, null);
+    return route.fulfill({ json: { result: { courses: [{ courseId: staffCourseId, title: 'Synthetic staff course' }], nextAfter: null } } });
+  });
+  await page.route('**/api/workflow/courseStaffPage', async route => {
+    const request = route.request().postDataJSON();
+    assert.equal(request.orgId, previewOrg);
+    assert.equal(request.courseId, staffCourseId);
+    if (staffRosterDenied) return route.fulfill({ status: 403, json: { error: 'not_permitted' } });
+    const result = { version: staffRosterVersion, actorCanManageStaff: true, members: staffRoster, nextAfter: null };
+    if (!request.after && !firstRosterPageReturned) {
+      firstRosterPageReturned = true;
+      return route.fulfill({ json: { result: { ...result, members: staffRoster.slice(0, 2), nextAfter: staffReviewerId } } });
+    }
+    if (request.after === staffReviewerId) return route.fulfill({ json: { result: { ...result, members: staffRoster.slice(2), nextAfter: null } } });
+    assert.equal(request.after, null);
+    return route.fulfill({ json: { result } });
+  });
+  const courseTeam = page.getByRole('region', { name: 'Course staff management', exact: true });
+  await page.getByRole('button', { name: 'Load cohort courses' }).click();
+  await page.getByLabel('Cohort course', { exact: true }).selectOption(staffCourseId);
+  await expect(courseTeam.getByText(staffManagerId, { exact: true })).toBeVisible();
+  await expect(courseTeam.getByText(staffReviewerId, { exact: true })).toBeVisible();
+  await expect(courseTeam.getByRole('button', { name: 'Load more course authors', exact: true })).toBeVisible();
+  await courseTeam.getByRole('button', { name: 'Load more course authors', exact: true }).click();
+  await expect(courseTeam.getByText(staffExtraId, { exact: true })).toBeVisible();
+  await expect(courseTeam.getByRole('button', { name: 'Load more course authors', exact: true })).toHaveCount(0);
+  await page.route('**/api/workflow/courseStaffCandidatePage', async route => {
+    const request = route.request().postDataJSON();
+    assert.equal(request.orgId, previewOrg);
+    assert.equal(request.courseId, staffCourseId);
+    if (request.after === null) return route.fulfill({ json: { result: { members: [{ personId: staffCandidateOneId }], nextAfter: staffCandidateOneId } } });
+    assert.equal(request.after, staffCandidateOneId);
+    return route.fulfill({ json: { result: { members: [{ personId: staffCandidateTwoId }], nextAfter: null } } });
+  });
+  await courseTeam.getByRole('button', { name: 'Load eligible authors', exact: true }).click();
+  await expect(courseTeam.getByText(staffCandidateOneId, { exact: true })).toBeVisible();
+  await courseTeam.getByRole('button', { name: 'Load more eligible authors', exact: true }).click();
+  await expect(courseTeam.getByText(staffCandidateTwoId, { exact: true })).toBeVisible();
+  await page.route('**/api/workflow/manageCourseStaff', async route => {
+    const request = route.request().postDataJSON() as Record<string, unknown>;
+    staffChanges.push(request);
+    assert.equal(request.orgId, previewOrg);
+    assert.equal(request.courseId, staffCourseId);
+    if (failNextStaffChange) {
+      failNextStaffChange = false;
+      return route.fulfill({ status: 503, json: { error: 'temporarily_unavailable' } });
+    }
+    if (conflictNextStaffChange) {
+      conflictNextStaffChange = false;
+      staffRosterVersion++;
+      assert.equal(request.expectedVersion, staffRosterVersion - 1, 'the conflict simulates a concurrent version advance after this command was prepared');
+      const target = staffRoster.find(member => member.personId === request.targetPersonId);
+      if (target && request.action === 'set_grade') target.canGrade = false;
+      return route.fulfill({ status: 409, json: { error: 'conflict' } });
+    }
+    assert.equal(request.expectedVersion, staffRosterVersion);
+    const targetId = request.targetPersonId as string;
+    const target = staffRoster.find(member => member.personId === targetId);
+    if (request.action === 'add') staffRoster.push(staffRecord(targetId));
+    else if (target && request.action === 'set_grade') target.canGrade = request.value === true;
+    else if (target && request.action === 'set_manager') target.canManageStaff = request.value === true;
+    else if (request.action === 'remove') staffRoster = staffRoster.filter(member => member.personId !== targetId);
+    else assert.fail(`Unexpected course staff action ${String(request.action)}`);
+    staffRosterVersion++;
+    return route.fulfill({ json: { result: { version: staffRosterVersion } } });
+  });
+  const candidateTwoRow = () => courseTeam.getByRole('listitem').filter({ hasText: staffCandidateTwoId });
+  await candidateTwoRow().getByRole('button', { name: 'Add as course author', exact: true }).click();
+  await expect(courseTeam.getByRole('button', { name: 'Retry same course team change', exact: true })).toBeVisible();
+  assert.equal(staffChanges.length, 1);
+  const firstStaffChange = { ...staffChanges[0] };
+  assert.equal(firstStaffChange.action, 'add');
+  assert.equal(firstStaffChange.targetPersonId, staffCandidateTwoId);
+  await courseTeam.getByRole('button', { name: 'Retry same course team change', exact: true }).click();
+  await expect(courseTeam.getByText(staffCandidateTwoId, { exact: true })).toBeVisible();
+  assert.equal(staffChanges.length, 2);
+  assert.deepEqual(staffChanges[1], firstStaffChange, 'uncertain course-team retries must reuse the identical request');
+  const addedStaffRow = () => courseTeam.getByRole('list', { name: 'Assigned course authors' }).getByRole('listitem').filter({ hasText: staffCandidateTwoId });
+  await addedStaffRow().getByRole('button', { name: 'Grant grading', exact: true }).click();
+  await expect(addedStaffRow()).toContainText('Can review and grade');
+  await addedStaffRow().getByRole('button', { name: 'Make manager', exact: true }).click();
+  await expect(addedStaffRow()).toContainText('Course manager');
+  conflictNextStaffChange = true;
+  await addedStaffRow().getByRole('button', { name: 'Revoke grading', exact: true }).click();
+  await expect(courseTeam.getByText('Another manager changed this course team. The roster was refreshed; review it before trying again.', { exact: true })).toBeVisible();
+  await expect(addedStaffRow()).toContainText('No grading access');
+  assert.equal(staffRosterVersion, 5, 'conflict refresh should load the newer roster version');
+  staffRosterDenied = true;
+  await courseTeam.getByRole('button', { name: 'Reload course team', exact: true }).click();
+  await expect(courseTeam.getByText('You do not have permission for this action.', { exact: true })).toBeVisible();
+  await expect(courseTeam.getByText(staffManagerId, { exact: true })).toHaveCount(0);
+  await expect(courseTeam.getByText(staffCandidateTwoId, { exact: true })).toHaveCount(0);
+  await expect(courseTeam.locator('p').filter({ hasText: 'Roster version' })).toHaveCount(0);
+  assert.equal(staffChanges.length, 5, 'retry, two permission changes and one stale-version attempt were sent');
+  await page.unroute('**/api/workflow/studioCoursePage');
+  await page.unroute('**/api/workflow/courseStaffPage');
+  await page.unroute('**/api/workflow/courseStaffCandidatePage');
+  await page.unroute('**/api/workflow/manageCourseStaff');
+  console.log('ok - course team roster and candidate pages, same-request retry, role changes, conflict refresh and denied-access clearing (responses simulated)');
   await expect(page.getByRole('button', { name: 'Load eligible members' })).toBeVisible();
   stage = 'organisation people accessibility';
   await accessibility('organisation people');
@@ -878,7 +997,7 @@ try {
   await page.getByRole('button', { name: 'Load submissions', exact: true }).click();
   revokeReviewPage = true;
   await page.getByRole('button', { name: 'Load more submissions', exact: true }).click();
-  await expect(page.getByText('You do not have permission for this action.', { exact: true })).toBeVisible();
+  await expect(page.getByText('You do not have permission for this action.', { exact: true }).last()).toBeVisible();
   await expect(page.getByRole('heading', { name: firstReview.labTitle, exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Load more submissions', exact: true })).toHaveCount(0);
   stage = 'queue server filter submission';

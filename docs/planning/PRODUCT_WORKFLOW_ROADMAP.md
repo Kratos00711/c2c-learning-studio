@@ -87,7 +87,7 @@ Keep application and privileged database access server-side; never ship DB URLs,
 ### Organisation / Course Studio
 
 - Overview: scoped course/enrollment/review metrics and honest empty states. Build: author course, lesson, quiz and lab forms mapped to validated current commands; add create, edit, draft/publish and version history as separately specified capabilities.
-- People and course enrollment are implemented; cohort management and scheduling exist. Cohort invitations, organisation-member self-service onboarding, eligibility checks and remaining legacy list limits need scoped design and tests.
+- People and course enrollment are implemented; cohort management and scheduling exist. v6.74 adds a course-scoped staff roster, eligible-author assignment, independent grading/manager permissions, concurrency checks and private audit history. The current roster displays UUIDs because safe display-name data is not modeled yet; add a privacy-scoped directory label before expecting this screen to work well for larger teams. Cohort invitations, organisation-member self-service onboarding, eligibility checks and remaining legacy list limits need scoped design and tests.
 - Review: scoped queue, full submission, score and feedback, release, correction proposal, approval and rejection. Show conflicts/revocations immediately; never expose unreleased grades. Insights: vetted aggregates and privacy-safe progress. Settings: organisation settings and role management with audit.
 
 ### Platform admin and operations

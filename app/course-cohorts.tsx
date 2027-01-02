@@ -4,6 +4,7 @@ import {useEffect,useRef,useState} from 'react';
 import {sendWorkflow,WorkflowHttpError} from './workflow-http';
 import {CohortTimetable} from './cohort-timetable';
 import {CohortInvitations} from './cohort-invitations';
+import {CourseStaffManager} from './course-staff';
 type Course={courseId:string;title:string};
 type CoursePage={courses:Course[];nextAfter:string|null};
 type Cohort={cohortId:string;title:string;active:boolean;version:number};
@@ -20,9 +21,9 @@ export function CourseCohorts({orgId,onUnsavedChange,onPendingChange}:{orgId:str
  const [prefix,setPrefix]=useState(''),[appliedPrefix,setAppliedPrefix]=useState(''),[newTitle,setNewTitle]=useState(''),[title,setTitle]=useState('');
  const [pending,setPending]=useState<Command|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState('');const flight=useRef(false);
  const nameDirty=!!selected&&title.trim()!==selected.title,createDirty=!!newTitle.trim();
- const [timetableDirty,setTimetableDirty]=useState(false),[timetablePending,setTimetablePending]=useState(false);
+ const [timetableDirty,setTimetableDirty]=useState(false),[timetablePending,setTimetablePending]=useState(false),[staffPending,setStaffPending]=useState(false);
  const dirty=!!pending||createDirty||nameDirty;
- useEffect(()=>{onUnsavedChange(dirty||timetableDirty);},[dirty,timetableDirty,onUnsavedChange]);useEffect(()=>{onPendingChange(!!pending||timetablePending);},[pending,timetablePending,onPendingChange]);
+ useEffect(()=>{onUnsavedChange(dirty||timetableDirty);},[dirty,timetableDirty,onUnsavedChange]);useEffect(()=>{onPendingChange(!!pending||timetablePending||staffPending);},[pending,timetablePending,staffPending,onPendingChange]);
  useEffect(()=>()=>{onUnsavedChange(false);onPendingChange(false);},[onUnsavedChange,onPendingChange]);
  function denied(reason:unknown){return reason instanceof WorkflowHttpError&&[401,403].includes(reason.status);}
  function clearProtected(){setCourseId('');setCourses(null);setCoursesAfter(null);setPage(null);setSelected(null);setMembers(null);setCandidates(null);setTitle('');setNewTitle('');}
@@ -65,6 +66,7 @@ export function CourseCohorts({orgId,onUnsavedChange,onPendingChange}:{orgId:str
   {coursesAfter&&<button type="button" className="secondary justify-self-start" disabled={busy||!!pending||dirty} onClick={()=>void read<CoursePage>('studioCoursePage',{orgId,after:coursesAfter},value=>{setCourses(current=>current?[...current,...value.courses.filter(item=>!current.some(old=>old.courseId===item.courseId))]:value.courses);setCoursesAfter(value.nextAfter);})}>Load more assigned courses</button>}
   {courses&&<label>Cohort course<select aria-label="Cohort course" value={courseId} disabled={busy||!!pending} onChange={event=>{if(!discard())return;setCourseId(event.target.value);setPage(null);setSelected(null);setTitle('');setMembers(null);setCandidates(null);}}><option value="">Choose assigned course</option>{courses.map(course=><option key={course.courseId} value={course.courseId}>{course.title} · {course.courseId}</option>)}</select></label>}
   {courseId&&<>
+   <CourseStaffManager key={`${orgId}:${courseId}`} orgId={orgId} courseId={courseId} onPendingChange={setStaffPending}/>
    <form className="grid gap-2 sm:grid-cols-[1fr_auto]" onSubmit={event=>{event.preventDefault();change('create');}}><label>New cohort name<input value={newTitle} maxLength={120} required disabled={busy||!!pending} onChange={event=>setNewTitle(event.target.value)}/></label><button className="secondary self-end" disabled={busy||!!pending||!newTitle.trim()||nameDirty}>Create cohort</button></form>
    <div className="grid gap-2 sm:grid-cols-[1fr_auto]"><label>Cohort status<select aria-label="Cohort status" value={status} disabled={busy||!!pending} onChange={event=>setStatus(event.target.value)}><option value="active">Active</option><option value="archived">Archived</option><option value="all">All</option></select></label><button type="button" className="secondary self-end" disabled={busy||!!pending} onClick={()=>loadPage()}>Load cohorts</button></div>
    {page&&<><p className="text-xs text-muted">{page.cohorts.length} cohorts loaded · applied filter: {appliedStatus} · 25 per page</p>{page.cohorts.length?<ul className="grid gap-2">{page.cohorts.map(item=><li key={item.cohortId} className="rounded-[10px] border border-line p-3"><p className="break-words font-semibold">{item.title}</p><p className="break-all font-mono text-xs text-muted">{item.cohortId} · version {item.version} · {item.active?'active':'archived'}</p><button type="button" className="secondary mt-2" disabled={busy||!!pending} aria-label={`Open cohort ${item.title} ${item.cohortId}`} onClick={()=>open(item)}>Open cohort</button></li>)}</ul>:<p>No cohorts match this filter.</p>}{page.nextAfter&&<button type="button" className="secondary justify-self-start" disabled={busy||!!pending} onClick={()=>loadPage(true)}>Load more cohorts</button>}</>}

@@ -18,6 +18,7 @@ test('uncertain write outcomes tell the user to check before retrying', async ()
     await assert.rejects(sendWorkflow('workflow/createCodeLabWithCases', {}), /could not confirm.*Check before trying again/);
     await assert.rejects(sendWorkflow('workflow/createSupportRequest', {}), /could not confirm.*Check before trying again/);
     await assert.rejects(sendWorkflow('workflow/respondSupportRequest', {}), /could not confirm.*Check before trying again/);
+    await assert.rejects(sendWorkflow('workflow/manageCourseStaff', {}), /could not confirm.*Check before trying again/);
     await assert.rejects(sendWorkflow('workflow/startQuizV2', {}), /could not confirm.*Check before trying again/);
     await assert.rejects(sendWorkflow('workflow/saveQuizRevisionDraft', {}), /could not confirm.*Check before trying again/);
     await assert.rejects(sendWorkflow('workflow/publishQuizRevision', {}), /could not confirm.*Check before trying again/);
@@ -35,6 +36,8 @@ test('uncertain write outcomes tell the user to check before retrying', async ()
     await assert.rejects(sendWorkflow('workflow/respondSupportRequest', {}), /support request changed elsewhere.*Refresh/);
     globalThis.fetch = async () => Response.json({ error: 'quiz_attempt_policy_conflict' }, { status: 409 });
     await assert.rejects(sendWorkflow('workflow/saveQuizAttemptPolicy', {}), /attempt policy changed.*Reload/);
+    globalThis.fetch = async () => Response.json({ error: 'course_staff_conflict' }, { status: 409 });
+    await assert.rejects(sendWorkflow('workflow/manageCourseStaff', {}), /course team changed.*Reload/);
     globalThis.fetch = async () => Response.json({ error: 'quiz_attempt_limit_reached' }, { status: 409 });
     await assert.rejects(sendWorkflow('workflow/startQuizV2', {}), /attempt limit.*reached/);
     globalThis.fetch = async () => Response.json({ error: 'not_permitted' }, { status: 403 });
