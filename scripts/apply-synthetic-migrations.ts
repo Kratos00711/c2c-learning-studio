@@ -333,6 +333,12 @@ migrations.push({
   query: "SELECT obj_description(to_regclass('venture_audit.person_eligibility_events'),'pg_class')='venture synthetic platform account eligibility renewal 20270103000000' AND obj_description(to_regprocedure('venture_cmd.admin_renew_person_eligibility(uuid,uuid,uuid,integer,text)'),'pg_proc')='venture synthetic admin person eligibility renewal 20270103000000' AS present,obj_description(to_regclass('venture_audit.person_eligibility_events'),'pg_class') AS marker",
 });
 
+migrations.push({
+  file: '20270104000000_synthetic_student_continue_lesson.sql',
+  marker: 'venture synthetic student dashboard next unfinished lesson 20270104000000',
+  query: "SELECT obj_description(to_regprocedure('venture_cmd.student_dashboard_lesson_page(uuid,uuid,uuid,uuid)'),'pg_proc')='venture synthetic student dashboard next unfinished lesson 20270104000000' AS present,obj_description(to_regprocedure('venture_cmd.student_dashboard_lesson_page(uuid,uuid,uuid,uuid)'),'pg_proc') AS marker",
+});
+
 const db = new Client(syntheticAdminConfig());
 try {
   await db.connect();

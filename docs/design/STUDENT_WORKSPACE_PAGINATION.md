@@ -10,7 +10,7 @@ The browser sends only an organisation ID and cursor to the Next.js workflow rou
 
 | Workflow | Cursor | Result |
 | --- | --- | --- |
-| `studentDashboardLessonPage` | `{ courseId, lessonId }` | Current visible lessons and self-marked completion state |
+| `studentDashboardLessonPage` | `{ courseId, lessonId }` | Current visible lesson page, cursor, and first unfinished lesson across the learner's complete enrolled outline |
 | `studentQuizPage` | Quiz UUID | Published quizzes and server-derived attempt status/deadline |
 | `studentLabPage` | Lab UUID | Published text labs and whether the learner submitted |
 | `studentLabGradePage` | Lab UUID | Released lab grades and feedback only |
@@ -25,7 +25,7 @@ Quiz pages return status and timing information only; they do not return questio
 
 ## UI behavior
 
-Today loads the five bounded views independently so a failure in one category does not discard successful categories. Each category has a Load more action when its cursor is non-null. Requests are tied to the current organisation/page generation so stale responses cannot update a later workspace. Practice and Feedback use the same paged workflow contracts for their full lists.
+Today loads the five bounded views independently so a failure in one category does not discard successful categories. Each category has a Load more action when its cursor is non-null. The dashboard's Continue lesson target is selected across the full enrolled lesson outline, even when every item in the visible first page is already self-marked complete; subsequent page requests do not repeat that lookup. Requests are tied to the current organisation/page generation so stale responses cannot update a later workspace. Practice and Feedback use the same paged workflow contracts for their full lists.
 
 ## Limits
 

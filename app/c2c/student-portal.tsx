@@ -16,7 +16,8 @@ type Lesson = { lessonId: string; courseId?: string; title: string; courseTitle:
 type Assignment = { labId: string; submitted: boolean };
 type Grade = { labId: string; score: number; feedback: string; releasedAt: string };
 type CoursePage = { courses: CourseProgress[]; nextAfter: string | null };
-type LessonPage = { lessons: Lesson[]; nextAfter: { courseId: string; lessonId: string } | null };
+type NextLesson = { courseId: string; courseTitle: string | null; lessonId: string; title: string };
+type LessonPage = { lessons: Lesson[]; nextAfter: { courseId: string; lessonId: string } | null; nextUnfinished: NextLesson | null };
 type DashboardQuiz = PracticeQuiz & { quizId: string };
 type QuizPage = { quizzes: DashboardQuiz[]; nextAfter: string | null };
 type LabPage = { labs: Assignment[]; nextAfter: string | null };
@@ -74,7 +75,7 @@ export function StudentPortal({ orgId, onUnsavedChange }: { orgId: string; onUns
     return () => { current = false; if(generation.current===request)generation.current++; };
   }, [orgId, page, reload]);
 
-  const openLesson = data?.lessons.status === 'ready' ? data.lessons.value.lessons.find(lesson => !lesson.completed) : undefined;
+  const openLesson = data?.lessons.status === 'ready' ? data.lessons.value.nextUnfinished : undefined;
   const practice = data?.quizzes.status === 'ready' && data.labs.status === 'ready'
     ? summarizePractice(data.quizzes.value.quizzes, data.labs.value.labs, data.quizzes.receivedAt, Math.max(clock, data.quizzes.receivedAt, data.labs.receivedAt))
     : null;
@@ -101,7 +102,7 @@ export function StudentPortal({ orgId, onUnsavedChange }: { orgId: string; onUns
         if(request===generation.current)setData(previous=>{const current=previous?.courses;if(!previous||current?.status!=='ready')return previous;return {...previous,courses:{...current,value:{courses:[...current.value.courses,...next.courses.filter(item=>!current.value.courses.some(old=>old.courseId===item.courseId))],nextAfter:next.nextAfter}}};});
       }else if(key==='lessons'){
         const next=(await sendWorkflow<{result:LessonPage}>('workflow/studentDashboardLessonPage',{orgId,after:cursor})).result;
-        if(request===generation.current)setData(previous=>{const current=previous?.lessons;if(!previous||current?.status!=='ready')return previous;return {...previous,lessons:{...current,value:{lessons:[...current.value.lessons,...next.lessons.filter(item=>!current.value.lessons.some(old=>old.lessonId===item.lessonId))],nextAfter:next.nextAfter}}};});
+        if(request===generation.current)setData(previous=>{const current=previous?.lessons;if(!previous||current?.status!=='ready')return previous;return {...previous,lessons:{...current,value:{...current.value,lessons:[...current.value.lessons,...next.lessons.filter(item=>!current.value.lessons.some(old=>old.lessonId===item.lessonId))],nextAfter:next.nextAfter}}};});
       }else if(key==='quizzes'){
         const next=(await sendWorkflow<{result:QuizPage}>('workflow/studentQuizPage',{orgId,after:cursor})).result;
         if(request===generation.current)setData(previous=>{const current=previous?.quizzes;if(!previous||current?.status!=='ready')return previous;return {...previous,quizzes:{...current,value:{quizzes:[...current.value.quizzes,...next.quizzes.filter(item=>!current.value.quizzes.some(old=>old.quizId===item.quizId))],nextAfter:next.nextAfter}}};});
@@ -158,11 +159,11 @@ export function StudentPortal({ orgId, onUnsavedChange }: { orgId: string; onUns
           <button type="button" className="secondary mt-2" onClick={() => { setInitialLesson(null); setPage('learn'); }}>Open Learn</button>
         </div>
         <div className="rounded-[10px] border border-line bg-surface p-4">
-          <h4 className="font-display text-lg font-bold">An unfinished lesson</h4>
+          <h4 className="font-display text-lg font-bold">Continue learning</h4>
           {data.lessons.status === 'loading' ? <p role="status" className="mt-2 text-sm text-muted">Loading lessons…</p> : data.lessons.status === 'error' ? <p className="mt-2 text-sm text-muted">Lessons are temporarily unavailable.</p> : openLesson ? <><p className="mt-2 font-semibold">{openLesson.title}</p>{openLesson.courseTitle && <p className="text-sm text-muted">{openLesson.courseTitle}</p>}
             {openLesson.courseId && <button type="button" className="secondary mt-3" onClick={() => {
-              setInitialLesson({ courseId: openLesson.courseId!, lessonId: openLesson.lessonId, courseTitle: openLesson.courseTitle }); setPage('learn');
-            }}>Continue lesson</button>}</> : <p className="mt-2 text-sm text-muted">No unfinished lesson in the loaded page.</p>}
+              setInitialLesson({ courseId: openLesson.courseId, lessonId: openLesson.lessonId, courseTitle: openLesson.courseTitle }); setPage('learn');
+            }}>Continue lesson</button>}</> : <p className="mt-2 text-sm text-muted">No unfinished lesson is available in this organisation.</p>}
           {data.lessons.status==='ready'&&data.lessons.value.nextAfter&&<button type="button" className="secondary mt-2" disabled={pageBusy} onClick={()=>void loadMore('lessons')}>Load more dashboard lessons</button>}
         </div>
         <p className="text-xs text-muted">Dashboard lists load 25 items per page and can continue through the full tenant-scoped result. Lesson progress is self-marked; check published requirements and private completion records inside Learn.</p>

@@ -384,3 +384,13 @@ awk '
  /^Bail out!/ {failed++}
  END {if (plans!=1 || plan!=27 || passed!=plan || failed>0) {print "FAIL: admin person eligibility plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " admin person eligibility pgTAP assertions"}
 ' "$out"
+
+"${psql[@]}" -f supabase/migrations/20270104000000_synthetic_student_continue_lesson.sql
+"${psql[@]}" -f tests/038_student_continue_lesson.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=9 || passed!=plan || failed>0) {print "FAIL: continue lesson plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " continue lesson pgTAP assertions"}
+' "$out"

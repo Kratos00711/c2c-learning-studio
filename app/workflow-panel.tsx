@@ -24,6 +24,8 @@ type StudioLab = { labId: string; title: string; instructions: string; rootLabId
 type StudioQuizPage = { quizzes: StudioQuiz[]; nextAfter: { title: string; quizId: string } | null };
 type StudioLabPage = { labs: StudioLab[]; nextAfter: { title: string; labId: string } | null };
 type CourseProgress = { courseId: string; courseTitle: string | null; lessonCount: number; completedCount: number };
+type CourseProgressPage = { courses: CourseProgress[]; nextAfter: string | null };
+type StudentLessonPage = { lessons: Omit<Lesson, 'courseTitle'>[]; nextAfter: string | null; focusedLesson: Omit<Lesson, 'courseTitle'> | null };
 type Candidate = { studentId: string; status: 'available' | 'enrolled' | 'inactive' };
 type CandidateFilter = Candidate['status'] | 'all';
 type CandidatePage = { members: Candidate[]; nextAfter: string | null };
@@ -76,6 +78,9 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
   const [studioQuizAfter, setStudioQuizAfter] = useState<StudioQuizPage['nextAfter']>(null);
   const [studioLabAfter, setStudioLabAfter] = useState<StudioLabPage['nextAfter']>(null);
   const [progress, setProgress] = useState<CourseProgress[]>([]);
+  const [progressAfter, setProgressAfter] = useState<string | null>(null);
+  const [lessonsCourseId, setLessonsCourseId] = useState<string | null>(null);
+  const [lessonsAfter, setLessonsAfter] = useState<string | null>(null);
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [quizzesAfter, setQuizzesAfter] = useState<string | null>(null);
   const [labs, setLabs] = useState<Lab[]>([]);
@@ -151,6 +156,60 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
 
   const workflow = <T,>(action: string, inputs: object = {}) =>
     send<{ result: T }>('workflow/' + action, { orgId, ...inputs }).then(response => response.result);
+
+  function loadCourseProgress() {
+    setProgress([]); setProgressAfter(null); setLessons([]); setLessonsCourseId(null); setLessonsAfter(null);
+    void run(async () => {
+      if (lessonRevisionsEnabled) {
+        const page = await workflow<CourseProgressPage>('courseProgressPageV2', { after: null, query: '' });
+        setProgress(page.courses); setProgressAfter(page.nextAfter);
+        return page.courses.length ? `Loaded ${page.courses.length} enrolled courses.` : 'No enrolled courses found.';
+      }
+      const items = await workflow<CourseProgress[]>('courseProgress');
+      setProgress(items);
+      return items.length ? 'Course progress loaded. The legacy view shows at most 100 courses.' : 'No enrolled courses found.';
+    });
+  }
+
+  function loadMoreCourseProgress() {
+    if (!lessonRevisionsEnabled || !progressAfter) return;
+    void run(async () => {
+      const page = await workflow<CourseProgressPage>('courseProgressPageV2', { after: progressAfter, query: '' });
+      setProgress(current => [...current, ...page.courses.filter(item => !current.some(old => old.courseId === item.courseId))]);
+      setProgressAfter(page.nextAfter);
+      return page.courses.length ? `Loaded ${page.courses.length} more enrolled courses.` : 'No more enrolled courses.';
+    });
+  }
+
+  function loadCourseLessons(courseId: string) {
+    setLessons([]); setLessonsCourseId(null); setLessonsAfter(null);
+    void run(async () => {
+      const courseTitle = progress.find(item => item.courseId === courseId)?.courseTitle ?? null;
+      let loaded = 0;
+      if (lessonRevisionsEnabled) {
+        const page = await workflow<StudentLessonPage>('studentCourseLessonSearchPageV1', { courseId, after: null, focus: null, query: '', progress: 'all' });
+        setLessons(page.lessons.map(item => ({ ...item, courseTitle }))); setLessonsAfter(page.nextAfter);
+        loaded = page.lessons.length;
+      } else {
+        const items = await workflow<Omit<Lesson, 'courseTitle'>[]>('studentCourseLessons', { courseId });
+        setLessons(items.map(item => ({ ...item, courseTitle }))); setLessonsAfter(null);
+        loaded = items.length;
+      }
+      setLessonsCourseId(courseId);
+      return loaded ? `Loaded ${loaded} lessons for ${courseTitle ?? 'this course'}.` : 'No lessons are available in this course.';
+    });
+  }
+
+  function loadMoreCourseLessons() {
+    if (!lessonRevisionsEnabled || !lessonsCourseId || !lessonsAfter) return;
+    void run(async () => {
+      const page = await workflow<StudentLessonPage>('studentCourseLessonSearchPageV1', { courseId: lessonsCourseId, after: lessonsAfter, focus: null, query: '', progress: 'all' });
+      const courseTitle = progress.find(item => item.courseId === lessonsCourseId)?.courseTitle ?? null;
+      setLessons(current => [...current, ...page.lessons.filter(item => !current.some(old => old.lessonId === item.lessonId)).map(item => ({ ...item, courseTitle }))]);
+      setLessonsAfter(page.nextAfter);
+      return page.lessons.length ? `Loaded ${page.lessons.length} more lessons.` : 'No more lessons in this course.';
+    });
+  }
 
   function createCourse(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -735,32 +794,32 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
         </div>
       </> : <>
         <div hidden={view !== 'all' && view !== 'learn'} className={view !== 'all' && view !== 'learn' ? 'hidden' : 'grid gap-4'}>
-        <button className="secondary justify-self-start" disabled={busy} type="button" onClick={() => void run(async () => {
-          const items = await workflow<CourseProgress[]>(lessonRevisionsEnabled ? 'courseProgressV2' : 'courseProgress');
-          setProgress(items);
-          return items.length ? 'Course progress loaded.' : 'No enrolled courses found.';
-        })}>Load course progress</button>
+        <button className="secondary justify-self-start" disabled={busy} type="button" onClick={loadCourseProgress}>Load course progress</button>
         {progress.length > 0 && <section aria-label="Course progress" className="grid gap-2">
           <h3 className="font-semibold">Course progress</h3>
-          {progress.map(course => <p key={course.courseId}>{course.courseTitle ?? 'Untitled course'}: {course.completedCount} of {course.lessonCount} lessons marked complete</p>)}
+          {progress.map(course => <div key={course.courseId} className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-2">
+            <p>{course.courseTitle ?? 'Untitled course'}: {course.completedCount} of {course.lessonCount} lessons marked complete</p>
+            <button className="secondary" type="button" disabled={busy} onClick={() => loadCourseLessons(course.courseId)}>Load lessons</button>
+          </div>)}
         </section>}
-        <button className="secondary justify-self-start" disabled={busy} type="button" onClick={() => void run(async () => {
-          const items = await workflow<Lesson[]>(lessonRevisionsEnabled ? 'studentLessonsV2' : 'lessons');
-          setLessons(items);
-          return items.length ? 'Lessons loaded.' : 'No lessons available.';
-        })}>Load my lessons</button>
-        {lessons.map(lesson => <section key={lesson.lessonId} className="grid gap-2 border-t border-slate-200 pt-4">
-          <h3 className="font-semibold">{lesson.title}</h3>
-          {lessonRevisionsEnabled && <p className="text-sm text-slate-600">Published version {lesson.version}</p>}
-          <p className="text-sm text-slate-600">{lesson.courseTitle}</p>
-          <p className="whitespace-pre-wrap break-words">{lesson.content}</p>
-          <button className="justify-self-start" disabled={busy || lesson.completed} type="button" onClick={() => void run(async () => {
-            await workflow<string>(lessonRevisionsEnabled ? 'completeLessonRevision' : 'completeLesson', lessonRevisionsEnabled ? { lessonId: lesson.lessonId, version: lesson.version } : { lessonId: lesson.lessonId });
-            setLessons(current => current.map(item => item.lessonId === lesson.lessonId ? { ...item, completed: true } : item));
-            setProgress([]);
-            return 'Lesson marked complete.';
-          })}>{lesson.completed ? 'Completed' : 'Mark complete'}</button>
-        </section>)}
+        {lessonRevisionsEnabled && progressAfter && <button className="secondary justify-self-start" disabled={busy} type="button" onClick={loadMoreCourseProgress}>Load more courses</button>}
+        {progress.length > 0 && <p role="status" className="text-xs text-muted">{lessonRevisionsEnabled ? `${progress.length} courses loaded · 25 per page.` : 'The legacy course progress view shows at most 100 courses.'}</p>}
+        {lessonsCourseId && <section aria-label="My lessons" className="grid gap-3 border-t border-slate-200 pt-4">
+          <h3 className="font-semibold">Lessons in {progress.find(course => course.courseId === lessonsCourseId)?.courseTitle ?? 'selected course'}</h3>
+          {lessons.length ? lessons.map(lesson => <article key={lesson.lessonId} className="grid gap-2 border-t border-slate-200 pt-4">
+            <h4 className="font-semibold">{lesson.title}</h4>
+            {lessonRevisionsEnabled && <p className="text-sm text-slate-600">Published version {lesson.version}</p>}
+            <p className="whitespace-pre-wrap break-words">{lesson.content}</p>
+            <button className="justify-self-start" disabled={busy || lesson.completed} type="button" onClick={() => void run(async () => {
+              await workflow<string>(lessonRevisionsEnabled ? 'completeLessonRevision' : 'completeLesson', lessonRevisionsEnabled ? { lessonId: lesson.lessonId, version: lesson.version } : { lessonId: lesson.lessonId });
+              setLessons(current => current.map(item => item.lessonId === lesson.lessonId ? { ...item, completed: true } : item));
+              if (lessonsCourseId) setProgress(current => current.map(course => course.courseId === lessonsCourseId ? { ...course, completedCount: Math.min(course.lessonCount, course.completedCount + 1) } : course));
+              return 'Lesson marked complete.';
+            })}>{lesson.completed ? 'Completed' : 'Mark complete'}</button>
+          </article>) : <p className="text-sm text-muted">No lessons are available in this course.</p>}
+          {lessonRevisionsEnabled && lessonsAfter && <button className="secondary justify-self-start" disabled={busy} type="button" onClick={loadMoreCourseLessons}>Load more lessons</button>}
+          <p role="status" className="text-xs text-muted">{lessonRevisionsEnabled ? `${lessons.length} lessons loaded · 25 per page.` : 'The legacy lesson view shows at most 100 lessons.'}</p>
+        </section>}
         </div>
         <div hidden={view !== 'all' && view !== 'practice'} className={view !== 'all' && view !== 'practice' ? 'hidden' : 'grid gap-4'}>
         <button className="secondary justify-self-start" disabled={busy} type="button" onClick={() => {

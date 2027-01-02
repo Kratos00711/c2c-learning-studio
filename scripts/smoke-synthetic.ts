@@ -7,6 +7,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { Client } from 'pg';
 import { syntheticAdminConfig, syntheticAuthOrigin, syntheticGatewayPassword } from './synthetic-config.ts';
 import { onboard } from './onboarding-operations.ts';
+import { lessonRevisionsEnabled } from '../app/lesson-revisions.ts';
 
 const testEmail = 'v42-student@example.test';
 const appOrigin = 'http://127.0.0.1:54810';
@@ -14,7 +15,7 @@ const [person, ownOrg, otherOrg, course, quiz, question, option, attempt] =
   Array.from({ length: 8 }, () => randomUUID());
 let activeStep = 'initial synthetic setup';
 const workflow = process.argv.includes('--workflow');
-if(workflow)assert.equal(process.env.NEXT_PUBLIC_LESSON_REVISIONS,'true','Full workflow regression requires NEXT_PUBLIC_LESSON_REVISIONS=true for both build and test');
+if(workflow)assert.equal(lessonRevisionsEnabled,true,'Full workflow regression requires the revision-aware app build');
 const learner = { subject: randomUUID(), person: randomUUID(), email: 'workflow-' + randomUUID() + '@example.test',
   password: randomBytes(32).toString('base64url') };
 const approver = { subject: randomUUID(), person: randomUUID(), email: 'workflow-' + randomUUID() + '@example.test',
@@ -1214,7 +1215,7 @@ async function smoke() {
     const noMfaCasesRead = await post('staff case inspection requires MFA', 'workflow/studioLabCases', 403, studentCookie,
       { orgId: ownOrg, labId: randomUUID() });
     assert.equal(noMfaCasesRead.payload.error, 'mfa_required');
-    if (process.env.NEXT_PUBLIC_LESSON_REVISIONS === 'true') {
+    if (lessonRevisionsEnabled) {
       const lessonId = randomUUID();
       for (const [action, body] of [
         ['lessonRevisionState', { orgId: ownOrg, lessonId }],

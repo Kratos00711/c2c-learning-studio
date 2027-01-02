@@ -358,7 +358,7 @@ try {
   await page.route('**/api/workflow/*', route => {
     const action=new URL(route.request().url()).pathname.split('/').at(-1);
     const pages:Record<string,unknown>={
-      courseProgressPageV2:{courses:[],nextAfter:null},studentDashboardLessonPage:{lessons:[],nextAfter:null},
+      courseProgressPageV2:{courses:[],nextAfter:null},studentDashboardLessonPage:{lessons:[],nextAfter:null,nextUnfinished:null},
       studentQuizPage:{quizzes:[],nextAfter:null},studentLabPage:{labs:[],nextAfter:null},studentLabGradePage:{grades:[],nextAfter:null},
     };
     return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({result:pages[action??'']??[]})});
@@ -366,7 +366,7 @@ try {
   await studentNav.getByRole('button', { name: 'Today' }).click();
   stage='student dashboard empty states';
   await expect(page.getByText('No enrolled courses are available in this organisation.')).toBeVisible({ timeout: 20000 });
-  await expect(page.getByText('No unfinished lesson in the loaded page.')).toBeVisible();
+  await expect(page.getByText('No unfinished lesson is available in this organisation.')).toBeVisible();
   await page.unroute('**/api/workflow/*');
   stage = 'dashboard available practice summary';
   await studentNav.getByRole('button', { name: 'Learn' }).click();
