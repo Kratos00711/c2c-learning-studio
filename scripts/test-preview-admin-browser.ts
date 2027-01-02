@@ -21,6 +21,8 @@ const origin = 'http://127.0.0.1:54818';
 const suspendReason = 'Disposable synthetic suspension test';
 const restoreReason = 'Disposable synthetic reactivation test';
 const olderReason = 'Disposable synthetic older status history';
+const supportTitle = 'Disposable browser support request';
+const supportResponse = 'The synthetic browser support request has been resolved.';
 let fixtureCreated = false;
 let server: ChildProcess | undefined;
 let browser: Browser | undefined;
@@ -35,22 +37,39 @@ async function fixture(create: boolean) {
     if (create) {
       assert.equal(rows.length, 0, 'Disposable organisation fixture identifiers are already occupied');
       await client.query('INSERT INTO venture_data.organizations(org_id,active) SELECT id,true FROM unnest($1::uuid[]) AS ids(id)', [fixtureOrgs]);
+      const member = await client.query(`INSERT INTO venture_data.org_members(org_id,person_id,active)
+        SELECT $1,p.person_id,true FROM venture_data.people p WHERE p.auth_subject=$2`, [fixtureOrg, subject]);
+      assert.equal(member.rowCount, 1, 'Preview identity must map to one synthetic person');
     } else if (rows.length) {
       const { rows: [other] } = await client.query(`SELECT
-        (SELECT count(*) FROM venture_data.org_members WHERE org_id=ANY($1::uuid[])) +
+        (SELECT count(*) FROM venture_data.org_members WHERE org_id=ANY($1::uuid[]) AND
+          (org_id<>$2 OR person_id<>(SELECT person_id FROM venture_data.people WHERE auth_subject=$3))) +
         (SELECT count(*) FROM venture_data.courses WHERE org_id=ANY($1::uuid[])) +
+        (SELECT count(*) FROM venture_data.support_requests r JOIN venture_data.people p ON p.person_id=r.requester_id
+          WHERE r.org_id=ANY($1::uuid[]) AND (p.auth_subject IS DISTINCT FROM $3 OR r.title<>$8)) +
+        (SELECT count(*) FROM venture_audit.support_request_events e JOIN venture_data.support_requests r ON r.ticket_id=e.ticket_id
+          WHERE r.org_id=ANY($1::uuid[]) AND e.actor<>(SELECT person_id FROM venture_data.people WHERE auth_subject=$3)) +
         (SELECT count(*) FROM venture_audit.organisation_status_events e JOIN venture_data.people p ON p.person_id=e.actor
           WHERE e.org_id=$2 AND (p.auth_subject IS DISTINCT FROM $3 OR e.reason NOT IN ($4,$5,$6))) +
         (SELECT count(*) FROM venture_audit.organisation_status_events WHERE org_id=ANY($7::uuid[]) AND org_id<>$2) AS n`,
-      [fixtureOrgs, fixtureOrg, subject, suspendReason, restoreReason, olderReason, fixtureOrgs]);
+      [fixtureOrgs, fixtureOrg, subject, suspendReason, restoreReason, olderReason, fixtureOrgs, supportTitle]);
       assert.equal(Number(other.n), 0, 'Disposable organisation fixture has unexpected activity; cleanup stopped');
+      await client.query('DELETE FROM venture_audit.support_request_events WHERE ticket_id IN (SELECT ticket_id FROM venture_data.support_requests WHERE org_id=ANY($1::uuid[]))', [fixtureOrgs]);
+      await client.query('DELETE FROM venture_data.support_requests WHERE org_id=ANY($1::uuid[])', [fixtureOrgs]);
       await client.query('DELETE FROM venture_audit.organisation_status_events WHERE org_id=ANY($1::uuid[])', [fixtureOrgs]);
+      await client.query('DELETE FROM venture_data.org_members WHERE org_id=ANY($1::uuid[])', [fixtureOrgs]);
       const removed = await client.query('DELETE FROM venture_data.organizations WHERE org_id=ANY($1::uuid[])', [fixtureOrgs]);
       assert.equal(removed.rowCount, fixtureOrgs.length);
     }
     await client.query('COMMIT');
   } catch (error) { await client.query('ROLLBACK').catch(() => {}); throw error; }
   finally { await client.end().catch(() => {}); }
+}
+
+if (process.argv.includes('--cleanup-only')) {
+  await fixture(false);
+  console.log('ok - disposable organisation browser fixture verified and cleaned up');
+  process.exit(0);
 }
 
 try {
@@ -150,12 +169,69 @@ try {
   await expect(events).toHaveCount(22, { timeout: 20000 });
   await expect(history.getByRole('button', { name: 'Load older events' })).toHaveCount(0);
   console.log('ok - scoped audit history shows real changes and orders older events across pages');
+  stage = 'opening organisation support workspace';
+  await page.getByRole('button', { name: 'Account and workspace' }).click();
+  const accessForm = page.getByRole('region', { name: 'Workspace access' });
+  const workspaceForm = accessForm.locator('form').nth(1);
+  await workspaceForm.locator('select').nth(0).selectOption('organisation');
+  stage = 'finding organisation workspace for support test';
+  await page.getByRole('button', { name: 'Find my organisations' }).click();
+  await expect(page.locator('[data-account-status]')).toHaveText('Choose an available organisation.', { timeout: 20000 });
+  stage = 'selecting disposable organisation for support test';
+  await workspaceForm.locator('select').nth(1).selectOption(fixtureOrg);
+  const organisationPage = page.waitForResponse(response => new URL(response.url()).pathname === '/api/workspaces/organisation/' + fixtureOrg);
+  await page.getByRole('button', { name: 'Check access' }).click();
+  await expect(page.locator('[data-account-status]')).toHaveText('Workspace access confirmed.', { timeout: 20000 });
+  assert.equal((await organisationPage).status(), 200);
+  await page.getByRole('button', { name: 'Support', exact: true }).click();
+  const supportDesk = page.getByRole('region', { name: 'Support requests' });
+  stage = 'submitting support request from organisation workspace';
+  await supportDesk.getByLabel('Short title').fill(supportTitle);
+  await supportDesk.getByLabel('What happened?').fill('Synthetic browser test: please confirm this request is handled in the admin queue.');
+  await supportDesk.getByRole('button', { name: 'Submit request' }).click();
+  await expect(supportDesk.getByRole('status').filter({ hasText: 'Your request was submitted' })).toBeVisible({ timeout: 20000 });
+  const supportLookup = new Client(config);
+  let supportTicket: string | undefined;
+  try {
+    await supportLookup.connect();
+    const { rows } = await supportLookup.query(`SELECT r.ticket_id FROM venture_data.support_requests r
+      JOIN venture_data.people p ON p.person_id=r.requester_id WHERE r.org_id=$1 AND p.auth_subject=$2 AND r.title=$3`,
+      [fixtureOrg, subject, supportTitle]);
+    assert.equal(rows.length, 1, 'Browser support submission should create exactly one synthetic request');
+    supportTicket = rows[0].ticket_id;
+  } finally { await supportLookup.end().catch(() => {}); }
+  assert.ok(supportTicket);
+  stage = 'admin responds to browser support request';
+  await page.getByRole('button', { name: 'Account and workspace' }).click();
+  await workspaceForm.locator('select').nth(0).selectOption('admin');
+  const adminPageAgain = page.waitForResponse(response => new URL(response.url()).pathname === '/api/workflow/adminOrganisationPage');
+  await page.getByRole('button', { name: 'Check access' }).click();
+  await expect(page.locator('[data-account-status]')).toHaveText('Workspace access confirmed.', { timeout: 20000 });
+  assert.equal((await adminPageAgain).status(), 200);
+  const queue = page.getByRole('region', { name: 'Platform support queue' });
+  const supportRow = queue.locator('article').filter({ hasText: supportTitle });
+  await expect(supportRow).toBeVisible({ timeout: 20000 });
+  await supportRow.getByLabel('Visible response').fill(supportResponse);
+  await supportRow.getByRole('button', { name: 'Save response' }).click();
+  await expect(queue.getByRole('status').filter({ hasText: 'Support response saved.' })).toBeVisible({ timeout: 20000 });
+  stage = 'confirming response in organisation workspace';
+  await page.getByRole('button', { name: 'Account and workspace' }).click();
+  await workspaceForm.locator('select').nth(0).selectOption('organisation');
+  await page.getByRole('button', { name: 'Find my organisations' }).click();
+  await expect(page.locator('[data-account-status]')).toHaveText('Choose an available organisation.', { timeout: 20000 });
+  await workspaceForm.locator('select').nth(1).selectOption(fixtureOrg);
+  await page.getByRole('button', { name: 'Check access' }).click();
+  await expect(page.locator('[data-account-status]')).toHaveText('Workspace access confirmed.', { timeout: 20000 });
+  await page.getByRole('button', { name: 'Support', exact: true }).click();
+  await expect(page.getByText(supportResponse, { exact: true })).toBeVisible({ timeout: 20000 });
+  console.log('ok - organisation member submitted support and verified the admin response in browser');
   await page.getByRole('button', { name: 'Account and workspace' }).click();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.locator('[data-account-status]')).toHaveText('Signed out.');
   console.log('ok - administrator reactivated organisation and two audit events were recorded');
-} catch {
+} catch (error) {
   console.error(`Synthetic admin browser test failed during ${stage}; credentials and traces are not recorded.`);
+  if (error instanceof Error) console.error(error.message.split('\n').slice(0, 8).join('\n').slice(0, 1200));
   process.exitCode = 1;
 } finally {
   await browser?.close().catch(() => {});

@@ -151,9 +151,10 @@ async function cleanup(client: Client, subject: string) {
       WHERE p.auth_subject=$1
     `, [subject]);
     const orgIds = [...new Set([ownOrg, otherOrg, ...(stale.org_ids as string[])])];
+    if (workflow) await client.query('DELETE FROM venture_audit.support_request_events WHERE ticket_id IN (SELECT ticket_id FROM venture_data.support_requests WHERE org_id = ANY($1::uuid[]))',[orgIds]);
     for (const table of [
       'venture_audit.organisation_status_events',
-      ...(workflow ? ['venture_audit.cohort_session_events','venture_data.cohort_sessions','venture_audit.cohort_events','venture_data.cohort_members','venture_data.course_cohorts','venture_audit.completion_issue_events','venture_data.course_completion_records','venture_audit.quiz_release_events','venture_data.quiz_grade_releases','venture_data.completion_quiz_requirements','venture_data.completion_lab_requirements','venture_data.course_completion_policies','venture_data.lab_published_revisions', 'venture_data.lab_revision_drafts', 'venture_data.lab_test_cases', 'venture_data.lab_starters', 'venture_data.quiz_published_revisions', 'venture_data.quiz_revision_drafts', 'venture_audit.lesson_events', 'venture_audit.lesson_publication_events', 'venture_data.lesson_progress', 'venture_data.course_lessons', 'venture_audit.lab_correction_events', 'venture_data.lab_correction_rejections', 'venture_data.lab_correction_approvals', 'venture_data.lab_corrections', 'venture_audit.lab_review_events', 'venture_data.lab_grade_releases', 'venture_data.lab_reviews', 'venture_audit.text_lab_events', 'venture_data.text_lab_submissions', 'venture_data.lab_drafts', 'venture_data.lab_rubric_criteria', 'venture_data.text_labs', 'venture_audit.onboarding_events', 'venture_audit.enrollment_events'] : []),
+      ...(workflow ? ['venture_audit.cohort_session_events','venture_data.cohort_sessions','venture_audit.cohort_events','venture_data.cohort_members','venture_data.course_cohorts','venture_audit.completion_issue_events','venture_data.course_completion_records','venture_audit.quiz_release_events','venture_data.quiz_grade_releases','venture_data.completion_quiz_requirements','venture_data.completion_lab_requirements','venture_data.course_completion_policies','venture_data.support_requests','venture_data.lab_published_revisions', 'venture_data.lab_revision_drafts', 'venture_data.lab_test_cases', 'venture_data.lab_starters', 'venture_data.quiz_published_revisions', 'venture_data.quiz_revision_drafts', 'venture_audit.lesson_events', 'venture_audit.lesson_publication_events', 'venture_data.lesson_progress', 'venture_data.course_lessons', 'venture_audit.lab_correction_events', 'venture_data.lab_correction_rejections', 'venture_data.lab_correction_approvals', 'venture_data.lab_corrections', 'venture_audit.lab_review_events', 'venture_data.lab_grade_releases', 'venture_data.lab_reviews', 'venture_audit.text_lab_events', 'venture_data.text_lab_submissions', 'venture_data.lab_drafts', 'venture_data.lab_rubric_criteria', 'venture_data.text_labs', 'venture_audit.onboarding_events', 'venture_audit.enrollment_events'] : []),
       ...(workflow ? ['venture_data.student_notification_reads'] : []),
       'venture_audit.submission_events', 'venture_secret.graded_answers', 'venture_data.attempts',
       ...(workflow ? ['venture_data.studio_quizzes', 'venture_data.course_staff'] : []),
@@ -1048,6 +1049,31 @@ async function runWorkflow(owner: Client, staffCookie: string) {
   await post('learner leaves scheduled group','workflow/manageCohort',200,staffCookie,{...addedGroup,action:'remove',expectedVersion:10,requestId:randomUUID()});
   await post('removed association blocks old timetable link','workflow/studentCohortTimetable',403,cookie,timetableRead);
   assert.equal((await owner.query('SELECT count(*)::int AS n FROM venture_audit.cohort_session_events WHERE org_id=$1 AND session_id=$2',[ownOrg,sessionId])).rows[0].n,4);
+  const supportTicket=randomUUID();
+  const supportInput={orgId:ownOrg,workspace:'student',ticketId:supportTicket,category:'complaint',title:'Synthetic support request',details:'I need help with the published course.'};
+  await post('student can submit a scoped support request','workflow/createSupportRequest',200,cookie,supportInput);
+  const supportRetry=await post('same support submission is idempotent','workflow/createSupportRequest',200,cookie,supportInput);
+  assert.equal(supportRetry.payload.result.replayed,true);
+  const organisationSupportTicket=randomUUID();
+  await post('eligible organisation member can file in the organisation workspace','workflow/createSupportRequest',200,cookie,{...supportInput,workspace:'organisation',ticketId:organisationSupportTicket});
+  const organisationSupport=await post('organisation support page returns only its own request','workflow/supportRequestPage',200,cookie,{orgId:ownOrg,workspace:'organisation',after:null});
+  assert.equal(organisationSupport.payload.result.requests.length,1);assert.equal(organisationSupport.payload.result.requests[0].ticketId,organisationSupportTicket);
+  const studentSupport=await post('student sees only own support request','workflow/supportRequestPage',200,cookie,{orgId:ownOrg,workspace:'student',after:null});
+  assert.equal(studentSupport.payload.result.requests.length,1);assert.equal(studentSupport.payload.result.requests[0].ticketId,supportTicket);
+  await post('support request page is tenant scoped','workflow/supportRequestPage',403,cookie,{orgId:otherOrg,workspace:'student',after:null});
+  await post('support queue requires staff MFA','workflow/adminSupportRequestPage',403,cookie,{after:null});
+  await owner.query('INSERT INTO venture_data.platform_admins(person_id,active) VALUES($1,true)',[person]);
+  try {
+    const adminSupport=await post('MFA administrator sees support request','workflow/adminSupportRequestPage',200,staffCookie,{after:null});
+    assert.equal(adminSupport.payload.result.requests.some((item:{ticketId:string})=>item.ticketId===supportTicket),true);
+    const supportResponse={ticketId:supportTicket,expectedVersion:1,requestId:randomUUID(),state:'resolved',response:'The published course is available again.'};
+    const responded=await post('platform admin resolves support request','workflow/respondSupportRequest',200,staffCookie,supportResponse);
+    assert.equal(responded.payload.result.version,2);
+    const respondedRetry=await post('admin support response retry is idempotent','workflow/respondSupportRequest',200,staffCookie,supportResponse);
+    assert.equal(respondedRetry.payload.result.replayed,true);
+    const learnerView=await post('requester sees in-app support response','workflow/supportRequestPage',200,cookie,{orgId:ownOrg,workspace:'student',after:null});
+    assert.equal(learnerView.payload.result.requests[0].staffResponse,supportResponse.response);
+  } finally { await owner.query('DELETE FROM venture_data.platform_admins WHERE person_id=$1',[person]); }
   await post('independent reviewer signs out', 'auth/sign-out', 200, login.cookie);
   await authClient.signOut({ scope: 'local' });
   await post('workflow student session is revoked', 'auth/sign-out', 200, cookie);
@@ -1128,6 +1154,9 @@ async function smoke() {
     await post('workspace discovery requires authentication', 'workspaces/list', 401, undefined, { workspace: 'student' });
     await post('admin overview requires authentication', 'workflow/adminOrganisations', 401, undefined, {});
     await post('admin organisation page requires authentication', 'workflow/adminOrganisationPage', 401, undefined, { after: null });
+    await post('support intake requires authentication','workflow/createSupportRequest',401,undefined,{orgId:ownOrg,workspace:'student',ticketId:randomUUID(),category:'support',title:'Unauthenticated',details:'Denied'});
+    await post('support page requires authentication','workflow/supportRequestPage',401,undefined,{orgId:ownOrg,workspace:'student',after:null});
+    await post('admin support queue requires authentication','workflow/adminSupportRequestPage',401,undefined,{after:null});
     await post('Studio course page requires authentication', 'workflow/studioCoursePage', 401, undefined, { orgId: ownOrg, after: null });
     await post('organisation status history requires authentication', 'workflow/adminStatusHistory', 401, undefined, { orgId: ownOrg, beforeRequest: null });
     const directory = { orgId: ownOrg, courseId: course, prefix: '', status: 'all', after: null };
@@ -1159,6 +1188,8 @@ async function smoke() {
     assert.equal(noMfaAdmin.payload.error, 'mfa_required');
     const noMfaAdminPage = await post('admin organisation page requires MFA', 'workflow/adminOrganisationPage', 403, studentCookie, { after: null });
     assert.equal(noMfaAdminPage.payload.error, 'mfa_required');
+    await post('admin support queue requires MFA','workflow/adminSupportRequestPage',403,studentCookie,{after:null});
+    await post('admin support response requires MFA','workflow/respondSupportRequest',403,studentCookie,{ticketId:randomUUID(),expectedVersion:1,requestId:randomUUID(),state:'resolved',response:'Denied'});
     const noMfaStudioPage = await post('Studio course page requires MFA', 'workflow/studioCoursePage', 403, studentCookie, { orgId: ownOrg, after: null });
     assert.equal(noMfaStudioPage.payload.error, 'mfa_required');
     const deniedHistory = await post('organisation status history requires MFA', 'workflow/adminStatusHistory', 403, studentCookie, { orgId: ownOrg, beforeRequest: null });

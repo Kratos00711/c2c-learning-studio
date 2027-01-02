@@ -15,6 +15,8 @@ test('uncertain write outcomes tell the user to check before retrying', async ()
     await assert.rejects(sendWorkflow('workflow/adminSetOrganisationStatus', {}), /could not confirm.*Check before trying again/);
     await assert.rejects(sendWorkflow('workflow/createCodeLab', {}), /could not confirm.*Check before trying again/);
     await assert.rejects(sendWorkflow('workflow/createCodeLabWithCases', {}), /could not confirm.*Check before trying again/);
+    await assert.rejects(sendWorkflow('workflow/createSupportRequest', {}), /could not confirm.*Check before trying again/);
+    await assert.rejects(sendWorkflow('workflow/respondSupportRequest', {}), /could not confirm.*Check before trying again/);
     await assert.rejects(sendWorkflow('workflow/startQuizV2', {}), /could not confirm.*Check before trying again/);
     await assert.rejects(sendWorkflow('workflow/saveQuizRevisionDraft', {}), /could not confirm.*Check before trying again/);
     await assert.rejects(sendWorkflow('workflow/publishQuizRevision', {}), /could not confirm.*Check before trying again/);
@@ -27,6 +29,8 @@ test('uncertain write outcomes tell the user to check before retrying', async ()
     await assert.rejects(sendWorkflow('workflow/publishLessonRevision', {}), /lesson or draft changed/);
     globalThis.fetch = async () => Response.json({ error: 'status_conflict' }, { status: 409 });
     await assert.rejects(sendWorkflow('workflow/adminSetOrganisationStatus', {}), /conflicts.*Refresh/);
+    globalThis.fetch = async () => Response.json({ error: 'support_request_conflict' }, { status: 409 });
+    await assert.rejects(sendWorkflow('workflow/respondSupportRequest', {}), /support request changed elsewhere.*Refresh/);
     globalThis.fetch = async () => Response.json({ error: 'not_permitted' }, { status: 403 });
     await assert.rejects(sendWorkflow('workflow/submitLab', {}), /do not have permission/);
     await assert.rejects(sendWorkflow('workflow/reviewPage', {}), error => error instanceof WorkflowHttpError && error.status === 403);

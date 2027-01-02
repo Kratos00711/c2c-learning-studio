@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { sendWorkflow } from '../workflow-http';
 import { WorkspaceSearch } from './workspace-search';
 import { OrganisationStatusHistory } from './organisation-status-history';
+import { AdminSupportQueue } from './support-desk';
 
 type Organisation = { organisationId: string; active: boolean };
 type OrganisationPage = { organisations: Organisation[]; nextAfter: string | null };
@@ -122,6 +123,7 @@ export function AdminPortal() {
       <div className="flex flex-wrap gap-2"><button type="submit" disabled={saving}>{saving ? 'Saving…' : pending.current ? 'Retry same request' : target.active ? 'Confirm reactivation' : 'Confirm suspension'}</button><button type="button" className="secondary" disabled={saving} onClick={refresh}>Cancel and refresh</button></div>
       {pending.current && <p className="text-xs text-muted">If the outcome is uncertain, retry the same request or refresh the list before starting a different change.</p>}
     </form>}
+    <AdminSupportQueue />
     <p role="status" className="text-sm text-muted">{status}</p>
   </section>;
 }

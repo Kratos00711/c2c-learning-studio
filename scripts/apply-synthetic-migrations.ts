@@ -315,6 +315,12 @@ migrations.push({
   query: "SELECT obj_description(to_regprocedure('venture_cmd.student_lab_grade_page(uuid,uuid,uuid)'),'pg_proc')='venture synthetic student rubric grade projection 20270101100000' AND to_regclass('venture_data.lab_rubric_criteria') IS NOT NULL AS present,obj_description(to_regprocedure('venture_cmd.student_lab_grade_page(uuid,uuid,uuid)'),'pg_proc') AS marker",
 });
 
+migrations.push({
+  file: '20270101110000_synthetic_support_requests.sql',
+  marker: 'venture synthetic scoped support intake 20270101110000',
+  query: "SELECT obj_description(to_regprocedure('venture_cmd.create_support_request(uuid,uuid,text,uuid,text,text,text)'),'pg_proc')='venture synthetic scoped support intake 20270101110000' AND obj_description(to_regprocedure('venture_cmd.admin_support_request_page(uuid,timestamptz,uuid)'),'pg_proc')='venture synthetic platform admin support queue 20270101110000' AND to_regclass('venture_data.support_requests') IS NOT NULL AS present,obj_description(to_regprocedure('venture_cmd.create_support_request(uuid,uuid,text,uuid,text,text,text)'),'pg_proc') AS marker",
+});
+
 const db = new Client(syntheticAdminConfig());
 try {
   await db.connect();

@@ -7,16 +7,18 @@ import { Icon } from './ui';
 import { WorkspaceSearch } from './workspace-search';
 import {CourseCohorts} from '../course-cohorts';
 import { StaffCompletionInsights } from '../staff-completion-insights';
+import { SupportDesk } from './support-desk';
 
 type Course = { courseId: string; title: string };
 type CoursePage = { courses: Course[]; nextAfter: string | null };
-type Page = 'overview' | 'insights' | Exclude<StudioWorkflowView, 'all'>;
+type Page = 'overview' | 'insights' | 'support' | Exclude<StudioWorkflowView, 'all'>;
 const pages: { id: Page; label: string; icon: string; keywords: string }[] = [
   { id: 'overview', label: 'Overview', icon: 'home', keywords: 'dashboard assigned courses' },
   { id: 'build', label: 'Build', icon: 'works', keywords: 'author course lessons quizzes labs publish' },
   { id: 'people', label: 'People', icon: 'people', keywords: 'students enrol enrollment members' },
   { id: 'review', label: 'Review', icon: 'contact', keywords: 'feedback grade release correction submissions' },
   { id: 'insights', label: 'Insights', icon: 'teach', keywords: 'completion records learner evidence validity' },
+  { id: 'support', label: 'Support', icon: 'contact', keywords: 'help complaint platform request support ticket' },
 ];
 
 export function OrganisationPortal({ orgId, onUnsavedChange }: { orgId: string; onUnsavedChange?: (unsaved: boolean) => void }) {
@@ -89,8 +91,9 @@ export function OrganisationPortal({ orgId, onUnsavedChange }: { orgId: string; 
     {cohortPending&&<p role="status">Resolve the unconfirmed cohort change in People before leaving.</p>}
     <div hidden={page!=='people'}><CourseCohorts key={orgId} orgId={orgId} onUnsavedChange={setCohortDirty} onPendingChange={setCohortPending}/></div>
     {page === 'insights' && <StaffCompletionInsights key={orgId} orgId={orgId} />}
-    <div hidden={page === 'overview' || page === 'insights'} className={page === 'overview' || page === 'insights' ? 'hidden' : ''}>
-      <WorkflowPanel orgId={orgId} author view={page === 'overview' || page === 'insights' ? 'build' : page} onUnsavedChange={setWorkflowDirty} />
+    {page === 'support' && <SupportDesk orgId={orgId} workspace="organisation" />}
+    <div hidden={page === 'overview' || page === 'insights' || page === 'support'} className={page === 'overview' || page === 'insights' || page === 'support' ? 'hidden' : ''}>
+      <WorkflowPanel orgId={orgId} author view={page === 'overview' || page === 'insights' || page === 'support' ? 'build' : page} onUnsavedChange={setWorkflowDirty} />
     </div>
     </div>
     </div>

@@ -18,6 +18,7 @@ const errors: Record<string, string> = {
   enrollment_unavailable: 'This enrollment is inactive and needs an administrator.',
   draft_conflict: 'The draft changed elsewhere or the lab was submitted. Reload the saved draft before trying again.',
   status_conflict: 'This request conflicts with an earlier status change. Refresh the organisation list.',
+  support_request_conflict: 'This support request changed elsewhere or the request ID was reused. Refresh the queue before starting another response.',
   revision_conflict: 'The lesson or draft changed. Reload it before trying again.',
   lesson_order_conflict: 'The lesson order changed. Load published lessons again before moving anything.',
 };
@@ -35,6 +36,7 @@ const writePaths = new Set([
   'workflow/reviewLab', 'workflow/releaseLab', 'workflow/proposeCorrection', 'workflow/approveCorrection', 'workflow/rejectCorrection', 'workflow/adminSetOrganisationStatus',
   'workflow/saveLessonRevisionDraft', 'workflow/publishLessonRevision', 'workflow/completeLessonRevision',
   'workflow/markStudentNotificationsRead',
+  'workflow/createSupportRequest', 'workflow/respondSupportRequest',
   'workflow/createCodeLab',
   'workflow/createCodeLabWithCases', 'workflow/swapCourseLessons',
 ]);
