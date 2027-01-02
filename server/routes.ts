@@ -49,19 +49,22 @@ export async function workspaceListRequest(request: Request) {
     const rejection = rejectRequest(request);
     if (rejection) return rejection;
     const body = await boundedJson(request);
-    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== 1 ||
-        !('workspace' in body) || (body.workspace !== 'student' && body.workspace !== 'organisation')) {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return reply(400, { error: 'invalid_input' });
     }
+    const input = body as Record<string, unknown>;
+    if (Object.keys(input).some(key => key !== 'workspace' && key !== 'after') ||
+        (input.workspace !== 'student' && input.workspace !== 'organisation') ||
+        (input.after !== undefined && input.after !== null && (typeof input.after !== 'string' || !uuid.test(input.after)))) return reply(400, { error: 'invalid_input' });
     const token = (await authorization(request))?.match(/^Bearer ([A-Za-z0-9._-]{1,8192})$/)?.[1];
     if (!token) return reply(401, { error: 'unauthorized' });
     if (!await quizCommands.takeBudget('preauth', null)) return reply(429, { error: 'rate_limited' });
     const actor = await verifyIdentity(token);
     if (!actor) return reply(401, { error: 'unauthorized' });
-    if (body.workspace === 'organisation' && !actor.mfa) return reply(403, { error: 'mfa_required' });
+    if (input.workspace === 'organisation' && !actor.mfa) return reply(403, { error: 'mfa_required' });
     if (!await quizCommands.takeBudget('read', actor.subject)) return reply(429, { error: 'rate_limited' });
-    const { rows } = await query('SELECT venture_cmd.list_workspaces($1::uuid,$2::text) AS result', [actor.subject, body.workspace]);
-    return reply(200, { workspaces: rows[0].result });
+    const { rows } = await query('SELECT venture_cmd.list_workspaces_page($1::uuid,$2::text,$3::uuid) AS result', [actor.subject, input.workspace, input.after ?? null]);
+    return reply(200, rows[0].result);
   } catch {
     return reply(503, { error: 'temporarily_unavailable' });
   }

@@ -38,6 +38,7 @@ export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boo
   const [email, setEmail] = useState('');
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [organisations, setOrganisations] = useState<{ organisationId: string }[]>([]);
+  const [organisationNextAfter, setOrganisationNextAfter] = useState<string | null>(null);
 
   function updateActive(value: ActiveWorkspace | null) {
     setActive(value);
@@ -66,11 +67,47 @@ export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boo
     }
   }
 
+  async function loadOrganisations(after: string | null = null) {
+    setBusy(true);
+    setStatus('');
+    try {
+      const response = await fetch('/api/workspaces/list', {
+        method: 'POST', headers, body: JSON.stringify({ workspace, after }),
+      });
+      const payload: unknown = await response.json();
+      const result = payload && typeof payload === 'object' ? payload as Record<string, unknown> : {};
+      if (!response.ok) {
+        setStatus(messages[typeof result.error === 'string' ? result.error : ''] ?? messages.temporarily_unavailable);
+        return;
+      }
+      if (!Array.isArray(result.workspaces) || result.workspaces.some(item =>
+        !item || typeof item !== 'object' || typeof (item as Record<string, unknown>).organisationId !== 'string') ||
+          (result.nextAfter !== null && typeof result.nextAfter !== 'string')) {
+        setStatus(messages.temporarily_unavailable);
+        return;
+      }
+      const page = result.workspaces as { organisationId: string }[];
+      setOrganisations(current => after === null ? page : [
+        ...current,
+        ...page.filter(item => !current.some(existing => existing.organisationId === item.organisationId)),
+      ]);
+      setOrganisationNextAfter(result.nextAfter as string | null);
+      setStatus(after === null
+        ? page.length ? 'Choose an available organisation.' : 'No organisations available for this workspace.'
+        : page.length ? `Loaded ${page.length} more organisations.` : 'No more organisations are available.');
+    } catch {
+      setStatus(messages.temporarily_unavailable);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function submitLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!allowLeavingWorkspace()) return;
     updateActive(null);
     setOrganisations([]);
+    setOrganisationNextAfter(null);
     const form = event.currentTarget;
     const fields = new FormData(form);
     const body = { email: fields.get('email'), password: fields.get('password'), code: fields.get('code') || undefined };
@@ -262,6 +299,7 @@ export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boo
             if (!allowLeavingWorkspace()) return;
             updateActive(null);
             setOrganisations([]);
+            setOrganisationNextAfter(null);
             setWorkspace(event.target.value);
           }}>
             <option value="student">Student</option>
@@ -271,23 +309,13 @@ export function WorkspaceForm({ portal = false, onActiveChange }: { portal?: boo
         </label>
         {workspace !== 'admin' && <>
           <button type="button" className="secondary justify-self-start" disabled={busy} onClick={() => {
-            setBusy(true);
-            setStatus('');
-            setOrganisations([]);
-            void (async () => {
-              try {
-                const response = await fetch('/api/workspaces/list', { method: 'POST', headers, body: JSON.stringify({ workspace }) });
-                const payload = await response.json();
-                if (!response.ok) { setStatus(messages[payload.error] ?? messages.temporarily_unavailable); return; }
-                setOrganisations(payload.workspaces);
-                setStatus(payload.workspaces.length ? 'Choose an available organisation.' : 'No organisations available for this workspace.');
-              } catch { setStatus(messages.temporarily_unavailable); }
-              finally { setBusy(false); }
-            })();
+            setOrganisations([]); setOrganisationNextAfter(null); void loadOrganisations(null);
           }}>Find my organisations</button>
           {organisations.length > 0 ? <label>Organisation<select name="organisation" required>
             {organisations.map(org => <option key={org.organisationId} value={org.organisationId}>{org.organisationId}</option>)}
           </select></label> : <label>Organisation ID<input name="organisation" required maxLength={36} /></label>}
+          {organisations.length > 0 && <p className="text-xs text-slate-600">{organisations.length} organisations loaded · 25 per page.</p>}
+          {organisationNextAfter && <button type="button" className="secondary justify-self-start" disabled={busy} onClick={() => void loadOrganisations(organisationNextAfter)}>Load more organisations</button>}
         </>}
         <button type="submit" className="justify-self-start" disabled={busy}>Check access</button>
       </form>

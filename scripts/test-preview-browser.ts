@@ -237,8 +237,44 @@ try {
   console.log('ok - account eligibility renewal requires staff/admin MFA');
   stage = 'student organisation discovery';
   await workspace.selectOption('student');
+  const discoveryResponsePromise = page.waitForResponse(response => new URL(response.url()).pathname === '/api/workspaces/list');
   await page.getByRole('button', { name: 'Find my organisations' }).click();
+  const discoveryResponse = await discoveryResponsePromise;
+  assert.equal(discoveryResponse.status(), 200, 'Workspace discovery HTTP status');
+  const discoveryPayload = await discoveryResponse.json();
+  assert.ok(Array.isArray(discoveryPayload.workspaces), 'Workspace discovery returns a page array');
+  assert.ok(discoveryPayload.workspaces.some((item: { organisationId: string }) => item.organisationId === previewOrg), 'Real workspace discovery includes the synthetic student organisation');
+  assert.ok(discoveryPayload.nextAfter === null || typeof discoveryPayload.nextAfter === 'string', 'Workspace discovery cursor is nullable');
   await expect(status).toHaveText('Choose an available organisation.');
+  stage = 'workspace picker page append and deduplication';
+  const pickerCursor = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+  const firstPickerPage = [
+    { organisationId: previewOrg },
+    ...Array.from({ length: 24 }, (_, index) => ({ organisationId: `00000000-0000-4000-8000-${String(900 + index).padStart(12, '0')}` })),
+  ];
+  const extraPickerOrganisation = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+  const pickerRequests: Record<string, unknown>[] = [];
+  await page.route('**/api/workspaces/list', async route => {
+    const request = route.request().postDataJSON() as Record<string, unknown>;
+    pickerRequests.push(request);
+    if (pickerRequests.length === 1) {
+      assert.equal(request.workspace, 'student');
+      assert.equal(request.after, null);
+      return route.fulfill({ json: { workspaces: firstPickerPage, nextAfter: pickerCursor } });
+    }
+    assert.equal(request.workspace, 'student');
+    assert.equal(request.after, pickerCursor, 'Picker continuation uses the same last-visible cursor');
+    return route.fulfill({ json: { workspaces: [firstPickerPage[0], { organisationId: extraPickerOrganisation }], nextAfter: null } });
+  });
+  await page.getByRole('button', { name: 'Find my organisations' }).click();
+  const organisationPicker = page.locator('select[name="organisation"]');
+  await expect(organisationPicker.locator('option')).toHaveCount(25);
+  await page.getByRole('button', { name: 'Load more organisations', exact: true }).click();
+  await expect(organisationPicker.locator('option')).toHaveCount(26);
+  assert.equal(pickerRequests.length, 2, 'Picker makes one request per page');
+  await page.unroute('**/api/workspaces/list');
+  await organisationPicker.selectOption(previewOrg);
+  console.log('ok - real scoped workspace discovery and mocked 25-row picker continuation/deduplication');
   stage = 'student workspace access';
   // Deliberately intercept one read to exercise the real dashboard's error and retry state.
   await page.route('**/api/workflow/courseProgress*', route => route.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"temporarily_unavailable"}' }));
@@ -303,6 +339,10 @@ try {
   await expect(dashboardAlert).toContainText('temporarily unavailable', { timeout: 20000 });
   await page.unroute('**/api/workflow/courseProgress*');
   stage = 'dashboard retry';
+  // The preceding long UI walkthrough consumes the synthetic test user's read
+  // budget. Reset only this account's synthetic rate buckets before asserting
+  // the retry path, so unrelated test traffic cannot turn recovery into 429.
+  await resetPreviewRateLimits();
   await page.getByRole('button', { name: 'Try again' }).click();
   await expect(page.getByText('Dashboard lists load 25 items per page and can continue through the full tenant-scoped result.', { exact: false })).toBeVisible({ timeout: 20000 });
   await expect(page.getByText('Getting started with c2c').first()).toBeVisible();

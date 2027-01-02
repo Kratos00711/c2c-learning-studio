@@ -404,3 +404,23 @@ awk '
  /^Bail out!/ {failed++}
  END {if (plans!=1 || plan!=7 || passed!=plan || failed>0) {print "FAIL: dashboard outline ordering plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " dashboard outline ordering pgTAP assertions"}
 ' "$out"
+
+"${psql[@]}" -f supabase/migrations/20270105000000_synthetic_workspace_discovery_pages.sql
+"${psql[@]}" -f tests/040_workspace_discovery_pages.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=18 || passed!=plan || failed>0) {print "FAIL: workspace discovery pagination plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " workspace discovery pagination pgTAP assertions"}
+' "$out"
+
+"${psql[@]}" -f supabase/migrations/20270105010000_synthetic_lab_correction_history_pages.sql
+"${psql[@]}" -f tests/041_lab_correction_history_pages.sql | tee "$out"
+awk '
+ /^1\.\.[0-9]+$/ {plan=substr($0,4)+0; plans++}
+ /^ok [0-9]+/ {passed++}
+ /^not ok [0-9]+/ {failed++}
+ /^Bail out!/ {failed++}
+ END {if (plans!=1 || plan!=13 || passed!=plan || failed>0) {print "FAIL: correction history page plan=" plan ", passed=" passed ", failed=" failed; exit 1} print "PASS: " passed " correction history page pgTAP assertions"}
+' "$out"

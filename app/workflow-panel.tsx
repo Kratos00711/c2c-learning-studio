@@ -44,7 +44,8 @@ type Grade = { labId: string; title: string; courseTitle: string | null; edition
 type StudentQuizPage = { quizzes: QuizWire[]; nextAfter: string | null };
 type StudentLabPage = { labs: Lab[]; nextAfter: string | null };
 type StudentLabGradePage = { grades: Grade[]; nextAfter: string | null };
-type Correction = { correctionId: string; proposedBy: string; score: number; feedback: string; reason: string; approvedAt: string | null; rejectedAt: string | null; rejectionReason: string | null };
+type Correction = { correctionId: string; proposedBy: string; score: number; feedback: string; reason: string; createdAt: string; approvedAt: string | null; rejectedAt: string | null; rejectionReason: string | null };
+type CorrectionPage = { corrections: Correction[]; nextAfter: { createdAt: string; correctionId: string } | null };
 type QuizWire = { quizId: string; title: string; courseTitle: string | null; status: QuizStatus; deadline: string | null; submittedAt: string | null; receipt: string | null; serverTime: string; rootQuizId?: string; edition?: number };
 type Quiz = QuizWire & { localDeadline: number | null };
 type Attempt = {
@@ -104,6 +105,7 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
   const [grades, setGrades] = useState<Grade[]>([]);
   const [gradesAfter, setGradesAfter] = useState<string | null>(null);
   const [corrections, setCorrections] = useState<Record<string, Correction[]>>({});
+  const [correctionAfter, setCorrectionAfter] = useState<Record<string, CorrectionPage['nextAfter']>>({});
   const [correctionRequests, setCorrectionRequests] = useState<Record<string, string>>({});
   const [rejectionRequests, setRejectionRequests] = useState<Record<string, string>>({});
   const [enrollmentCourse, setEnrollmentCourse] = useState('');
@@ -156,6 +158,28 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
 
   const workflow = <T,>(action: string, inputs: object = {}) =>
     send<{ result: T }>('workflow/' + action, { orgId, ...inputs }).then(response => response.result);
+
+  function loadCorrections(submissionId: string, after: CorrectionPage['nextAfter'] = null, append = false) {
+    void run(async () => {
+      let page: CorrectionPage;
+      try { page = await workflow<CorrectionPage>('correctionPage', { submissionId, after }); }
+      catch (error) {
+        if (error instanceof WorkflowHttpError && [401,403].includes(error.status)) {
+          setCorrections(current => ({ ...current, [submissionId]: [] }));
+          setCorrectionAfter(current => ({ ...current, [submissionId]: null }));
+        }
+        throw error;
+      }
+      setCorrections(current => ({
+        ...current,
+        [submissionId]: append
+          ? [...(current[submissionId] ?? []), ...page.corrections.filter(item => !(current[submissionId] ?? []).some(old => old.correctionId === item.correctionId))]
+          : page.corrections,
+      }));
+      setCorrectionAfter(current => ({ ...current, [submissionId]: page.nextAfter }));
+      return page.corrections.length ? (append ? 'More corrections loaded.' : 'Corrections loaded.') : (append ? 'No more corrections.' : 'No corrections proposed.');
+    });
+  }
 
   function loadCourseProgress() {
     setProgress([]); setProgressAfter(null); setLessons([]); setLessonsCourseId(null); setLessonsAfter(null);
@@ -318,8 +342,9 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
         submissionId, correctionId, score: Number(fields.get('score')),
         feedback: String(fields.get('feedback') ?? ''), reason: String(fields.get('reason') ?? ''),
       });
-      const items = await workflow<Correction[]>('corrections', { submissionId });
-      setCorrections(current => ({ ...current, [submissionId]: items }));
+      const page = await workflow<CorrectionPage>('correctionPage', { submissionId, after: null });
+      setCorrections(current => ({ ...current, [submissionId]: page.corrections }));
+      setCorrectionAfter(current => ({ ...current, [submissionId]: page.nextAfter }));
       setCorrectionRequests(current => {
         const next = { ...current };
         delete next[submissionId];
@@ -661,6 +686,7 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
               setReviewCourse(courseId);
               setReviewAfter(page.nextAfter);
               setCorrections({});
+              setCorrectionAfter({});
               setReviewDrafts({});
               setCorrectionRequests({});
               setRejectionRequests({});
@@ -670,6 +696,7 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
               setReviewCourse(null);
               setReviewAfter(null);
               setCorrections({});
+              setCorrectionAfter({});
               setReviewDrafts({});
               setCorrectionRequests({});
               setRejectionRequests({});
@@ -678,7 +705,7 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
           });
         }}>
           <h3 className="text-lg font-semibold">Lab reviews</h3>
-          <label>Course<select name="courseId" required disabled={busy || hasUnsavedReview} onChange={() => { setReviews([]); setReviewCourse(null); setReviewAfter(null); setCorrections({}); setReviewDrafts({}); }}>
+          <label>Course<select name="courseId" required disabled={busy || hasUnsavedReview} onChange={() => { setReviews([]); setReviewCourse(null); setReviewAfter(null); setCorrections({}); setCorrectionAfter({}); setReviewDrafts({}); }}>
             {courses.map(course => <option key={course.courseId} value={course.courseId}>{course.title}</option>)}
           </select></label>
           <label>Search status<select aria-label="Search status" value={reviewQueueStatus} disabled={busy} onChange={event => setReviewQueueStatus(event.target.value)}>
@@ -708,7 +735,7 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
             return 'More submissions loaded.';
           } catch (error) {
             if (error instanceof WorkflowHttpError && (error.status === 401 || error.status === 403)) {
-              setReviews([]); setReviewCourse(null); setReviewAfter(null); setCorrections({});
+              setReviews([]); setReviewCourse(null); setReviewAfter(null); setCorrections({}); setCorrectionAfter({});
               setReviewDrafts({}); setCorrectionRequests({}); setRejectionRequests({});
             }
             throw error;
@@ -742,13 +769,23 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
                 if (Object.entries(reviewDrafts).some(([key, dirty]) => dirty && key.startsWith(`rejection:${item.submissionId}:`)) &&
                     !window.confirm('Reloading corrections discards unsaved rejection reasons. Continue?')) return;
                 void run(async () => {
-                const items = await workflow<Correction[]>('corrections', { submissionId: item.submissionId });
-                setCorrections(current => ({ ...current, [item.submissionId]: items }));
+                let page: CorrectionPage;
+                try { page = await workflow<CorrectionPage>('correctionPage', { submissionId: item.submissionId, after: null }); }
+                catch (error) {
+                  if (error instanceof WorkflowHttpError && [401,403].includes(error.status)) {
+                    setCorrections(current => ({ ...current, [item.submissionId]: [] }));
+                    setCorrectionAfter(current => ({ ...current, [item.submissionId]: null }));
+                  }
+                  throw error;
+                }
+                setCorrections(current => ({ ...current, [item.submissionId]: page.corrections }));
+                setCorrectionAfter(current => ({ ...current, [item.submissionId]: page.nextAfter }));
                 setReviewDrafts(current => Object.fromEntries(Object.entries(current).filter(([key]) => !key.startsWith(`rejection:${item.submissionId}:`))));
                 setRejectionRequests(current => Object.fromEntries(Object.entries(current).filter(([key]) => !key.startsWith(`${item.submissionId}:`))));
-                return items.length ? 'Corrections loaded.' : 'No corrections proposed.';
+                return page.corrections.length ? 'Corrections loaded.' : 'No corrections proposed.';
               });
               }}>Load corrections</button>
+              {correctionAfter[item.submissionId] && <button className="secondary justify-self-start" type="button" disabled={busy} onClick={() => loadCorrections(item.submissionId, correctionAfter[item.submissionId], true)}>Load more corrections</button>}
               {(corrections[item.submissionId] ?? []).map(correction => <div key={correction.correctionId} className="grid gap-1 rounded border border-slate-200 p-3">
                 <p>Proposed score {correction.score}/100</p>
                 <p className="whitespace-pre-wrap">{correction.feedback}</p>
@@ -756,8 +793,7 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
                 <p className="text-sm text-slate-600">Proposed by {correction.proposedBy}</p>
                 <button type="button" className="justify-self-start" disabled={busy || !!correction.approvedAt || !!correction.rejectedAt || !!reviewDrafts[`rejection:${item.submissionId}:${correction.correctionId}`]} onClick={() => void run(async () => {
                   await workflow<string>('approveCorrection', { submissionId: item.submissionId, correctionId: correction.correctionId });
-                  const items = await workflow<Correction[]>('corrections', { submissionId: item.submissionId });
-                  setCorrections(current => ({ ...current, [item.submissionId]: items }));
+                  setCorrections(current => ({ ...current, [item.submissionId]: (current[item.submissionId] ?? []).map(value => value.correctionId === correction.correctionId ? { ...value, approvedAt: new Date().toISOString() } : value) }));
                   return 'Correction approved and released.';
                 })}>{correction.approvedAt ? 'Approved' : correction.rejectedAt ? 'Rejected' : 'Approve correction'}</button>
                 {correction.rejectedAt ? <p className="whitespace-pre-wrap">Rejection reason: {correction.rejectionReason}</p> :
@@ -769,8 +805,7 @@ export function WorkflowPanel({ orgId, author, view = 'all', onUnsavedChange }: 
                     setRejectionRequests(current => ({ ...current, [requestKey]: reason }));
                     void run(async () => {
                       await workflow<string>('rejectCorrection', { submissionId: item.submissionId, correctionId: correction.correctionId, reason });
-                      const items = await workflow<Correction[]>('corrections', { submissionId: item.submissionId });
-                      setCorrections(current => ({ ...current, [item.submissionId]: items }));
+                      setCorrections(current => ({ ...current, [item.submissionId]: (current[item.submissionId] ?? []).map(value => value.correctionId === correction.correctionId ? { ...value, rejectedAt: new Date().toISOString(), rejectionReason: reason } : value) }));
                       setReviewDrafts(current => ({ ...current, [`rejection:${item.submissionId}:${correction.correctionId}`]: false }));
                       setRejectionRequests(current => { const next = { ...current }; delete next[requestKey]; return next; });
                       return 'Correction rejected.';

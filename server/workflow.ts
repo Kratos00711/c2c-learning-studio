@@ -120,6 +120,7 @@ const commands = {
   releaseLab: 'SELECT venture_cmd.release_lab_grade($1::uuid,$2::uuid,$3::uuid) AS result',
   labGrades: 'SELECT venture_cmd.released_lab_grades($1::uuid,$2::uuid) AS result',
   corrections: 'SELECT venture_cmd.lab_correction_queue($1::uuid,$2::uuid,$3::uuid) AS result',
+  correctionPage: 'SELECT venture_cmd.lab_correction_page($1::uuid,$2::uuid,$3::uuid,$4::timestamptz,$5::uuid) AS result',
   proposeCorrection: 'SELECT venture_cmd.propose_lab_correction($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::int,$6::text,$7::text) AS result',
   approveCorrection: 'SELECT venture_cmd.approve_lab_correction($1::uuid,$2::uuid,$3::uuid,$4::uuid) AS result',
   rejectCorrection: 'SELECT venture_cmd.reject_lab_correction($1::uuid,$2::uuid,$3::uuid,$4::uuid,$5::text) AS result',
@@ -137,6 +138,7 @@ const version = (value: unknown, min: number): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value < 2147483647;
 
 const utcTime=(value:unknown):value is string=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)&&value>='2000-01-01T00:00:00.000Z'&&value<'2100-01-01T00:00:00.000Z'&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value;
+const correctionCursorTime=(value:unknown):value is string=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(value)&&value>='2000-01-01T00:00:00.000000Z'&&value<'2100-01-01T00:00:00.000000Z'&&Number.isFinite(Date.parse(value))&&new Date(Date.parse(value)).toISOString().slice(0,19)===value.slice(0,19);
 const notificationCursorTime=(value:unknown):value is string=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(value)&&value>='2000-01-01T00:00:00.000000Z'&&value<'2100-01-01T00:00:00.000000Z'&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,23)===value.slice(0,23);
 
 function fields(command: keyof typeof commands, value: unknown): unknown[] | null {
@@ -179,6 +181,11 @@ function fields(command: keyof typeof commands, value: unknown): unknown[] | nul
     const cursor=body.after;
     if(count!==2||!id(body.orgId)||!(cursor===null||(cursor&&typeof cursor==='object'&&!Array.isArray(cursor)&&Object.keys(cursor).length===2&&id((cursor as Record<string,unknown>).courseId)&&id((cursor as Record<string,unknown>).lessonId))))return null;
     return cursor===null?[body.orgId,null,null]:[body.orgId,(cursor as {courseId:string}).courseId,(cursor as {lessonId:string}).lessonId];
+  }
+  if(command==='correctionPage'){
+    const cursor=body.after;
+    if(count!==3||!id(body.orgId)||!id(body.submissionId)||!(cursor===null||(cursor&&typeof cursor==='object'&&!Array.isArray(cursor)&&Object.keys(cursor).length===2&&correctionCursorTime((cursor as Record<string,unknown>).createdAt)&&id((cursor as Record<string,unknown>).correctionId))))return null;
+    return cursor===null?[body.orgId,body.submissionId,null,null]:[body.orgId,body.submissionId,(cursor as {createdAt:string}).createdAt,(cursor as {correctionId:string}).correctionId];
   }
   if (command === 'studentQuizPage' || command === 'studentLabPage' || command === 'studentLabGradePage') return count===2&&id(body.orgId)&&(body.after===null||id(body.after))?[body.orgId,body.after]:null;
   if (!id(body.orgId)) return null;
@@ -487,7 +494,7 @@ export async function workflow(request: Request, action: string) {
     const actor = await verifyIdentity(token);
     if (!actor) return reply(401, { error: 'unauthorized' });
     const authorCommand = command === 'adminOrganisations' || command === 'adminOrganisationPage' || command === 'adminPersonAccessPage' || command === 'adminRevokePersonAccess' || command === 'adminRenewPersonEligibility' || command === 'adminSupportRequestPage' || command === 'respondSupportRequest' || command === 'studioCoursePage' || command === 'adminSetOrganisationStatus' || command === 'courses' || command === 'createCourse' || command === 'createQuiz' || command === 'enroll' || command === 'candidates' || command === 'createLab' || command === 'createLesson' || command === 'studioLessons' || command === 'studioLessonPage' || command === 'studioQuizzes' || command === 'studioLabs' || command === 'reviewQueue' || command === 'reviewPage' || command === 'reviewSearchPage' || command === 'reviewLab' || command === 'reviewLabWithRubric' || command === 'releaseLab' || command === 'corrections' || command === 'proposeCorrection' || command === 'approveCorrection' || command === 'rejectCorrection';
-    if ((command === 'quizGradeReviewPage' || command === 'releaseQuizGrade' || completionAuthorCommands.has(command) || authorCommand || command === 'candidatePage' || command === 'adminStatusHistory' || command === 'swapCourseLessons' || command === 'swapCourseLessonPair' || command === 'createCodeLab' || command === 'createCodeLabWithCases' || command === 'studioLabStarter' || command === 'studioLabCases' || authorRevisionCommands.has(command) || authorQuizRevisionCommands.has(command) || authorLabRevisionCommands.has(command)) && !actor.mfa) return reply(403, { error: 'mfa_required' });
+    if ((command === 'quizGradeReviewPage' || command === 'releaseQuizGrade' || command === 'correctionPage' || completionAuthorCommands.has(command) || authorCommand || command === 'candidatePage' || command === 'adminStatusHistory' || command === 'swapCourseLessons' || command === 'swapCourseLessonPair' || command === 'createCodeLab' || command === 'createCodeLabWithCases' || command === 'studioLabStarter' || command === 'studioLabCases' || authorRevisionCommands.has(command) || authorQuizRevisionCommands.has(command) || authorLabRevisionCommands.has(command)) && !actor.mfa) return reply(403, { error: 'mfa_required' });
     // Attempt start uses the read budget so starting a quiz cannot consume its last submission slot.
     const budget = command === 'adminSetOrganisationStatus' || command === 'adminRevokePersonAccess' || command === 'adminRenewPersonEligibility' || command === 'createSupportRequest' || command === 'respondSupportRequest' || command === 'createCourse' || command === 'createQuiz' || command === 'enroll' || command === 'createLab' || command === 'createLesson' || command === 'completeLesson' || command === 'submitLab' || command === 'submitVersionedLab' || command === 'saveLabDraft' || command === 'discardLabDraft' || command === 'reviewLab' || command === 'reviewLabWithRubric' || command === 'releaseLab' || command === 'proposeCorrection' || command === 'approveCorrection' || command === 'rejectCorrection' || command === 'markStudentNotificationsRead' ? 'submit' : 'read';
     const revisionWrite = command === 'saveLabRevisionDraft' || command === 'publishLabRevision' || command === 'saveQuizRevisionDraft' || command === 'publishQuizRevision' || command === 'swapCourseLessons' || command === 'swapCourseLessonPair' || command === 'createCodeLab' || command === 'createCodeLabWithCases' || command === 'saveLessonRevisionDraft' || command === 'publishLessonRevision' || command === 'completeLessonRevision';

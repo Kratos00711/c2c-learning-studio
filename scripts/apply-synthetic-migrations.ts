@@ -345,6 +345,18 @@ migrations.push({
   query: "SELECT obj_description(to_regprocedure('venture_cmd.student_dashboard_lesson_page(uuid,uuid,uuid,uuid)'),'pg_proc')='venture synthetic student dashboard authored outline order 20270104010000' AS present,obj_description(to_regprocedure('venture_cmd.student_dashboard_lesson_page(uuid,uuid,uuid,uuid)'),'pg_proc') AS marker",
 });
 
+migrations.push({
+  file: '20270105000000_synthetic_workspace_discovery_pages.sql',
+  marker: 'venture synthetic paged workspace discovery 20270105000000',
+  query: "SELECT obj_description(to_regprocedure('venture_cmd.list_workspaces_page(uuid,text,uuid)'),'pg_proc')='venture synthetic paged workspace discovery 20270105000000' AS present,obj_description(to_regprocedure('venture_cmd.list_workspaces_page(uuid,text,uuid)'),'pg_proc') AS marker",
+});
+
+migrations.push({
+  file: '20270105010000_synthetic_lab_correction_history_pages.sql',
+  marker: 'venture synthetic role-scoped correction history page 20270105010000',
+  query: "SELECT obj_description(to_regprocedure('venture_cmd.lab_correction_page(uuid,uuid,uuid,timestamptz,uuid)'),'pg_proc')='venture synthetic role-scoped correction history page 20270105010000' AS present,obj_description(to_regprocedure('venture_cmd.lab_correction_page(uuid,uuid,uuid,timestamptz,uuid)'),'pg_proc') AS marker",
+});
+
 const db = new Client(syntheticAdminConfig());
 try {
   await db.connect();

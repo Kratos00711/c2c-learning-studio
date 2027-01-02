@@ -135,6 +135,8 @@ async function cleanup() {
     console.log('ok - disposable browser lesson and assessment fixtures cleaned up');
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
+    const detail = error as { code?: unknown };
+    console.error('Synthetic lab cleanup classification:', typeof detail?.code === 'string' && /^[0-9A-Z]{5}$/.test(detail.code) ? detail.code : 'unknown');
     throw error;
   } finally { await client.end().catch(() => {}); }
 }
@@ -325,19 +327,19 @@ try {
   console.log('ok - student read and self-marked a lesson through browser');
   await nav.getByRole('button', { name: 'Practice' }).click();
   stage = 'student submits disposable quiz';
-  const quizListResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/workflow/quizzesV3');
+  const quizListResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/workflow/studentQuizPage');
   await page.getByRole('button', { name: 'Load my quizzes' }).click();
   const initialQuizList = await (await quizListResponse).json();
-  const initialQuiz = initialQuizList.result.find((item: { title: string }) => item.title === quizTitle);
+  const initialQuiz = initialQuizList.result.quizzes.find((item: { title: string }) => item.title === quizTitle);
   assert.equal(initialQuiz?.status, 'not_started'); assert.equal(initialQuiz?.receipt, null);
   assert.deepEqual(Object.keys(initialQuiz).sort(), ['courseTitle', 'deadline', 'edition', 'quizId', 'receipt', 'rootQuizId', 'serverTime', 'status', 'submittedAt', 'title'].sort());
   assert.equal(initialQuiz.edition, 1); assert.equal(initialQuiz.rootQuizId, initialQuiz.quizId);
   const foreignQuizStatus = await page.evaluate(async orgId => {
-    const response = await fetch('/api/workflow/quizzesV3', { method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Venture-Request': '1' }, body: JSON.stringify({ orgId }) });
+    const response = await fetch('/api/workflow/studentQuizPage', { method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Venture-Request': '1' }, body: JSON.stringify({ orgId, after: null }) });
     return { status: response.status, payload: await response.json() };
   }, randomUUID());
-  assert.equal(foreignQuizStatus.status, 200); assert.deepEqual(foreignQuizStatus.payload.result, []);
+  assert.equal(foreignQuizStatus.status, 200); assert.deepEqual(foreignQuizStatus.payload.result, { quizzes: [], nextAfter: null });
   const quiz = page.locator('li').filter({ hasText: quizTitle });
   await expect(quiz).toBeVisible({ timeout: 20000 });
   await expect(quiz.getByText('Not started', { exact: true })).toBeVisible();
@@ -414,10 +416,10 @@ try {
   await expect(lessonRow.getByText('Self-marked complete')).toBeVisible({ timeout: 20000 });
   stage = 'restoring quiz status after reload';
   await nav.getByRole('button', { name: 'Practice' }).click();
-  const restoredQuizResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/workflow/quizzesV3');
+  const restoredQuizResponse = page.waitForResponse(response => new URL(response.url()).pathname === '/api/workflow/studentQuizPage');
   await page.getByRole('button', { name: 'Load my quizzes' }).click();
   const restoredQuizList = await (await restoredQuizResponse).json();
-  const restoredQuiz = restoredQuizList.result.find((item: { title: string }) => item.title === quizTitle);
+  const restoredQuiz = restoredQuizList.result.quizzes.find((item: { title: string }) => item.title === quizTitle);
   assert.equal(restoredQuiz?.status, 'submitted'); assert.equal(restoredQuiz?.receipt, submittedQuiz.receipt);
   await expect(quiz.getByRole('button', { name: 'Submitted', exact: true })).toBeDisabled({ timeout: 20000 });
   await expect(quiz.getByText('Receipt:', { exact: false })).toBeVisible();
@@ -450,7 +452,7 @@ try {
   await expect(reviewCard.getByLabel('Feedback')).toHaveValue(feedbackText);
   await staffPage.getByRole('button', { name: 'Account and workspace' }).click();
   staffPage.once('dialog', dialog => dialog.dismiss());
-  await account.getByRole('button', { name: 'Sign out' }).click();
+  await account.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(reviewCard.getByLabel('Feedback')).toHaveValue(feedbackText);
   await staffPage.getByRole('button', { name: 'Account and workspace' }).click();
   const reviewStatus = staffPage.getByLabel('Review status');
@@ -531,10 +533,10 @@ try {
   console.log('ok - reviewer filters submissions without losing input; feedback hides unreleased reviews and shows released work');
 
   await page.getByRole('button', { name: 'Account and workspace' }).click();
-  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(studentAccess).toHaveText('Signed out.');
   await staffPage.getByRole('button', { name: 'Account and workspace' }).click();
-  await account.getByRole('button', { name: 'Sign out' }).click();
+  await account.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(access).toHaveText('Signed out.');
 } catch (error) {
   const kind = error instanceof Error && /timeout/i.test(error.message) ? 'timeout' : 'assertion or service error';

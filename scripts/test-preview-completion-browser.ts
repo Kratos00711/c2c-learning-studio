@@ -74,8 +74,8 @@ try{
   const a=(await fixture.query("SELECT venture_cmd.start_studio_quiz($1,$2,$3)->>'attemptId' AS id",[learnerSubject,org,q])).rows[0].id;
   await fixture.query('SELECT venture_cmd.submit_answer($1,$2,$3,$4)',[learnerSubject,org,a,o]);
  }
- await review.getByRole('button',{name:'Load quiz grade reviews',exact:true}).click();await expect(review.locator('li')).toHaveCount(20);
- await review.getByRole('button',{name:'Load more quiz reviews',exact:true}).click();await expect(review.locator('li')).toHaveCount(21);await expect(review.getByRole('button',{name:'Load more quiz reviews',exact:true})).toHaveCount(0);
+ await review.getByRole('button',{name:'Load quiz grade reviews',exact:true}).click();await expect.poll(()=>review.locator('li').count(),{message:'first quiz grade review page count'}).toBe(20);
+ await review.getByRole('button',{name:'Load more quiz reviews',exact:true}).click();await expect.poll(()=>review.locator('li').count(),{message:'combined quiz grade review pages count'}).toBe(21);await expect(review.getByRole('button',{name:'Load more quiz reviews',exact:true})).toHaveCount(0);
  await page.setViewportSize({width:390,height:844});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
  const reviewViolations=(await new AxeBuilder({page}).include('section[aria-label="Quiz grade review"]').withTags(['wcag2a','wcag2aa','wcag21a','wcag21aa']).analyze()).violations.map(v=>v.id);
  assert.deepEqual(reviewViolations,[],'Quiz grade review accessibility violations: '+reviewViolations.join(', '));
