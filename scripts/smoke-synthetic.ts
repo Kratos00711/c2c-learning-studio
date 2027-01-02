@@ -121,7 +121,7 @@ async function seed(client: Client, subject: string) {
   await client.query('BEGIN');
   try {
     await client.query("INSERT INTO venture_data.people VALUES ($1,$2,true,now()+interval '1 hour')", [person, subject]);
-    await client.query('INSERT INTO venture_data.organizations VALUES ($1,true),($2,true)', [ownOrg, otherOrg]);
+    await client.query("INSERT INTO venture_data.organizations(org_id,active,approval_state) VALUES ($1,true,'approved'),($2,true,'approved')", [ownOrg, otherOrg]);
     await client.query('INSERT INTO venture_data.org_members VALUES ($1,$2,true)', [ownOrg, person]);
     await client.query('INSERT INTO venture_data.courses VALUES ($1,$2),($3,$2)', [ownOrg, course, otherOrg]);
     await client.query('INSERT INTO venture_data.enrollments VALUES ($1,$2,$3,true)', [ownOrg, course, person]);
@@ -152,12 +152,20 @@ async function cleanup(client: Client, subject: string) {
       WHERE p.auth_subject=$1
     `, [subject]);
     const orgIds = [...new Set([ownOrg, otherOrg, ...(stale.org_ids as string[])])];
+    const staleWorkflowUsers = workflow ? await client.query(`
+      SELECT DISTINCT p.auth_subject FROM venture_data.people p
+      JOIN venture_data.org_members m ON m.person_id=p.person_id
+      WHERE m.org_id=ANY($1::uuid[]) AND p.auth_subject IS NOT NULL AND p.auth_subject<>$2::uuid
+        AND EXISTS (SELECT 1 FROM auth.users u WHERE u.id=p.auth_subject
+          AND u.email ~ '^workflow-[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}@example[.]test$')
+    `, [orgIds, subject]) : { rows: [] as { auth_subject: string }[] };
     if (workflow) await client.query('DELETE FROM venture_audit.support_request_events WHERE ticket_id IN (SELECT ticket_id FROM venture_data.support_requests WHERE org_id = ANY($1::uuid[]))',[orgIds]);
     for (const table of [
       'venture_audit.organisation_status_events',
       ...(workflow ? ['venture_audit.cohort_session_events','venture_data.cohort_sessions','venture_audit.cohort_events','venture_data.cohort_members','venture_data.course_cohorts','venture_audit.completion_issue_events','venture_data.course_completion_records','venture_audit.quiz_release_events','venture_data.quiz_grade_releases','venture_data.completion_quiz_requirements','venture_data.completion_lab_requirements','venture_data.course_completion_policies','venture_data.support_requests','venture_data.lab_published_revisions', 'venture_data.lab_revision_drafts', 'venture_data.lab_test_cases', 'venture_data.lab_starters', 'venture_data.quiz_published_revisions', 'venture_data.quiz_revision_drafts', 'venture_audit.lesson_events', 'venture_audit.lesson_publication_events', 'venture_data.lesson_progress', 'venture_data.course_lessons', 'venture_audit.lab_correction_events', 'venture_data.lab_correction_rejections', 'venture_data.lab_correction_approvals', 'venture_data.lab_corrections', 'venture_audit.lab_review_events', 'venture_data.lab_grade_releases', 'venture_data.lab_reviews', 'venture_audit.text_lab_events', 'venture_data.text_lab_submissions', 'venture_data.lab_drafts', 'venture_data.lab_rubric_criteria', 'venture_data.text_labs', 'venture_audit.onboarding_events', 'venture_audit.enrollment_events'] : []),
       ...(workflow ? ['venture_data.student_notification_reads'] : []),
       'venture_audit.submission_events', 'venture_secret.graded_answers', 'venture_data.attempts',
+      ...(workflow ? ['venture_data.quiz_attempt_policies'] : []),
       ...(workflow ? ['venture_data.studio_quizzes', 'venture_data.course_staff'] : []),
       'venture_secret.answer_keys', 'venture_data.options', 'venture_data.questions', 'venture_data.quizzes',
       'venture_data.enrollments', 'venture_data.org_members', 'venture_data.courses', 'venture_data.organizations',
@@ -173,6 +181,7 @@ async function cleanup(client: Client, subject: string) {
       await client.query('DELETE FROM venture_data.people WHERE auth_subject=$1', [approver.subject]);
       await client.query('DELETE FROM auth.users WHERE id=$1 AND email=$2', [learner.subject, learner.email]);
       await client.query('DELETE FROM auth.users WHERE id=$1 AND email=$2', [approver.subject, approver.email]);
+      for (const user of staleWorkflowUsers.rows) await client.query('DELETE FROM auth.users WHERE id=$1', [user.auth_subject]);
     }
     await client.query('COMMIT');
   } catch (error) {
@@ -1074,6 +1083,11 @@ async function runWorkflow(owner: Client, staffCookie: string) {
     assert.equal(respondedRetry.payload.result.replayed,true);
     const learnerView=await post('requester sees in-app support response','workflow/supportRequestPage',200,cookie,{orgId:ownOrg,workspace:'student',after:null});
     assert.equal(learnerView.payload.result.requests[0].staffResponse,supportResponse.response);
+    const supportNotifications=await post('requester sees a generic support-response notification','workflow/studentNotificationsPage',200,cookie,{orgId:ownOrg,after:null});
+    const supportNotification=supportNotifications.payload.result.notifications.find((item:{id:string;type:string})=>item.type==='support_response'&&item.id===supportTicket);
+    assert.ok(supportNotification,'own student support response notification is present');
+    assert.equal(supportNotification.read,false,'support response remains unread after the earlier read watermark');
+    for(const privateField of ['title','details','staffResponse','responseBy','requesterId','supportTitle']) assert.equal(privateField in supportNotification,false,`support notification omits ${privateField}`);
   } finally { await owner.query('DELETE FROM venture_data.platform_admins WHERE person_id=$1',[person]); }
   await post('independent reviewer signs out', 'auth/sign-out', 200, login.cookie);
   await authClient.signOut({ scope: 'local' });
@@ -1131,6 +1145,12 @@ async function smoke() {
     await seed(owner, subject);
     fixtureCommitted = true;
     if (workflow) await seedWorkflow(owner);
+    const fixtureAccess = await owner.query(
+      "SELECT EXISTS(SELECT 1 FROM venture_data.people p JOIN venture_data.enrollments e USING(person_id) JOIN venture_data.organizations o USING(org_id) WHERE p.auth_subject=$1::uuid AND p.active AND p.eligible_until>statement_timestamp() AND e.org_id=$2::uuid AND e.active AND o.active AND o.approval_state='approved') AS allowed, (SELECT approval_state FROM venture_data.organizations WHERE org_id=$2::uuid) AS approval_state",
+      [subject, ownOrg],
+    );
+    assert.equal(fixtureAccess.rows[0]?.allowed, true, 'synthetic student fixture has scoped tenant access before HTTP checks');
+    assert.equal(fixtureAccess.rows[0]?.approval_state, 'approved', 'synthetic student fixture organisation is approved');
     if (process.argv.includes('--verify-cleanup-reconnect')) {
       await owner.end();
       return;
@@ -1168,7 +1188,9 @@ async function smoke() {
     const deniedStatus = { orgId: ownOrg, active: false, requestId: randomUUID(), reason: 'Synthetic test' };
     await post('organisation status change requires authentication', 'workflow/adminSetOrganisationStatus', 401, undefined, deniedStatus);
     const { cookie: studentCookie } = await post('real Supabase password sign-in reached through the built app', 'auth/sign-in', 200, undefined, login);
-    assert.ok(studentCookie?.startsWith('venture-session='));
+    if (!studentCookie?.startsWith('venture-session=')) throw new assert.AssertionError({ message: 'real Supabase sign-in returned its session cookie' });
+    const signedIn = await auth.getUser(studentCookie.slice('venture-session='.length));
+    assert.equal(signedIn.data.user?.id, subject, 'hosted app session belongs to the seeded synthetic student');
     const discovered = await post('student discovers only enrolled organisations', 'workspaces/list', 200, studentCookie, { workspace: 'student' });
     assert.deepEqual(discovered.payload.workspaces, [{ organisationId: ownOrg }]);
     await post('organisation discovery requires MFA', 'workspaces/list', 403, studentCookie, { workspace: 'organisation' });
