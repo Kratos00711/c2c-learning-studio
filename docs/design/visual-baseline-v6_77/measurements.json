@@ -1,0 +1,74 @@
+[
+  {
+    "target": "figma-reference",
+    "viewport": "desktop",
+    "title": "c2c — Learning Studio",
+    "viewportWidth": 1440,
+    "documentWidth": 1440,
+    "horizontalOverflow": false,
+    "headings": [
+      "Learn bybuildingreal things."
+    ],
+    "screenshot": "docs/design/visual-baseline-v6_77/figma-reference-desktop.png"
+  },
+  {
+    "target": "figma-reference",
+    "viewport": "tablet",
+    "title": "c2c — Learning Studio",
+    "viewportWidth": 768,
+    "documentWidth": 768,
+    "horizontalOverflow": false,
+    "headings": [
+      "Learn bybuildingreal things."
+    ],
+    "screenshot": "docs/design/visual-baseline-v6_77/figma-reference-tablet.png"
+  },
+  {
+    "target": "figma-reference",
+    "viewport": "mobile",
+    "title": "c2c — Learning Studio",
+    "viewportWidth": 390,
+    "documentWidth": 390,
+    "horizontalOverflow": false,
+    "headings": [
+      "Learn bybuildingreal things."
+    ],
+    "screenshot": "docs/design/visual-baseline-v6_77/figma-reference-mobile.png"
+  },
+  {
+    "target": "next-product",
+    "viewport": "desktop",
+    "title": "c2c",
+    "viewportWidth": 1440,
+    "documentWidth": 1440,
+    "horizontalOverflow": false,
+    "headings": [
+      "Learn bybuildingreal things."
+    ],
+    "screenshot": "docs/design/visual-baseline-v6_77/next-product-desktop.png"
+  },
+  {
+    "target": "next-product",
+    "viewport": "tablet",
+    "title": "c2c",
+    "viewportWidth": 768,
+    "documentWidth": 768,
+    "horizontalOverflow": false,
+    "headings": [
+      "Learn bybuildingreal things."
+    ],
+    "screenshot": "docs/design/visual-baseline-v6_77/next-product-tablet.png"
+  },
+  {
+    "target": "next-product",
+    "viewport": "mobile",
+    "title": "c2c",
+    "viewportWidth": 390,
+    "documentWidth": 390,
+    "horizontalOverflow": false,
+    "headings": [
+      "Learn bybuildingreal things."
+    ],
+    "screenshot": "docs/design/visual-baseline-v6_77/next-product-mobile.png"
+  }
+]

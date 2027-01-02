@@ -2,10 +2,11 @@
 
 Versioned development records, newest first. Each document states its own verification scope; historical checkpoints are not claims about current launch readiness.
 
-Latest work-branch checkpoint: [v6.76](CHECKPOINT_v6_76.md), which builds the full Figma Make source export from its frozen lockfile and records license metadata for all locked package versions. Asset rights and external-font terms remain open. The public default branch remains at v6.32 while the later product branch is under review; see each checkpoint and pull request for its exact integration status. Hosted recovery email still needs a synthetic mailbox and callback URL. The immutable v6.32 tag preserves the initial public baseline.
+Latest work-branch checkpoint: [v6.77](CHECKPOINT_v6_77.md), which captures the Figma reference and Next.js public page at desktop, tablet and mobile widths. All six local routes returned HTTP 200 without horizontal overflow at the measured widths. Portal visual parity and broad interaction/accessibility review remain open. The public default branch remains at v6.32 while the later product branch is under review; see each checkpoint and pull request for its exact integration status. Hosted recovery email still needs a synthetic mailbox and callback URL. The immutable v6.32 tag preserves the initial public baseline.
 
 | Checkpoint | Record |
 | --- | --- |
+| 6.77 | [CHECKPOINT_v6_77.md](CHECKPOINT_v6_77.md) |
 | 6.76 | [CHECKPOINT_v6_76.md](CHECKPOINT_v6_76.md) |
 | 6.75 | [CHECKPOINT_v6_75.md](CHECKPOINT_v6_75.md) |
 | 6.74 | [CHECKPOINT_v6_74.md](CHECKPOINT_v6_74.md) |

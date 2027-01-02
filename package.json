@@ -30,7 +30,8 @@
     "preview:access-pagination-browser": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-access-pagination-browser.ts",
     "preview:workspace-discovery-browser": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-workspace-discovery-browser.ts",
     "preview:staff-completion-browser": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-staff-completion-browser.ts",
-    "preview:admin-browser": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-admin-browser.ts"
+    "preview:admin-browser": "node --env-file=.env.local --env-file=.env.staging-admin.local --env-file=.env.preview.local --experimental-strip-types scripts/test-preview-admin-browser.ts",
+    "capture:design-baselines": "node scripts/capture-design-baselines.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.120.1",
