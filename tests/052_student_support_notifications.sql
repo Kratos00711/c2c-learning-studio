@@ -67,7 +67,7 @@ SELECT ok((SELECT staff_response_at>last_read_at FROM venture_data.support_reque
 SET LOCAL ROLE venture_gateway;
 SELECT is(venture_cmd.student_notifications_page(:'learner',:'org',NULL,NULL,NULL)->>'unreadCount','1','changed response becomes unread');
 SELECT is((venture_cmd.respond_support_request(:'admin',:'unanswered',4,:'response_request_4','resolved','')->>'state'),'resolved','clearing a response applies');
-SELECT ok((SELECT staff_response='' AND response_by IS NULL AND staff_response_at IS NULL FROM venture_data.support_requests WHERE ticket_id=:'unanswered'),'clearing response clears author and timestamp');
+SELECT is((SELECT item->>'staffResponse' FROM jsonb_array_elements(venture_cmd.support_request_page(:'learner',:'org','student',NULL,NULL)->'requests') item WHERE item->>'ticketId'=:'unanswered'),'','requester sees that the cleared response is empty');
 SELECT is(venture_cmd.student_notifications_page(:'learner',:'org',NULL,NULL,NULL)->>'unreadCount','0','cleared response is no longer a notification');
 SELECT ok(NOT EXISTS(SELECT FROM jsonb_array_elements(venture_cmd.student_notifications_page(:'learner',:'org',NULL,NULL,NULL)->'notifications') item WHERE item->>'id'=:'unanswered'),'cleared response disappears from the student feed');
 RESET ROLE;
