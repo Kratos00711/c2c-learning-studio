@@ -602,6 +602,12 @@ try {
   await expect(notificationPanel.getByText('Quiz grade released')).toBeVisible();
   await expect(notificationPanel.getByText('Released quiz',{exact:true})).toBeVisible();
   await expect(notificationPanel.getByText('3 unread')).toBeVisible();
+  await notificationPanel.getByRole('listitem').filter({ hasText: 'Released quiz' }).getByRole('button', { name: 'Open Practice' }).click();
+  await expect(studentNav.getByRole('button', { name: 'Practice', exact: true })).toHaveAttribute('aria-current', 'page');
+  await studentNav.getByRole('button', { name: 'Notifications', exact: true }).click();
+  await notificationPanel.getByRole('listitem').filter({ hasText: 'Released lab' }).getByRole('button', { name: 'Open Feedback' }).click();
+  await expect(studentNav.getByRole('button', { name: 'Feedback', exact: true })).toHaveAttribute('aria-current', 'page');
+  await studentNav.getByRole('button', { name: 'Notifications', exact: true }).click();
   await notificationPanel.getByRole('button',{name:'Mark all read'}).click();
   await expect(notificationPanel.getByText('0 unread')).toBeVisible();
   await expect(notificationPanel.getByRole('listitem').first()).toContainText('Read');

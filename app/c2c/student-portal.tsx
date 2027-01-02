@@ -175,7 +175,7 @@ export function StudentPortal({ orgId, onUnsavedChange }: { orgId: string; onUns
     {completionPending && <p role="status" className="text-sm text-muted">Resolve the unconfirmed completion request in Learn before leaving this screen.</p>}
     {page === 'learn' && <StudentLearn orgId={orgId} initialLesson={initialLesson} onUnsavedChange={setCompletionPending} />}
     {page === 'feedback' && <StudentFeedback orgId={orgId} />}
-    {page === 'notifications' && <StudentNotifications orgId={orgId} />}
+    {page === 'notifications' && <StudentNotifications orgId={orgId} onOpenDestination={openPage} />}
     {page === 'support' && <SupportDesk orgId={orgId} workspace="student" />}
     {page === 'account' && <StudentAccount key={orgId} orgId={orgId} />}
     <div hidden={page !== 'practice'} className={page !== 'practice' ? 'hidden' : ''}>

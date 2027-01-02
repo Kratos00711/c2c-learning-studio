@@ -6,10 +6,11 @@ import { sendWorkflow } from '../workflow-http';
 type Notification = { id: string; type: 'lab_grade_released' | 'lab_grade_corrected' | 'quiz_grade_released'; courseId: string; courseTitle: string; labTitle: string | null; quizTitle: string | null; occurredAt: string; read: boolean };
 type Cursor = { occurredAt: string; id: string; type: Notification['type'] } | null;
 type Page = { notifications: Notification[]; nextAfter: Cursor; unreadCount: number };
+type NotificationDestination = 'feedback' | 'practice';
 
 function Time({ value }: { value: string }) { return <time dateTime={value}>{new Date(value).toLocaleString()}</time>; }
 
-export function StudentNotifications({ orgId }: { orgId: string }) {
+export function StudentNotifications({ orgId, onOpenDestination }: { orgId: string; onOpenDestination: (destination: NotificationDestination) => void }) {
   const [data, setData] = useState<Page | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -48,6 +49,9 @@ export function StudentNotifications({ orgId }: { orgId: string }) {
     {data && !data.notifications.length && <p>No grade activity yet.</p>}
     {data && data.notifications.length > 0 && <ul className="grid gap-3">{data.notifications.map(item => <li key={`${item.type}:${item.id}`} className={`rounded-[10px] border border-line p-4 ${item.read ? 'bg-surface' : 'bg-bg'}`}>
       <p className="font-semibold">{item.type === 'quiz_grade_released' ? 'Quiz grade released' : item.type === 'lab_grade_released' ? 'Lab grade released' : 'Lab grade correction approved'}</p><p className="mt-1">{item.quizTitle ?? item.labTitle}</p><p className="text-sm text-muted">{item.courseTitle}</p><p className="mt-2 text-xs text-muted"><Time value={item.occurredAt} /> · {item.read ? 'Read' : 'Unread'}</p>
+      <button type="button" className="secondary mt-3" onClick={() => onOpenDestination(item.type === 'quiz_grade_released' ? 'practice' : 'feedback')}>
+        {item.type === 'quiz_grade_released' ? 'Open Practice' : 'Open Feedback'}
+      </button>
     </li>)}</ul>}
     {data?.nextAfter && <button type="button" className="secondary justify-self-start" disabled={busy} onClick={() => void loadMore()}>{busy ? 'Loading…' : 'Load more notifications'}</button>}
   </section>;
